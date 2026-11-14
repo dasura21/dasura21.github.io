@@ -1,0 +1,56 @@
+import * as THREE from 'three';
+
+export type PlantKind='Elm'|'Maple'|'Shrub';
+export interface PlantSpec {x:number;z:number;scale:number;kind:PlantKind;y?:number}
+const CAPACITY=160;
+
+/** A fixed shared mesh pool: detailed branch/leaf geometry nearby, sparse crowns farther out. */
+export function createNature(scene:THREE.Scene,template:THREE.Group){
+  template.updateMatrixWorld(true);
+  const root=new THREE.Group();root.name='Blender street trees and planted beds';scene.add(root);
+  const ownedMaterials=new Map<THREE.Material,THREE.MeshStandardMaterial>();
+  const batches:Array<{mesh:THREE.InstancedMesh;kind:PlantKind;far:boolean;local:THREE.Matrix4}>=[];
+  for(const kind of ['Elm','Maple','Shrub'] as const)for(const far of [false,true]){
+    const prototype=template.getObjectByName(kind+(far?'Far':'Near'));
+    if(!prototype)throw new Error(`Nature kit is missing ${kind}${far?'Far':'Near'}`);
+    const inverse=prototype.matrixWorld.clone().invert();
+    prototype.traverse(object=>{
+      if(!(object instanceof THREE.Mesh))return;
+      const original=object.material as THREE.MeshStandardMaterial;
+      if(!ownedMaterials.has(original)){
+        const material=original.clone();material.side=THREE.DoubleSide;material.transparent=false;material.alphaTest=original.name.includes('Leaf')?.5:0;
+        ownedMaterials.set(original,material);
+      }
+      const mesh=new THREE.InstancedMesh(object.geometry,ownedMaterials.get(original)!,CAPACITY);
+      mesh.name=`${kind} ${far?'far':'near'} ${original.name}`;mesh.count=0;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.castShadow=!far;mesh.receiveShadow=true;
+      root.add(mesh);batches.push({mesh,kind,far,local:new THREE.Matrix4().multiplyMatrices(inverse,object.matrixWorld)});
+    });
+  }
+  let plants:PlantSpec[]=[],dirty=true,cellX=Infinity,cellZ=Infinity,nearDistance=100;
+  const transform=new THREE.Object3D(),matrix=new THREE.Matrix4();
+  const counts=new Map<typeof batches[number],number>();
+  return {root,
+    setPlants(value:PlantSpec[]){plants=value;dirty=true;},
+    setLowQuality(low:boolean){nearDistance=low?60:100;dirty=true;},
+    update(player:THREE.Vector3){
+      const x=Math.floor(player.x/12),z=Math.floor(player.z/12);
+      if(!dirty&&x===cellX&&z===cellZ)return;
+      dirty=false;cellX=x;cellZ=z;for(const batch of batches)counts.set(batch,0);
+      for(const plant of plants){
+        const distance=Math.hypot(player.x-plant.x,player.z-plant.z);
+        if(distance>300)continue;
+        const far=distance>nearDistance;
+        transform.position.set(plant.x,plant.y??0,plant.z);
+        transform.rotation.set(0,plant.x*1.618+plant.z*.37,0);transform.scale.setScalar(plant.scale);transform.updateMatrix();
+        for(const batch of batches){
+          if(batch.kind!==plant.kind||batch.far!==far)continue;
+          const index=counts.get(batch)!;if(index>=CAPACITY)throw new Error('Nature pool capacity exceeded');
+          matrix.multiplyMatrices(transform.matrix,batch.local);batch.mesh.setMatrixAt(index,matrix);counts.set(batch,index+1);
+        }
+      }
+      for(const batch of batches){batch.mesh.count=counts.get(batch)!;batch.mesh.instanceMatrix.needsUpdate=true;batch.mesh.computeBoundingBox();batch.mesh.computeBoundingSphere();}
+    },
+    dispose(){scene.remove(root);batches.forEach(({mesh})=>mesh.dispose());ownedMaterials.forEach(material=>material.dispose());},
+  };
+}

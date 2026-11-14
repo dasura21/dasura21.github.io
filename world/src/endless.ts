@@ -1,0 +1,154 @@
+import * as THREE from 'three';
+import type { CollisionBox } from './contracts.ts';
+import type { BuildingSpec } from './architecture.ts';
+import type { PlantSpec } from './nature.ts';
+import { createDistrictWayfinding } from './signage.ts';
+
+export const CITY_TILE_WIDTH = 132;
+export const CITY_POOL_SIZE = 9;
+
+type V3 = [number, number, number];
+type Palette = Record<'stone'|'shade'|'pavement'|'asphalt'|'glass'|'windows'|'steel'|'dark'|'leaves'|'trunk'|'warm', THREE.Material>;
+type Part = { shape: 'box'|'cylinder'|'leaf'; material: THREE.Material; position: V3; scale: V3 };
+
+/** Fixed-capacity east/west district. The bespoke tile at zero remains in world.ts. */
+export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, detailedArchitecture = false, detailedNature = false) {
+  const root = new THREE.Group(); root.name = 'Continuous Riverwalk — nine recycled districts'; scene.add(root);
+  const wayfinding=createDistrictWayfinding(scene);
+  const parts: Part[] = [];
+  const localBuildings: BuildingSpec[] = [];
+  const localPlants:PlantSpec[]=[];let plants:PlantSpec[]=[];
+  let buildings: BuildingSpec[] = [];
+  const localColliders: CollisionBox[] = [];
+  const cameraBoxes: CollisionBox[] = [];
+  const geometries = {
+    box: new THREE.BoxGeometry(1, 1, 1),
+    cylinder: new THREE.CylinderGeometry(.5, .5, 1, 10),
+    leaf: new THREE.IcosahedronGeometry(.5, 1),
+  };
+  const add = (material: THREE.Material, position: V3, scale: V3, shape: Part['shape'] = 'box') => parts.push({material,position,scale,shape});
+  const collider = (position: V3, size: V3, camera = false) => {
+    const box: CollisionBox = { center: position, half: [size[0]/2,size[1]/2,size[2]/2] };
+    localColliders.push(box); if(camera)cameraBoxes.push(box);
+  };
+  collider([-63,1.35,8.6],[.13,2.7,.13]);
+  const solid = (material: THREE.Material, position: V3, scale: V3) => { add(material,position,scale); collider(position,scale,true); };
+  add(palette.shade,[0,-1.05,10.5],[132,2,41]);
+  add(palette.pavement,[0,-.13,0],[132,.24,20]);
+  add(palette.shade,[0,-1.2,-62],[132,2,24]);
+  add(palette.pavement,[0,-.13,-62],[132,.24,24]);
+  add(palette.asphalt,[0,-.08,19],[132,.14,14]);
+  add(palette.stone,[0,.08,10],[132,.16,.34]);
+  add(palette.stone,[0,.08,27],[132,.16,.45]);
+  // Solid, visible podiums close the cross-river axis; there are no east/west end walls.
+  add(palette.shade,[0,.075,42],[132,.15,22]);collider([0,1,42],[132,2,22],true);
+  add(palette.stone,[0,.075,-85],[132,.15,24]);collider([0,3,-85],[132,6,24],true);
+  for(let x=-64;x<=64;x+=8){
+    add(palette.stone,[x,.009,19],[3,.02,.12]);
+  }
+  // Every tile has a level bridge and uninterrupted river edge protection.
+  add(palette.pavement,[31,-.04,-30],[12,.15,42]);
+  collider([-20.5,1,-30],[91,5,40]);collider([51.5,1,-30],[29,5,40]);
+  for(const z of [-9.7,-50.5]){
+    for(const [x,width] of [[-20.5,91],[51.5,29]]){
+      add(palette.stone,[x,.1,z],[width,.2,.5]);
+      add(palette.steel,[x,1.1,z],[width,.065,.075]);
+      add(palette.steel,[x,.54,z],[width,.045,.06]);
+      collider([x,.6,z],[width,1.2,.35]);
+    }
+    for(let x=-65;x<=65;x+=5)if(x<25||x>37){
+      add(palette.steel,[x,.215,z],[.18,.03,.22]);
+      add(palette.steel,[x,.715,z],[.075,.97,.075]);
+    }
+  }
+  for(const x of [25.1,36.9]){
+    solid(palette.dark,[x,.5,-30],[.32,1,41]);
+    add(palette.steel,[x,2,-30],[.18,.16,41]);
+    for(let z=-48;z<-10;z+=5)add(palette.steel,[x,1.2,z],[.18,2,.18]);
+  }
+  // Frontage windows and skyline are instanced across the entire pool, not per building.
+  const blocks: [number,number,number,number,number][] = [
+    [-48,44,28,24,39],[-15,46,29,28,61],[19,45,28,26,47],[51,46,25,28,77],
+    [-48,-87,28,26,64],[-16,-89,28,28,43],[18,-91,29,32,87],[51,-88,25,27,54],
+  ];
+  for(const [i,[x,z,w,d,h]] of blocks.entries()){
+    const material=i%3===0?palette.stone:palette.glass;
+    localBuildings.push({x,z,w,d,h,kind:i%3===0?'Limestone':i%3===1?'Glass':'Brick'});
+    collider([x,h/2,z],[w,h,d],true);
+    if(detailedArchitecture)continue;
+    add(material,[x,h/2,z],[w,h,d]);
+    const front=z>0?z-d/2-.02:z+d/2+.02;
+    for(let y=4;y<h-2;y+=4){
+      add(palette.windows,[x,y,front],[w-.8,1.4,.06]);
+      add(palette.steel,[x,y-1.5,front],[w,.13,.07]);
+    }
+    for(let dx=-w/2+3;dx<w/2;dx+=5)add(palette.steel,[x+dx,h/2,front],[.13,h,.12]);
+    add(palette.dark,[x,h+.5,z],[w*.9,1,d*.9]);
+  }
+  for(let i=0;i<5;i++){
+    const x=-55+i*27,z=-140-(i%2)*40,h=90+(i%3)*32;
+    localBuildings.push({x,z,w:22,d:25,h,kind:'Glass'});
+    if(detailedArchitecture)continue;
+    add(palette.glass,[x,h/2,z],[22,h,25]);
+    for(let y=4;y<h;y+=6)add(palette.windows,[x,y,z+12.6],[21,.65,.08]);
+  }
+  for(const x of [-52,-25,2,49]){
+    solid(palette.stone,[x,.33,7],[3.3,.66,2.4]);
+    localPlants.push({x,z:7,scale:1,kind:x%2?'Maple':'Elm'});
+    for(const dx of [-.8,.8])localPlants.push({x:x+dx,z:7,scale:.75,kind:'Shrub',y:.65});
+    if(!detailedNature){
+      add(palette.leaves,[x,.8,7],[3,.5,2.2]);
+      add(palette.trunk,[x,2,7],[.3,4,.3],'cylinder');
+      add(palette.leaves,[x,4.1,7],[4,3.1,3.8],'leaf');
+    }
+    collider([x,2,7],[.7,4,.7]);
+  }
+  for(let x=-60;x<=60;x+=24){
+    add(palette.steel,[x,.005,9.6],[.26,.03,.26]);
+    add(palette.steel,[x,2.61,9.6],[.11,5.18,.11],'cylinder');
+    add(palette.dark,[x+.7,5.1,9.6],[1.6,.1,.55]);
+    add(palette.warm,[x+.7,5.03,9.6],[1.4,.035,.42]);
+  }
+  const grouped = new Map<string,Part[]>();
+  for(const part of parts){const key=part.shape+part.material.uuid;const list=grouped.get(key)??[];list.push(part);grouped.set(key,list);}
+  const batches=[...grouped.values()].map(list=>{
+    const mesh=new THREE.InstancedMesh(geometries[list[0].shape],list[0].material,list.length*CITY_POOL_SIZE);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.castShadow=list[0].material!==palette.windows;mesh.receiveShadow=true;
+    root.add(mesh);return {mesh,parts:list};
+  });
+  const proxyMaterial=new THREE.MeshBasicMaterial({visible:false});
+  const proxySlots=Array.from({length:CITY_POOL_SIZE},()=>cameraBoxes.map(box=>{
+    const proxy=new THREE.Mesh(geometries.box,proxyMaterial);proxy.scale.set(box.half[0]*2,box.half[1]*2,box.half[2]*2);root.add(proxy);return proxy;
+  }));
+  const cameraObstacles:THREE.Object3D[]=[];
+  let colliders:CollisionBox[]=[];
+  let centre=Number.NaN;
+  const temp=new THREE.Object3D();
+  function update(player:THREE.Vector3):boolean{
+    const next=Math.floor((player.x+CITY_TILE_WIDTH/2)/CITY_TILE_WIDTH);
+    if(next===centre)return false;
+    centre=next;wayfinding.update(centre);colliders=[];buildings=[];plants=[];cameraObstacles.length=0;
+    for(let slot=0;slot<CITY_POOL_SIZE;slot++){
+      const tile=centre+slot-Math.floor(CITY_POOL_SIZE/2),offset=tile*CITY_TILE_WIDTH;
+      for(const batch of batches)batch.parts.forEach((part,i)=>{
+        temp.position.set(part.position[0]+offset,part.position[1],part.position[2]);
+        temp.rotation.set(0,0,0);
+        temp.scale.set(...part.scale);if(tile===0)temp.scale.setScalar(0);
+        temp.updateMatrix();batch.mesh.setMatrixAt(slot*batch.parts.length+i,temp.matrix);
+      });
+      proxySlots[slot].forEach((proxy,i)=>{
+        const box=cameraBoxes[i];proxy.position.set(box.center[0]+offset,box.center[1],box.center[2]);proxy.visible=tile!==0;proxy.updateMatrixWorld(true);
+        if(tile!==0)cameraObstacles.push(proxy);
+      });
+      if(tile!==0)for(const plant of localPlants)plants.push({...plant,x:plant.x+offset});
+      if(tile!==0)for(const building of localBuildings)buildings.push({...building,x:building.x+offset});
+      if(tile!==0)for(const box of localColliders)colliders.push({center:[box.center[0]+offset,box.center[1],box.center[2]],half:box.half});
+    }
+    for(const {mesh} of batches){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingBox();mesh.computeBoundingSphere();}
+    root.updateMatrixWorld(true);return true;
+  }
+  update(new THREE.Vector3());
+  return {root,cameraObstacles,get plants(){return plants;},get buildings(){return buildings;},get colliders(){return colliders;},get centreTile(){return centre;},update,
+    dispose(){wayfinding.dispose();scene.remove(root);Object.values(geometries).forEach(geometry=>geometry.dispose());proxyMaterial.dispose();batches.forEach(({mesh})=>mesh.dispose());},
+  };
+}

@@ -5,3 +5,11 @@ media/dasurago-four-stop-demo.webm
 node_modules/
 .env
 .env.*
+
+# Editable Blender working scenes; generators and runtime GLBs remain versioned.
+world/art/source/
+*.blend1
+
+# Local publication staging and Blender review renders.
+pages-dist/
+world/art/previews/

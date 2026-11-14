@@ -12,16 +12,34 @@
 <link rel="stylesheet" href="media.css">
 </head>
 <body class="blueprint">
-<a class="skip" href="#main">Skip to content</a><header class="nav"><a class="brand" href="../../index.html">David Sura</a><nav><a href="../../index.html#projects">All work</a><a class="pill" href="../../DavidSuraEngResume2026.pdf" target="_blank" rel="noopener">View résumé ↗</a></nav></header><main id="main"><section class="hero"><div class="wrap">
+<a class="skip" href="#main">Skip to content</a><header class="nav"><a class="brand" href="../../index.html">David Sura</a><nav><a href="../../index.html#projects">All work</a></nav></header><main id="main"><section class="hero" id="cad"><div class="wrap drone-hero"><div class="drone-hero-copy">
 <div class="kicker">01 / Flight hardware</div>
 <h1>Autonomous<br>Payload Drone.</h1>
 <p class="lead">A design-review record for a payload-retrieval UAV: mission constraints, preliminary calculator sizing, public-safe integration evidence, and a full CAD assembly.</p>
 <div class="meta">
 <span class="badge">CAD / preliminary sizing</span><span class="badge">Competition-derived requirements</span>
 </div>
-</div></section><nav class="local-nav" aria-label="Drone case study sections"><div class="wrap">
-<a href="#mission">Mission</a><a href="#field-media">Field media</a><a href="#cad">CAD viewer</a><a href="#sizing">Sizing snapshot</a><a href="#trades">Trade studies</a><a href="#integration">Integration</a>
-</div></nav><section class="section" id="mission"><div class="wrap">
+</div><div class="viewer">
+<div id="drone-viewer"><div class="viewer-status" id="viewer-status">LOADING FULL FLIGHT ASSEMBLY</div></div>
+<div class="viewer-controls" role="group" aria-label="CAD assembly filters">
+<button data-filter="all" aria-pressed="true">FULL ASSEMBLY</button><button data-filter="structure" aria-pressed="false">STRUCTURE</button><button data-filter="propulsion" aria-pressed="false">PROPULSION</button><button data-filter="avionics" aria-pressed="false">AVIONICS</button><button data-filter="landing" aria-pressed="false">LANDING / PAYLOAD</button>
+</div>
+<div class="viewer-note">SELF-ROTATING WHEN NOT DRAGGED · FILTERS ARE NAME-BASED REVIEW AIDS · CAD EVIDENCE, NOT TEST VALIDATION</div>
+</div></div></section><nav class="local-nav" aria-label="Drone case study sections"><div class="wrap">
+<a href="#cad">CAD viewer</a><a href="#mission">Mission</a><a href="#field-media">Field media</a><a href="#sizing">Sizing snapshot</a><a href="#trades">Trade studies</a><a href="#integration">Integration</a>
+</div></nav><section class="section" id="assembly-notes"><div class="wrap">
+<header class="section-head"><div class="label">Assembly design notes</div>
+<h2>Inside the flight assembly.</h2>
+<p>Drag to orbit, scroll/pinch to zoom. The source assembly contains 996 nodes and 932 meshes. Filters expose the named CAD evidence by its design-review category; unmatched inherited assembly items remain visible in the full view only.</p></header><div class="grid" style="margin-top:18px">
+<article class="card"><div class="label">Carbon structure</div>
+<h3>Plates, rods &amp; arm holders</h3>
+<p><b>Function:</b> carry distributed airframe loads and isolate subsystems. <b>Intent:</b> 12 × 12 × 1/8 carbon-fiber plate, rod, and clamp architecture. <b>Interface / risk:</b> clamp preload and plate-hole stress concentration need verification.</p></article><article class="card"><div class="label">Propulsion</div>
+<h3>Motor clamps &amp; propellers</h3>
+<p><b>Function:</b> transfer thrust into the frame. <b>Intent:</b> top/bottom motor clamps locate each powertrain. <b>Interface / risk:</b> clamp alignment, fastener retention, and ESC thermal routing remain critical.</p></article><article class="card"><div class="label">Landing &amp; payload</div>
+<h3>Legs, release &amp; protected volume</h3>
+<p><b>Function:</b> protect electronics while accommodating recovery hardware. <b>Intent:</b> modular landing-leg elements and quick-release integration. <b>Interface / risk:</b> ground clearance and payload-release clearance must be tested.</p></article>
+</div>
+</div></section><section class="section" id="mission"><div class="wrap">
 <header class="section-head"><div class="label">Mission envelope</div>
 <h2>Recovery task drives the system.</h2>
 <p>The competition required three 15-minute slots: 5 minutes for setup and 10 minutes of flight. The package-recovery mission is to fly to a bucket, pick it up, and return it. The bucket is a 1–2 kg requirement and may not be dropped from more than 6 ft.</p></header><div class="grid">
@@ -39,25 +57,6 @@
 <h2>The aircraft beyond the CAD viewport.</h2>
 <p>The team photo and safety-demonstration recording connect the digital assembly to the people, ground-control equipment, and supervised outdoor operation around the physical platform.</p></header><div class="field-media-grid">
 <figure class="field-media-card"><img src="../../media/drone/team-build-photo.jpg" alt="Student drone team standing with the aircraft and Chicago skyline behind them" loading="lazy" width="2000" height="1125"><figcaption><strong>Student design team and flight platform</strong>Outdoor team photograph in Chicago. The aircraft and ground-control transmitter are shown with the students who supported the project.</figcaption></figure><figure class="field-media-card"><video controls playsinline preload="metadata" poster="../../media/drone/safety-demo-poster.jpg"><source src="../../media/drone/safety-demo.mp4" type="video/mp4">Your browser does not support embedded video. <a href="../../media/drone/safety-demo.mp4">Open the safety demonstration.</a></video><figcaption><strong>47-second outdoor safety demonstration</strong>Physical flight footage with the ground-control interface and telemetry shown alongside the aircraft. This is field evidence, not a payload-recovery performance claim.</figcaption></figure>
-</div>
-</div></section><section class="section" id="cad"><div class="wrap">
-<header class="section-head"><div class="label">Interactive CAD evidence</div>
-<h2>Full assembly, inspectable by subsystem.</h2>
-<p>Drag to orbit, scroll/pinch to zoom. The source assembly contains 996 nodes and 932 meshes. Filters expose the named CAD evidence by its design-review category; unmatched inherited assembly items remain visible in the full view only.</p></header><div class="viewer">
-<div id="drone-viewer"><div class="viewer-status" id="viewer-status">LOADING FULL FLIGHT ASSEMBLY</div></div>
-<div class="viewer-controls" role="group" aria-label="CAD assembly filters">
-<button data-filter="all" aria-pressed="true">FULL ASSEMBLY</button><button data-filter="structure" aria-pressed="false">STRUCTURE</button><button data-filter="propulsion" aria-pressed="false">PROPULSION</button><button data-filter="avionics" aria-pressed="false">AVIONICS</button><button data-filter="landing" aria-pressed="false">LANDING / PAYLOAD</button>
-</div>
-<div class="viewer-note">SELF-ROTATING WHEN NOT DRAGGED · FILTERS ARE NAME-BASED REVIEW AIDS · CAD EVIDENCE, NOT TEST VALIDATION</div>
-</div>
-<div class="grid" style="margin-top:18px">
-<article class="card"><div class="label">Carbon structure</div>
-<h3>Plates, rods &amp; arm holders</h3>
-<p><b>Function:</b> carry distributed airframe loads and isolate subsystems. <b>Intent:</b> 12 × 12 × 1/8 carbon-fiber plate, rod, and clamp architecture. <b>Interface / risk:</b> clamp preload and plate-hole stress concentration need verification.</p></article><article class="card"><div class="label">Propulsion</div>
-<h3>Motor clamps &amp; propellers</h3>
-<p><b>Function:</b> transfer thrust into the frame. <b>Intent:</b> top/bottom motor clamps locate each powertrain. <b>Interface / risk:</b> clamp alignment, fastener retention, and ESC thermal routing remain critical.</p></article><article class="card"><div class="label">Landing &amp; payload</div>
-<h3>Legs, release &amp; protected volume</h3>
-<p><b>Function:</b> protect electronics while accommodating recovery hardware. <b>Intent:</b> modular landing-leg elements and quick-release integration. <b>Interface / risk:</b> ground clearance and payload-release clearance must be tested.</p></article>
 </div>
 </div></section><section class="section" id="sizing"><div class="wrap">
 <header class="section-head"><div class="label">Preliminary eCalc sizing snapshot</div>
@@ -128,7 +127,7 @@
 </div>
 </div></section></main><footer class="footer"><div class="wrap">
 <div class="pager">
-<a href="../web-business/index.html"><span>Previous / 04</span><strong>Website Development Business</strong></a><a href="../dasurago/index.html"><span>Next / 02</span><strong>DasuraGo</strong></a>
+<a href="../../index.html#projects"><span>Selected work</span><strong>Two engineering projects</strong></a><a href="../dasurago/index.html"><span>Next / 02</span><strong>DasuraGo</strong></a>
 </div>
 <p class="prose"><a href="../../index.html#projects">← Back to all work</a></p>
 </div></footer><script src="../../assets/drone-0.js"></script><script type="module" src="viewer.js"></script>

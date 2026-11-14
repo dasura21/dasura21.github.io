@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>David — Dasura 2047 character</title>
+<link rel="stylesheet" href="./src/character.css">
+</head>
+<body>
+<canvas id="character" aria-label="David's 3D character. Drag to rotate or use the view buttons." tabindex="0"></canvas>
+<header><a href="./">← Explore Dasura 2047</a><span>CHARACTER STUDY / 01</span></header>
+<main><p class="eyebrow">DAVID SURA</p><h1>Dressed for<br>what comes next.</h1><p id="outfit">Cream Patagonia fleece, teal trim.<br>A brighter Chicago.</p><div class="modes" aria-label="Outfit"><button id="day" aria-pressed="true">Optimistic</button><button id="rain" aria-pressed="false">Storm</button></div></main>
+<footer><div class="views" aria-label="Character view"><button id="front">Front</button><button id="back">Back</button><button id="detail" aria-pressed="false">Face detail</button></div><p>Drag to rotate · Photo-guided 3D approximation</p><p id="error" hidden>3D preview unavailable. <a href="./">Return to the world</a>.</p></footer>
+<script type="module" src="./src/character.ts"></script>
+</body></html>

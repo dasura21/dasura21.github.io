@@ -18,6 +18,7 @@
   <script src="./assets/home-0.js"></script>
   <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
 
+  <link rel="stylesheet" href="./assets/typography.css">
   <style>
     :root {
       --ink: #f5f5f7;
@@ -34,7 +35,7 @@
       margin: 0;
       color: var(--ink);
       background: #050505;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", Inter, "Helvetica Neue", Arial, sans-serif;
+      font-family: var(--font-body);
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
     }
@@ -348,6 +349,7 @@
       .gallery-tile,.gallery-tile:nth-child(n) { grid-column:span 2; grid-row:span 2; }
       .gallery-tile:nth-child(1),.gallery-tile:nth-child(4) { grid-column:span 4; }
       .project { min-height:0; }
+      .project.drone .project-visual{order:-1;}
       .project-copy { min-height:0; }
       .project-visual { min-height:460px; }
       #drone-canvas { min-height:500px; }
@@ -398,8 +400,8 @@
     <nav class="nav-links">
       <a href="#about">About</a>
       <a href="#projects">Projects</a>
-      <a href="#contact">Contact</a>
-      <a class="pill" href="./DavidSuraEngResume2026.pdf" target="_blank" rel="noopener">View résumé ↗</a>
+      <a href="#contact">Contact</a><a class="pill" href="./2047/">Explore 2047 ↗</a>
+
     </nav>
   </header>
 
@@ -435,7 +437,7 @@
             <div class="eyebrow reveal">Selected work · 2025—2026</div>
             <h2 id="projects-title" class="reveal">Featured Projects</h2>
           </div>
-          <p class="reveal">Four projects, four different operating environments, one consistent approach: make the system visible, then make it better.</p>
+          <p class="reveal">Two projects, from flight hardware to autonomous freight: make the system visible, then make it better.</p>
         </header>
 
         <div class="project-stack">
@@ -443,7 +445,7 @@
             <div class="project-copy" data-case-study="./projects/drone/index.html">
               <div class="project-number">01 · Flight hardware</div>
               <h3>Autonomous Payload Drone</h3>
-              <p>A payload-retrieval UAV developed through roughly 10 design iterations. Résumé-reported design history includes an approximately 30 lb payload target, a 15-to-9 lb vehicle-mass reduction, and about 100 calculations; the case study separates those figures from the uploaded preliminary eCalc scenario.</p>
+              <p>A payload-retrieval UAV developed through roughly 10 design iterations. The reported design history includes an approximately 30 lb payload target, a 15-to-9 lb vehicle-mass reduction, and about 100 calculations; the case study separates those figures from the uploaded preliminary eCalc scenario.</p>
               <div class="tags"><span class="tag">SolidWorks</span><span class="tag">Systems integration</span><span class="tag">Carbon fiber</span><span class="tag">First-principles analysis</span></div>
               <a class="text-link" href="./projects/drone/index.html">View case study <span>→</span></a>
             </div>
@@ -476,45 +478,9 @@
             </div>
           </article>
 
-          <article class="project sled reveal" id="sled">
-            <div class="project-copy" data-case-study="./projects/sled/index.html">
-              <div class="project-number">03 · College autonomy project</div>
-              <h3>Spring-Powered Autonomous Sled</h3>
-              <p>Our four-person ME 250 team designed a scale-model sled that had to carry at least 100 g, use no wheels, run only on torsion-spring energy, stop without human intervention, and signal completion. A morphological study narrowed 2,419,200 combinations before CAD, workshop fabrication, and subsystem integration.</p>
-              <div class="tags"><span class="tag">SolidWorks</span><span class="tag">Functional analysis</span><span class="tag">Arduino</span><span class="tag">Prototype development</span></div>
-              <a class="text-link" href="./projects/sled/index.html">View case study <span>→</span></a>
-            </div>
-            <div class="project-visual" aria-label="Autonomous sled concept evidence">
-              <div class="sled-evidence">
-                <div class="decision-funnel">
-                  <div><b>2,419,200</b><span>Possible combinations</span></div><strong>→</strong>
-                  <div><b>1,296</b><span>Feasible concepts</span></div><strong>→</strong>
-                  <div><b>Concept 9</b><span>Best of Class</span></div>
-                </div>
-                <div class="sled-media">
-                  <img class="cad" src="./media/sled-autonomous-lock-cad.png" alt="SolidWorks CAD concept for the spring-powered autonomous sled">
-                  <img class="sketch" src="./media/sled-autonomous-lock-sketch.png" alt="Annotated early sketch showing the torsion spring, ultrasonic sensor, Arduino, servo motor, lock, and LED">
-                </div>
-                <div class="system-flow">ULTRASONIC SENSOR → ARDUINO LOGIC → SERVO LOCK → LED SIGNAL<br><strong>MATURITY:</strong> CAD / CONCEPT STAGE · PHYSICAL PROTOTYPING AND PERFORMANCE TESTING REMAIN</div>
-              </div>
-            </div>
-          </article>
 
-          <article class="project studio reveal" id="studio">
-            <div class="project-copy" data-case-study="./projects/web-business/index.html">
-              <div class="project-number">04 · Client product work</div>
-              <h3>Website Development Business</h3>
-              <p>I translate a client’s goals into clear, responsive web experiences—combining positioning, visual systems, implementation, and launch support instead of treating the website as decoration.</p>
-              <div class="tags"><span class="tag">Product strategy</span><span class="tag">Responsive design</span><span class="tag">Frontend development</span><span class="tag">Client delivery</span></div>
-              <a class="text-link" href="./projects/web-business/index.html">View case study <span>→</span></a>
-            </div>
-            <div class="project-visual" aria-label="Abstract responsive website mockup">
-              <div class="browser-card">
-                <div class="browser-top"><i></i><i></i><i></i></div>
-                <div class="site-mock"><div class="mock-title"></div><div class="mock-line"></div><div class="mock-grid"><div></div><div></div><div></div><div></div></div></div>
-              </div>
-            </div>
-          </article>
+
+
         </div>
       </div>
     </section>
@@ -567,9 +533,9 @@
       <div class="wrap">
         <div class="kicker reveal">The concise version</div>
         <h2 id="contact-title" class="reveal">Let’s build something that has to work.</h2>
-        <p class="reveal">I’m interested in ambitious engineering teams working across mechanical design, testing, and manufacturing. My résumé has the fast overview; the projects show how I think.</p>
+        <p class="reveal">I’m interested in ambitious engineering teams working across mechanical design, testing, and manufacturing. These two projects show how I think, build and test.</p>
         <div class="hero-actions reveal">
-          <a class="pill" href="./DavidSuraEngResume2026.pdf" download="David-Sura-Engineering-Resume-2026.pdf">View résumé ↗</a>
+
           <a class="pill dark" href="mailto:dasura21@outlook.com">Email David</a>
         </div>
         <footer>

@@ -1,0 +1,4 @@
+@font-face{font-family:Inter;src:url('./fonts/InterVariable.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:'Space Grotesk';src:url('./fonts/SpaceGrotesk.woff2') format('woff2');font-weight:300 700;font-style:normal;font-display:swap}
+:root{--font-body:Inter,system-ui,sans-serif;--font-display:'Space Grotesk',Inter,system-ui,sans-serif}
+body{font-family:var(--font-body)}h1,h2,h3,.brand,.wordmark{font-family:var(--font-display);font-feature-settings:'ss01' 1}button,input,select{font-family:inherit}.coordinates,.project-number,.eyebrow{font-variant-numeric:tabular-nums}

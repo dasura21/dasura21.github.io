@@ -1,0 +1,19 @@
+{
+  "authorship": "Original Blender geometry and handwritten Dasura signature; no manufacturer meshes, textures or photos are embedded.",
+  "references": [
+    {
+      "subject": "Cybertruck dimensional envelope and wheelbase",
+      "url": "https://www.tesla.com/ownersmanual/cybertruck/en_us/GUID-12A976DD-EB60-431B-AFF1-5A37E95006DB.html",
+      "used": "5.683 m overall length, 2.032 m body width, 3.635 m wheelbase and approximately 1.794 m medium ride height; modeled mirror envelope is approximately 2.40 m."
+    },
+    {
+      "subject": "Cybertruck folded stainless planes, glass and exterior light signatures",
+      "url": "https://www.tesla.com/cybertruck"
+    },
+    {
+      "subject": "Tesla Semi aerodynamic cab, panoramic glass and central driving position",
+      "url": "https://www.tesla.com/semi"
+    }
+  ],
+  "limitations": "Artistic approximations, not manufacturer CAD or engineering specifications. Parked display doors open with visitor proximity; moving traffic remains closed. Brand names and vehicle designs belong to their respective owners."
+}
