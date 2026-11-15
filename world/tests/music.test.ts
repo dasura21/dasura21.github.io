@@ -1,75 +1,93 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MUSIC_SECONDS,MUSIC_SAMPLE_RATE,renderStormMusic,StormMusic} from '../src/music.ts';
+import {existsSync,statSync} from 'node:fs';
+import {MUSIC_SEGMENTS,StormMusic} from '../src/music.ts';
+import {MUSIC_CLIPS} from '../src/music-playlist.ts';
 
-test('original music is a deterministic bounded stereo phrase with a quiet loop seam',()=>{
-  const start=performance.now();const music=renderStormMusic();
-  assert.equal(music.left.length,Math.round(MUSIC_SECONDS*MUSIC_SAMPLE_RATE));
-  assert.ok(MUSIC_SECONDS>26&&MUSIC_SECONDS<28);
-  let peak=0,power=0,difference=0;
-  for(let i=0;i<music.left.length;i++){
-    const l=music.left[i],r=music.right[i];assert.ok(Number.isFinite(l+r));
-    peak=Math.max(peak,Math.abs(l),Math.abs(r));power+=l*l+r*r;difference+=Math.abs(l-r);
+class AudioDouble{
+  preload='auto';loop=true;volume=1;paused=true;ended=false;
+  onended:(()=>void)|null=null;onerror:(()=>void)|null=null;
+  playCount=0;pauseCount=0;loads=0;deferred=false;
+  requests:Array<{resolve:()=>void;reject:(error:Error)=>void}>=[];
+  private source='';
+  get src(){return this.source;}
+  set src(value:string){this.source=value;this.ended=false;this.paused=true;}
+  play(){
+    this.playCount++;
+    if(!this.deferred){this.paused=false;return Promise.resolve();}
+    return new Promise<void>((resolve,reject)=>this.requests.push({resolve:()=>{this.paused=false;resolve();},reject}));
   }
-  assert.ok(peak>.15&&peak<.75,`headroom: ${peak}`);
-  assert.ok(Math.sqrt(power/music.left.length/2)>.02,'phrase should not be silence');
-  assert.ok(difference/music.left.length>.002,'stereo ambience should have width');
-  assert.ok(music.left[0]===0);assert.ok(music.left.at(-1)===0);
-  assert.deepEqual(renderStormMusic(1000),renderStormMusic(1000),'fixed seed makes repeat builds reproducible');
-  console.log(`Music generation ${(performance.now()-start).toFixed(0)} ms; ${(music.left.byteLength*2/1024/1024).toFixed(2)} MiB`);
-});
-
-class ContextDouble{
-  state='suspended';currentTime=0;destination={};resumeCount=0;suspendCount=0;sourceCount=0;startCount=0;stopCount=0;values:number[]=[];
-  resolveResume:(()=>void)|undefined;rejectResume:((error:Error)=>void)|undefined;
-  gain={value:0,setTargetAtTime:(value:number)=>this.values.push(value)};
-  createGain(){return{gain:this.gain,connect(){},disconnect(){}};}
-  createBuffer(channels:number,length:number){const data=Array.from({length:channels},()=>new Float32Array(length));return{getChannelData:(i:number)=>data[i]};}
-  createBufferSource(){this.sourceCount++;return{buffer:null,loop:false,connect(){},disconnect(){},start:()=>this.startCount++,stop:()=>this.stopCount++};}
-  resume(){this.resumeCount++;return new Promise<void>((resolve,reject)=>{this.resolveResume=()=>{this.state='running';resolve();};this.rejectResume=reject;});}
-  suspend(){this.suspendCount++;this.state='suspended';return Promise.resolve();}
-  close(){this.state='closed';return Promise.resolve();}
+  pause(){this.pauseCount++;this.paused=true;}
+  removeAttribute(name:string){if(name==='src')this.src='';}
+  load(){this.loads++;}
+  finish(){this.ended=true;this.paused=true;this.onended?.();}
 }
-const pause=()=>new Promise(resolve=>setTimeout(resolve,250));
-test('music is opt-in, uses one source, and pending resume respects mute/visibility/mood',async()=>{
-  const context=new ContextDouble();let created=0;
-  const music=new StormMusic(()=>{created++;return context as unknown as AudioContext;});
-  music.setStorm(1);music.setAllowed(false);assert.equal(created,0,'world setup must not create audio before user request');
-  music.setAllowed(true);const enabling=music.toggle();assert.equal(created,1);assert.equal(context.resumeCount,1);
-  await music.toggle();assert.equal(music.enabled,false);context.resolveResume!();await enabling;await pause();
-  assert.equal(context.state,'suspended');assert.equal(context.values.at(-1),0,'late resume must not unmute');
-  const again=music.toggle();context.resolveResume!();await again;assert.equal(context.sourceCount,1);assert.equal(context.startCount,1);
-  assert.equal(context.values.at(-1),.48);
-  music.setAllowed(false);await pause();assert.equal(context.state,'suspended');assert.equal(music.enabled,true,'hidden tab should preserve intent');
-  music.setAllowed(true);context.resolveResume!();await new Promise(resolve=>setImmediate(resolve));assert.equal(context.values.at(-1),.48);
-  music.setStorm(0);await pause();assert.equal(context.state,'suspended');assert.equal(context.values.at(-1),0);assert.equal(music.enabled,true);
-  music.setStorm(1);context.resolveResume!();await new Promise(resolve=>setImmediate(resolve));assert.equal(context.values.at(-1),.48);
-  music.dispose();assert.equal(context.stopCount,1);assert.equal(context.state,'closed');
-});
-test('audio permission failure leaves music off and can be retried without duplicating sources',async()=>{
-  const context=new ContextDouble();const music=new StormMusic(()=>context as unknown as AudioContext);music.setStorm(1);
-  const first=music.toggle();context.rejectResume!(new Error('permission denied'));await assert.rejects(first,/permission denied/);
-  assert.equal(music.enabled,false);assert.equal(context.values.at(-1),0);
-  const retry=music.toggle();context.resolveResume!();await retry;assert.equal(music.enabled,true);assert.equal(context.sourceCount,1);music.dispose();
-});
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+const fixture=(audio=new AudioDouble())=>({audio,music:new StormMusic(()=>audio as unknown as HTMLAudioElement,()=>.5)});
 
-test('returning to a visible storm during an unfinished suspend resumes music after it settles',async()=>{
-  class DelayedSuspendContext extends ContextDouble{
-    resolveSuspend:(()=>void)|undefined;
-    suspend(){
-      this.suspendCount++;
-      return new Promise<void>(resolve=>{this.resolveSuspend=()=>{this.state='suspended';resolve();};});
-    }
+test('all mix segments are local MP3s small enough for individual on-demand loads',()=>{
+  assert.equal(new Set(MUSIC_SEGMENTS).size,MUSIC_CLIPS.length);
+  for(const source of MUSIC_SEGMENTS){
+    const file=new URL('../../'+source.replace('../',''),import.meta.url);
+    assert.ok(existsSync(file),source);assert.ok(statSync(file).size<6*1024*1024,source);
   }
-  const context=new DelayedSuspendContext(),music=new StormMusic(()=>context as unknown as AudioContext);
-  try{
-    music.setStorm(1);const enabling=music.toggle();context.resolveResume!();await enabling;
-    music.setAllowed(false);await pause();assert.equal(context.suspendCount,1);
-    music.setAllowed(true);assert.equal(music.enabled,true);
-    context.resolveSuspend!();await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(context.resumeCount,2,'late suspend stranded enabled music in a suspended context');
-    context.resolveResume!();await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(context.state,'running');assert.equal(context.values.at(-1),.48);
-    assert.equal(context.sourceCount,1,'resume must reuse the looping source');
-  }finally{music.dispose();}
+});
+test('waveform edits preserve the whole mix as varied musical sections',()=>{
+  let elapsed=0;
+  for(const clip of MUSIC_CLIPS){
+    assert.ok(Math.abs(clip.start-elapsed)<.002,'no gaps or overlaps in the source edit');
+    assert.ok(clip.duration>100&&clip.duration<360);elapsed+=clip.duration;
+  }
+  assert.ok(Math.abs(elapsed-4230.722)<.02);
+  assert.ok(new Set(MUSIC_CLIPS.map(clip=>Math.round(clip.duration))).size>15,'edits should follow the audio, not a fixed time grid');
+});
+test('setup and mood changes do not create or download audio before opt-in',async()=>{
+  const audio=new AudioDouble();let created=0;
+  const music=new StormMusic(()=>{created++;return audio as unknown as HTMLAudioElement;});
+  music.setStorm(1);music.setAllowed(false);music.setAllowed(true);assert.equal(created,0);
+  await music.toggle();assert.equal(created,1);assert.equal(audio.preload,'none');assert.equal(audio.playCount,1);
+  assert.equal(audio.loop,false);assert.equal(audio.volume,.48);music.dispose();
+});
+test('music pauses in daylight and hidden tabs and resumes the same segment and intent',async()=>{
+  const {audio,music}=fixture();await music.toggle();assert.equal(audio.playCount,0);
+  music.setStorm(1);await flush();const source=audio.src;assert.equal(audio.paused,false);
+  music.setAllowed(false);assert.equal(audio.paused,true);assert.equal(music.enabled,true);
+  music.setAllowed(true);await flush();assert.equal(audio.src,source);assert.equal(audio.paused,false);
+  music.setStorm(0);assert.equal(audio.paused,true);assert.equal(audio.volume,0);
+  music.setStorm(1);await flush();assert.equal(audio.src,source);assert.equal(audio.volume,.48);
+  await music.toggle();assert.equal(audio.paused,true);music.dispose();
+});
+test('shuffle plays every segment once before refilling and never immediately repeats',async()=>{
+  const {audio,music}=fixture();music.setStorm(1);await music.toggle();
+  const played=[audio.src];
+  const count=MUSIC_SEGMENTS.length;
+  for(let i=0;i<count*2;i++){audio.finish();await flush();assert.notEqual(audio.src,played.at(-1));played.push(audio.src);}
+  assert.equal(new Set(played.slice(0,count)).size,count);assert.equal(new Set(played.slice(count,count*2)).size,count);
+  music.dispose();
+});
+test('a late play completion cannot unmute hidden or disabled music',async()=>{
+  const audio=new AudioDouble();audio.deferred=true;const {music}=fixture(audio);music.setStorm(1);
+  const enabling=music.toggle();music.setAllowed(false);await music.toggle();
+  audio.requests[0].resolve();await enabling;
+  assert.equal(music.enabled,false);assert.equal(audio.paused,true);assert.equal(audio.volume,0);music.dispose();
+});
+test('cancelling a play request does not disable a newer successful request',async()=>{
+  const audio=new AudioDouble();audio.deferred=true;const {music}=fixture(audio);music.setStorm(1);
+  const first=music.toggle();await music.toggle();const newer=music.toggle();
+  audio.requests[1].resolve();await newer;audio.requests[0].reject(new Error('old play aborted'));await first;
+  assert.equal(music.enabled,true);assert.equal(audio.paused,false);music.dispose();
+});
+test('playback failure resets state, reports the problem, and allows retry',async()=>{
+  const audio=new AudioDouble();audio.deferred=true;let errors=0;
+  const music=new StormMusic(()=>audio as unknown as HTMLAudioElement,()=>.5,()=>errors++);music.setStorm(1);
+  const first=music.toggle();audio.requests[0].reject(new Error('permission denied'));await assert.rejects(first,/permission denied/);
+  assert.equal(music.enabled,false);assert.equal(errors,1);
+  const retry=music.toggle();audio.requests[1].resolve();await retry;assert.equal(music.enabled,true);
+  audio.onerror?.();assert.equal(music.enabled,false);assert.equal(audio.paused,true);assert.equal(errors,2);music.dispose();
+});
+test('dispose releases media and ignores pending play completion',async()=>{
+  const audio=new AudioDouble();audio.deferred=true;const {music}=fixture(audio);music.setStorm(1);
+  const enabling=music.toggle();music.dispose();audio.requests[0].resolve();await enabling;
+  assert.equal(music.enabled,false);assert.equal(audio.paused,true);assert.equal(audio.src,'');assert.equal(audio.loads,1);
+  assert.equal(audio.onended,null);assert.equal(await music.toggle(),false);
 });

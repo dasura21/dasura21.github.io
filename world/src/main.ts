@@ -23,7 +23,13 @@ $<HTMLSelectElement>('quality').value=prefs.quality;
 $<HTMLInputElement>('sensitivity').value=String(prefs.sensitivity);
 $('diagnostics').hidden=!debug;
 const guide=$<HTMLDialogElement>('guide'),exhibitDialog=$<HTMLDialogElement>('exhibit');
-const canvas=$<HTMLCanvasElement>('world'), audio=new Ambience(), music=new StormMusic();
+const canvas=$<HTMLCanvasElement>('world'), audio=new Ambience();
+const music=new StormMusic(()=>$<HTMLAudioElement>('storm-music'),Math.random,()=>{
+  $('music').setAttribute('aria-pressed','false');
+  $('music').setAttribute('aria-label','Turn storm music on');$('music').title='Turn storm music on';
+  $('mode-status').textContent='Music could not play. Tap MUSIC to try again.';
+  $('mode-status').classList.add('show');setTimeout(()=>$('mode-status').classList.remove('show'),3000);
+});
 let ready=false,playing=false,running=false,contextLost=false;
 let controller:Awaited<ReturnType<typeof createPlayer>>;
 let nearest:Exhibit|undefined;

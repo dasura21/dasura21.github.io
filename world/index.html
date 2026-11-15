@@ -39,18 +39,19 @@
     <div class="compass" aria-hidden="true"><span>N</span><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="31"/><path d="M8 31h60M8 42h60M24 10v56M53 10v56"/><g id="compass-arrow"><path d="M38 25l-6 18 6-4 6 4z"/></g></svg></div>
   </section>
   <div id="mode-status" class="mode-status" role="status" aria-live="polite"></div>
-  <div id="error" hidden role="alert"><h2>The world couldn’t start.</h2><p id="error-detail"></p><button id="retry">Try again</button><a href="../">Visit the portfolio</a></div>
+  <div id="error" hidden role="alert"><h2>The world couldn’t start.</h2><p id="error-detail"></p><button id="retry">Try again</button><a href="../portfolio.html">Visit the portfolio</a></div>
   <dialog id="guide">
     <button class="close" aria-label="Close field guide">×</button><span class="eyebrow">YOUR FIELD GUIDE</span><h2>Take the scenic route.</h2><p>A growing vision of Chicago’s future. Walk as David along a continuous Riverwalk, past three stations and three high-speed rail lines. Patagonia fleece in the sun; Arc’teryx rain gear in the storm.</p>
-    <p><a href="./character.html">Inspect David’s character and outfits ↗</a></p><div class="guide-controls"><div><strong>On a computer</strong><p>WASD or arrow keys to walk. Hold Shift to run. Drag the scene to orbit the camera. E to explore nearby exhibits. Escape to pause.</p></div><div><strong>On a phone</strong><p>Use the left thumbstick to walk, drag the scene with your right thumb to look, and tap Run to toggle your pace. Tap Explore at a destination.</p></div></div>
+    <p><a href="./character.html">Inspect David’s character and outfits ↗</a> · <a href="../portfolio.html">View the portfolio ↗</a></p><div class="guide-controls"><div><strong>On a computer</strong><p>WASD or arrow keys to walk. Hold Shift to run. Drag the scene to orbit the camera. E to explore nearby exhibits. Escape to pause.</p></div><div><strong>On a phone</strong><p>Use the left thumbstick to walk, drag the scene with your right thumb to look, and tap Run to toggle your pace. Tap Explore at a destination.</p></div></div>
     <div class="settings"><label>Detail <select id="quality"><option value="auto">Automatic</option><option value="high">High</option><option value="low">Low</option></select></label><label>Camera sensitivity <input id="sensitivity" type="range" min="0.4" max="1.8" step="0.1" value="1" aria-label="Camera sensitivity"></label><label class="check"><input id="touch-toggle" type="checkbox"> Show touch controls</label><label class="check"><input id="motion" type="checkbox"> Reduce atmospheric motion</label></div>
-    <p class="audio-note">Sound controls are independent: ♪ toggles the city ambience; MUSIC plays an original industrial-trap instrumental in storm mode. Both start off.</p>
+    <p class="audio-note">Sound controls are independent: ♪ toggles the city ambience; MUSIC shuffles short segments of the 2093 instrumental mix in storm mode. Both start off.</p>
     <div class="places"><button data-exhibit="drone">01 <span>Chicago · Drone</span> ↗</button><button data-exhibit="transit">02 <span>Jackson · DasuraGo</span> ↗</button><button data-exhibit="vision">03 <span>LaSalle · About David</span> ↗</button></div>
     <button id="reset-discovery" class="text-button">Show project markers again</button>
     <p class="prototype-note">Chicago 2047 · Blender city and character · Imagined future routes · Repeating districts</p>
     <button id="resume" class="primary">Back to the river →</button>
   </dialog>
   <dialog id="exhibit"><button class="close" aria-label="Close exhibit">×</button><span id="exhibit-subtitle" class="eyebrow"></span><h2 id="exhibit-title"></h2><p id="exhibit-body"></p><div id="trucking-player" hidden><video id="trucking-video" controls muted playsinline loop preload="none" poster="../media/dasurago-demo-poster.png" aria-label="DasuraGo autonomous trucking simulation walkthrough"></video><p>Play here, then close this panel to watch on the station screen. The recording shows a simulation, not live dispatch.</p></div><a id="exhibit-link" class="primary" hidden></a><button id="exhibit-back" class="text-button">Keep exploring →</button></dialog>
+  <audio id="storm-music" preload="none" hidden></audio>
   <output id="diagnostics" hidden aria-label="Development diagnostics"></output>
   <script type="module" src="./src/main.ts"></script>
 </body>

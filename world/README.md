@@ -12,11 +12,13 @@ npm run build
 npm run preview
 ```
 
-Open `http://localhost:4174/2047/`. The preview prints a network URL for a phone on the same Wi-Fi. The Mac must stay awake and the firewall must permit the server. The printed IP can change. The server exposes built world files and public legacy portfolio assets; source and `.git` are excluded.
+Open `http://localhost:4174/`. The homepage opens Dasura 2047; the classic portfolio is at `/portfolio.html`. Previously shared `/#projects` and `/index.html#about` links still open the classic portfolio section. The preview prints a network URL for a phone on the same Wi-Fi. The host must stay awake and the firewall must permit the server. The printed IP can change. The server exposes built world files and public legacy portfolio assets; source and `.git` are excluded.
 
 `npm run dev` starts Vite on 4173 for source iteration. The generated `../2047/` output is the static deployment artifact, with relative asset paths suitable for GitHub Pages. Use the production preview to verify legacy portfolio links. Existing vendored Three.js remains separate from the new renderer.
 
 ## Controls
+
+MUSIC now plays the user-provided 2093 instrumental mix, supplied from the shared Drive folder on November 14, 2026. Waveform RMS and surrounding spectral changes identify 23 musical sections from the original 70:30 MP3. Boundaries are refined to local energy minima; 120-ms fade-ins and 250-ms fade-outs soften shuffled joins. Sections range from 1:51 to 5:25, at most 5.2 MB each, encoded as stereo 128-kbps MP3s in `media/2047-music/`. The complete mix is retained. These are edited sections, not verified song identities. Source offsets and durations are recorded in `src/music-playlist.ts`. A shuffled bag plays each section once per cycle and prevents immediate repeats across cycles. Audio streams through one reusable HTML audio element on explicit request; it is not fetched during initial world loading. Music pauses in daylight or hidden tabs and resumes the same section when returning. Source SHA-256: `cf724eac89d9564c3346aa3e26ca8ca116886c3db8be30fc91f6f70b4de01448`. This replaces the generated instrumental described in the older development notes below.
 
 - Desktop: WASD/arrows, Shift to run, drag to orbit, E to inspect a nearby exhibit, Escape for the field guide.
 - Phone: left thumbstick to move, drag the scene to look, Run toggle, nearby Explore button.
