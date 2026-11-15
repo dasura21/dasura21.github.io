@@ -127,7 +127,7 @@ test('side-view gait plants the support foot, rolls the ankle and counter-swings
       assert.ok(Math.abs(armR.rotation.x+armL.rotation.x)<1e-6,'arms must oppose, without a backward bias');
     }
     assert.ok(toeUp&&heelUp,'ankles must roll from heel strike to toe-off');
-    assert.ok(swingClearance>.09,'swing foot must clear the pavement');
+    assert.ok(swingClearance>.04&&swingClearance<.065,'walk should clear the pavement without high marching steps');
   }finally{avatar.dispose();}
 });
 
@@ -254,7 +254,7 @@ test('world-space stance contact survives changing speed, turning and braking',a
     const stopped=contact();
     assert.ok(Math.hypot(stopped.x-atStop.x,stopped.z-atStop.z)<.002,'gait fade slid the planted shoe while stationary');
     const spine=avatar.root.getObjectByName('Spine')!;
-    assert.ok(spine.rotation.x<0,'braking did not counter the forward body lean');
+    assert.ok(Math.abs(spine.rotation.x)<.01,'a stopped torso kept a braking lean');
   }finally{avatar.dispose();}
 });
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createAvatar } from './avatar.ts';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {sampleJump,PREPARATION_TIME,FLIGHT_TIME} from './jump.ts';
 
 try {
   const canvas=document.querySelector<HTMLCanvasElement>('#character')!;
@@ -57,6 +58,10 @@ try {
   canvas.addEventListener('pointermove',event=>{if(event.pointerId!==pointer)return;avatar.root.rotation.y+=(event.clientX-lastX)*.01;lastX=event.clientX;});
   const stop=(event:PointerEvent)=>{if(event.pointerId===pointer)pointer=null;};
   canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop);canvas.addEventListener('lostpointercapture',stop);
+  let jumpElapsed=10;
+  const jump=()=>{if(jumpElapsed<PREPARATION_TIME+FLIGHT_TIME+.2||detail)return;jumpElapsed=0;};
+  document.querySelector('#jump-preview')!.addEventListener('click',jump);
+  addEventListener('keydown',event=>{if(event.code==='Space'&&!event.repeat&&!(event.target as HTMLElement)?.closest('button,a,input,select')){event.preventDefault();jump();}});
   // Direct review links can start the existing controls in a useful pose.
   const preview=new URLSearchParams(location.search),initialMotion=preview.get('motion');
   if(preview.get('view')==='side')avatar.root.rotation.y=Math.PI/2;
@@ -65,8 +70,10 @@ try {
   renderer.setAnimationLoop(time=>{
     const seconds=time/1000,dt=Math.min(.05,Math.max(0,seconds-previous));previous=seconds;if(document.hidden)return;
     const oldSpeed=previewSpeed;previewSpeed=THREE.MathUtils.damp(previewSpeed,detail?0:targetSpeed,7,dt);
+    jumpElapsed+=dt;const jumping=sampleJump(jumpElapsed),oldHeight=avatar.root.position.y;
     displacement.set(Math.sin(avatar.root.rotation.y),0,Math.cos(avatar.root.rotation.y)).multiplyScalar(previewSpeed*dt);
     avatar.root.position.add(displacement);camera.position.add(displacement);floor.position.add(displacement);
-    avatar.animate(seconds,previewSpeed,previewSpeed*dt,{acceleration:dt?(previewSpeed-oldSpeed)/dt:0,turnRate:0});renderer.render(scene,camera);
+    avatar.root.position.y=jumping.height;camera.position.y+=jumping.height-oldHeight;
+    avatar.animate(seconds,previewSpeed,previewSpeed*dt,{acceleration:dt?(previewSpeed-oldSpeed)/dt:0,turnRate:0,...jumping,heightAboveGround:jumping.height});renderer.render(scene,camera);
   });
 } catch(error){console.error(error);document.querySelector<HTMLElement>('#error')!.hidden=false;}

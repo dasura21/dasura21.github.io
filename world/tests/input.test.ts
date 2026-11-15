@@ -34,9 +34,13 @@ test('simultaneous move/look pointers remain independent and cancellation stops 
   const stick = new Surface();
   const input = new PlayerInput(canvas as unknown as HTMLCanvasElement, joystick as unknown as HTMLElement, stick as unknown as HTMLElement);
   let interruptions = 0;
+  let jumps=0;input.onJump=()=>{jumps++;};
   input.onInterrupt = () => { interruptions++; };
   try {
     input.setEnabled(true);
+    const space=(type:string,repeat=false)=>windowTarget.dispatchEvent(Object.assign(new Event(type,{cancelable:true}),{code:'Space',repeat}));
+    space('keydown');space('keydown',true);space('keydown',true);assert.equal(jumps,1,'held Space auto-repeated jump');
+    space('keyup');space('keydown');assert.equal(jumps,2);space('keyup');
     pointer(joystick, 'pointerdown', 1, 50, 10);
     assert.ok(input.getMove().forward > 0.99);
     pointer(canvas, 'pointerdown', 2, 150, 100);
@@ -64,6 +68,7 @@ test('simultaneous move/look pointers remain independent and cancellation stops 
     windowTarget.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { code: 'KeyW' }));
     assert.equal(input.getMove().forward, 1);
     input.setEnabled(false);
+    space('keydown');assert.equal(jumps,2,'menu input queued a jump');
     input.setEnabled(true);
     assert.equal(input.getMove().forward, 0, 'opening a menu left a held key active');
     input.dispose();

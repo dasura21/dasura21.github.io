@@ -14,11 +14,12 @@ export function movementVector(x: number, forward: number, yaw: number, speed: n
   };
 }
 
-const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ShiftRight','Space']);
 
 export class PlayerInput {
   /** Menus, lost focus and hidden tabs stop inertia as well as held input. */
   onInterrupt?: () => void;
+  onJump?: () => void;
   yaw = -0.4;
   pitch = 0.12;
   private enabled = false;
@@ -65,6 +66,7 @@ export class PlayerInput {
   private onKeyDown = (event: KeyboardEvent) => {
     if (!this.enabled || this.editingTarget(event.target) || !movementKeys.has(event.code)) return;
     event.preventDefault();
+    if(event.code==='Space'&&!event.repeat&&!this.keys.has('Space'))this.onJump?.();
     this.keys.add(event.code);
   };
   private onKeyUp = (event: KeyboardEvent) => { this.keys.delete(event.code); };

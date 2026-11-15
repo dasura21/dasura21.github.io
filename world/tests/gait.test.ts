@@ -79,7 +79,7 @@ test('side-view walking carries the torso forward without straight-knee snaps',a
     }
     assert.ok(minKnee>.24,'knee hits the full-extension singularity');
     // Old side-view walk measured 54.8 rad/s and 13,158 rad/s² on this same rig.
-    assert.ok(maxSpeed<18,`knee speed spike: ${maxSpeed}`);
-    assert.ok(maxAcceleration<700,`knee acceleration spike: ${maxAcceleration}`);
+    assert.ok(maxSpeed<12,`knee speed spike: ${maxSpeed}`);
+    assert.ok(maxAcceleration<400,`knee acceleration spike: ${maxAcceleration}`);
   }finally{avatar.dispose();}
 });

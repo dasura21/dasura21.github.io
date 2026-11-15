@@ -139,6 +139,12 @@ test('following camera retains its relative offset through changing movement-key
     for (let i = 0; i < 120; i++) player.update(1 / 60, elapsed += 1 / 60);
     assert.ok(camera.position.y >= .35, 'looking up pushed the camera underground');
     assert.ok(camera.getWorldDirection(new THREE.Vector3()).y > .65, 'mouse drag could not frame overhead tubes');
+    player.reset();key('keydown','Space');let jumpHeight=0;
+    for(let i=0;i<180;i++){
+      player.update(1/120,elapsed+=1/120);jumpHeight=Math.max(jumpHeight,player.position.y);
+    }
+    assert.ok(jumpHeight>.84&&jumpHeight<.85,'Space did not reach the real player motor');
+    assert.ok(player.position.y<.032,'holding Space triggered another jump after landing');key('keyup','Space');
   } finally {
     player?.dispose();
     for (const [name, descriptor] of oldGlobals) {

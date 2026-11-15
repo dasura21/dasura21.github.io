@@ -3,9 +3,10 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { SPAWN, type CollisionBox } from './contracts.ts';
 import { PlayerInput, movementVector } from './input.ts';
 import { createAvatar } from './avatar.ts';
+import {GRAVITY,JUMP_SPEED,PREPARATION_TIME,jumpPreparation} from './jump.ts';
 
 const capsuleRadius = 0.29;
-const capsuleHalfHeight = 0.56;
+const capsuleHalfHeight = 0.65;
 const capsuleCentre = capsuleRadius + capsuleHalfHeight;
 const fixedStep = 1 / 60;
 let initialized: Promise<void> | undefined;
@@ -15,7 +16,9 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
   await (initialized ??= RAPIER.init());
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = fixedStep;
-  // Height is pinned below; finite ground geometry would not cover the streamed city.
+  // Infinite support survives district recycling; vertical movement is swept,
+  // rather than pinning height or teleporting a visual-only jumping mesh.
+  world.createCollider(new RAPIER.ColliderDesc(new RAPIER.HalfSpace({x:0,y:1,z:0})).setTranslation(0,SPAWN[1]+.015,0));
   let activeBoxes: CollisionBox[] | undefined;
   let environmentColliders: RAPIER.Collider[] = [];
   let dynamicColliders:{box:CollisionBox;collider:RAPIER.Collider;translation:{x:number;y:number;z:number}}[]=[];
@@ -48,9 +51,6 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(SPAWN[0], groundCentre, SPAWN[2]));
   const collider = world.createCollider(RAPIER.ColliderDesc.capsule(capsuleHalfHeight, capsuleRadius), body);
   const controller = world.createCharacterController(0.015);
-  // This first block has a single walkable elevation. Pin height explicitly;
-  // Rapier resolves horizontal capsule sweeps against rails/buildings/props.
-  // A future multilevel district must replace this with a tested ground motor.
   controller.disableAutostep();
   controller.disableSnapToGround();
   controller.setSlideEnabled(true);
@@ -67,17 +67,25 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
   const velocity = new THREE.Vector2();
   const desiredVelocity = new THREE.Vector2();
   const velocityChange = new THREE.Vector2();
+  let grounded=true,verticalVelocity=0,airTime=0,preparing=false,preparationElapsed=0,groundHeight=position.y;
   const stop = () => {
     velocity.set(0, 0);
     accumulator = 0;
     previousPosition.copy(position);
     renderPosition.copy(position);
+    preparing=false;preparationElapsed=0;
   };
   return {
     position,
     renderPosition,
     setColliders,
     stop,
+    get grounded(){return grounded;},
+    get verticalVelocity(){return verticalVelocity;},
+    get airTime(){return airTime;},
+    get preparation(){return preparing?jumpPreparation(preparationElapsed):0;},
+    get heightAboveGround(){return Math.max(0,renderPosition.y-groundHeight);},
+    jump(){if(!grounded||preparing)return false;preparing=true;preparationElapsed=0;return true;},
     update(dt: number, velocityX: number, velocityZ: number) {
       syncDynamicColliders();
       // Never catch up an entire background-tab interval in one frame.
@@ -93,14 +101,37 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
           velocityChange.subVectors(desiredVelocity, velocity).clampLength(0, acceleration * fixedStep);
           velocity.add(velocityChange);
         } else velocity.copy(desiredVelocity);
-        controller.computeColliderMovement(collider, { x: velocity.x * fixedStep, y: 0, z: velocity.y * fixedStep });
+        let launch=false,dy=0;
+        if(preparing){
+          // A downward support probe also avoids Rapier's degenerate zero-
+          // length sweep while preparing a stationary jump.
+          dy=-.002;
+          preparationElapsed+=fixedStep;
+          if(preparationElapsed+1e-8>=PREPARATION_TIME){preparing=false;launch=true;verticalVelocity=JUMP_SPEED;airTime=0;}
+        }else{
+          dy=verticalVelocity*fixedStep-.5*GRAVITY*fixedStep**2;
+          verticalVelocity-=GRAVITY*fixedStep;
+        }
+        controller.computeColliderMovement(collider, { x: velocity.x * fixedStep, y: dy, z: velocity.y * fixedStep });
         const delta = controller.computedMovement();
         // Do not accumulate speed into a wall while the capsule is blocked.
         if (smoothMovement) velocity.set(delta.x / fixedStep, delta.z / fixedStep);
         const p = body.translation();
-        body.setNextKinematicTranslation({ x: p.x + delta.x, y: groundCentre, z: p.z + delta.z });
+        let nextY=Math.max(groundCentre,p.y+delta.y);
+        if(!launch){
+          if(dy>0&&delta.y<dy-1e-5)verticalVelocity=0; // Head/ceiling contact.
+          grounded=dy<=0&&(controller.computedGrounded()||nextY<=groundCentre+1e-6);
+          if(grounded){
+            verticalVelocity=0;airTime=0;
+            // Remove the controller's sub-millimetre support nudge on the
+            // infinite pavement only; never snap an airborne body or prop top.
+            if(Math.abs(nextY-groundCentre)<.0002)nextY=groundCentre;
+          }else airTime+=fixedStep;
+        }else grounded=false;
+        body.setNextKinematicTranslation({ x: p.x + delta.x, y: nextY, z: p.z + delta.z });
         world.step();
         sync();
+        if(grounded)groundHeight=position.y;
         accumulator = Math.max(0, accumulator - fixedStep);
       }
       // Present between the two most recent fixed states, one simulation tick
@@ -118,6 +149,7 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
       previousPosition.copy(position);
       renderPosition.copy(position);
       velocity.set(0, 0);
+      verticalVelocity=0;grounded=true;preparing=false;preparationElapsed=airTime=0;groundHeight=position.y;
     },
     dispose() { world.free(); },
   };
@@ -132,6 +164,7 @@ export interface PlayerController {
   setEnabled(enabled: boolean): void;
   reset(): void;
   setRunning(running: boolean): void;
+  jump(): void;
   setSensitivity(value: number): void;
   setStorm(storm: boolean): void;
   setColliders(colliders: CollisionBox[]): void;
@@ -151,6 +184,7 @@ export async function createPlayer(
   const motor = await createMotor(colliders, true);
   const input = new PlayerInput(canvas, joystick, stick);
   input.onInterrupt = () => motor.stop();
+  input.onJump=()=>motor.jump();
   const avatar = createAvatar(avatarAsset);
   scene.add(avatar.root);
   const position = motor.position;
@@ -168,7 +202,7 @@ export async function createPlayer(
   let enabled = false;
   let firstFrame = true;
   let visualSpeed = 0;
-  const bodyMotion={acceleration:0,turnRate:0};
+  const bodyMotion={acceleration:0,turnRate:0,grounded:true,verticalVelocity:0,preparation:0,airTime:0,heightAboveGround:0};
 
   function limitCamera(candidate: THREE.Vector3) {
     direction.subVectors(candidate, target);
@@ -225,6 +259,8 @@ export async function createPlayer(
       visualSpeed = THREE.MathUtils.lerp(visualSpeed, actualSpeed, 1 - Math.exp(-12 * dt));
       bodyMotion.acceleration=dt>0?(visualSpeed-oldSpeed)/dt:0;
       bodyMotion.turnRate=0;
+      bodyMotion.grounded=motor.grounded;bodyMotion.verticalVelocity=motor.verticalVelocity;
+      bodyMotion.preparation=motor.preparation;bodyMotion.airTime=motor.airTime;bodyMotion.heightAboveGround=motor.heightAboveGround;
       if (actualSpeed > 0.05) {
         const angle = Math.atan2(dx, dz);
         const delta = Math.atan2(Math.sin(angle - avatar.root.rotation.y), Math.cos(angle - avatar.root.rotation.y));
@@ -267,6 +303,7 @@ export async function createPlayer(
     },
     setEnabled(value) { enabled = value; input.setEnabled(value); },
     setRunning(value) { input.setRunning(value); },
+    jump(){if(enabled)motor.jump();},
     setSensitivity(value) { input.setSensitivity(value); },
     setStorm(value) { avatar.setStorm(value); },
     setColliders(value) { motor.setColliders(value); },
@@ -276,6 +313,7 @@ export async function createPlayer(
       avatar.root.position.copy(renderPosition);
       avatar.root.rotation.y = Math.PI;
       visualSpeed = 0;
+      avatar.reset();
       firstFrame = true;
     },
     dispose() { input.dispose(); motor.dispose(); scene.remove(avatar.root); avatar.dispose(); },
