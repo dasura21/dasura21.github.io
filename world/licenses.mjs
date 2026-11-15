@@ -10,6 +10,7 @@ for (const name of ['three', '@dimforge/rapier3d-compat']) {
   sections.push(`${name} ${pkg.version}\n${license}`);
 }
 const font=JSON.parse(await readFile(new URL('./src/fonts/helvetiker_regular.typeface.json',import.meta.url),'utf8'));
+sections.push('Cyberpunk City, Future Noir, and Endless Cyber Runner by Eric Matyas, soundimage.org. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ . Sources: https://opengameart.org/content/cyberpunk-city-looping ; https://opengameart.org/content/future-noir-looping ; https://opengameart.org/content/endless-cyber-runner-looping . Changes: loudness normalization, brief fade-in, MP3 encoding. Full credits: music-credits.html.');
 sections.push(`Helvetiker display font (distributed with Three.js)\n${font.original_font_information.license_description}`);
 for (const file of ['Inter-LICENSE.txt','SpaceGrotesk-OFL.txt']) sections.push(await readFile(new URL('../assets/fonts/'+file,import.meta.url),'utf8'));
 await writeFile(new URL('../2047/THIRD-PARTY-NOTICES.txt',import.meta.url),sections.join('\n\n---\n\n'));

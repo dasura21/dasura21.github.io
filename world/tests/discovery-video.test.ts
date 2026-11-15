@@ -1,16 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {createDiscovery,markerPosition,separateMarkers} from '../src/discovery.ts';
+import {createDiscovery,markerPosition,separateMarkers,createStationReminder} from '../src/discovery.ts';
 import {createVideoPlayback} from '../src/video-stand.ts';
 import {byteRange} from '../preview-range.mjs';
 
-test('first-visit markers persist only the two discovered projects and reset safely',()=>{
+test('existing discoveries survive adding the research destination',()=>{
   let saved='["vision","unknown","drone"]';const storage={getItem:()=>saved,setItem:(_key:string,value:string)=>{saved=value;}};
   const progress=createDiscovery(storage);assert.equal(progress.completed,1);assert.equal(progress.visible('transit'),true);assert.equal(progress.visible('vision'),false);
   progress.visit('transit');progress.visit('transit');assert.equal(progress.completed,2);assert.deepEqual(JSON.parse(saved),['drone','transit']);
+  assert.equal(progress.visible('research'),true);progress.visit('research');assert.equal(progress.completed,3);
   progress.reset();assert.equal(progress.visible('drone'),true);assert.equal(createDiscovery(storage).completed,0);
   const blocked=createDiscovery({getItem(){throw new Error('denied');},setItem(){throw new Error('denied');}});blocked.visit('drone');assert.equal(blocked.completed,1);
+});
+
+test('three project markers remain separated inside a portrait viewport',()=>{
+  const points=[{x:310,y:330},{x:310,y:330},{x:310,y:330}];separateMarkers(points,844);
+  for(let i=0;i<3;i++){assert.ok(points[i].y>=128&&points[i].y<=422);for(let j=0;j<i;j++)assert.ok(Math.abs(points[i].y-points[j].y)>=64);}
+});
+test('project reminder appears after fifteen active seconds, expires, and can be dismissed',()=>{
+  const reminder=createStationReminder();for(let i=0;i<300;i++)assert.equal(reminder.update(.1,false),false);
+  for(let i=0;i<149;i++)assert.equal(reminder.update(.1,true),false);
+  assert.equal(reminder.update(.1,true),true);assert.equal(reminder.update(.1,false),false);
+  assert.equal(reminder.update(.1,true),true);for(let i=0;i<101;i++)reminder.update(.1,true);assert.equal(reminder.update(.1,true),false);
+  const dismissed=createStationReminder();for(let i=0;i<150;i++)dismissed.update(.1,true);dismissed.dismiss();assert.equal(dismissed.update(.1,true),false);
 });
 test('project markers remain finite and visible for destinations behind a portrait camera',()=>{
   const camera=new THREE.PerspectiveCamera(56,390/844,.1,600);camera.position.set(0,2,4);camera.lookAt(0,1,0);camera.updateMatrixWorld();

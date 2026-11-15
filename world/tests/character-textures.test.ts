@@ -57,14 +57,15 @@ test('exported character normal maps contain tangent-space normals, not black or
   }
 });
 
-test('character viewer permits embedded GLB image blobs without remote script access',async()=>{
+test('character viewer permits GLB image blobs and only the explicit consent-gated analytics script host',async()=>{
   const html=await readFile(new URL('../character.html',import.meta.url),'utf8');
   const policy=html.match(/Content-Security-Policy" content="([^"]+)/)![1];
   for(const directive of ['img-src','connect-src']){
     const sources=policy.split(';').map(part=>part.trim()).find(part=>part.startsWith(directive+' '))!;
     assert.ok(sources?.split(' ').includes('blob:'),`${directive} blocks embedded model textures`);
   }
-  assert.ok(policy.includes("script-src 'self';"));
+  const scripts=policy.split(';').map(part=>part.trim()).find(part=>part.startsWith('script-src '))!;
+  assert.deepEqual(scripts.split(/\s+/).slice(1),["'self'",'https://www.googletagmanager.com']);
 });
 
 

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Portfolio analytics — David Sura</title>
+<link rel="stylesheet" href="../assets/typography.css"><link rel="stylesheet" href="dashboard.css">
+<script type="module" src="dashboard.js"></script>
+</head><body>
+<header><a href="../2047/">← Back to Dasura 2047</a><span>OWNER / ANALYTICS</span></header>
+<main><div class="eyebrow">UNDERSTAND THE AUDIENCE</div><h1>What brings<br>people here.</h1>
+<p class="lead">Visits, project interest, and active attention. Your reports live in your Google account—not in this public website.</p>
+<p class="status" id="connection-status" role="status">Tracking configured · use Google Analytics to verify incoming visits.</p>
+<div class="actions"><a class="button" href="https://analytics.google.com/" target="_blank" rel="noopener">Open private Google Analytics ↗</a><a href="#setup">Connection checklist ↓</a></div>
+<section class="metrics" aria-label="Report guide">
+<article><span>01 / AUDIENCE</span><h2>Visitors &amp; sessions</h2><p>See how many people visit, where traffic comes from, and which devices they use.</p><small>Google Analytics · Acquisition reports</small></article>
+<article><span>02 / PROJECTS</span><h2>What gets explored</h2><p>Compare case-study page views, visible featured projects, and opened game stations. Filter by surface to keep these distinct.</p><small>Pages and screens · project_view events</small></article>
+<article><span>03 / ATTENTION</span><h2>Active time</h2><p>Measure foreground, focused time. Custom project attention pauses after a minute without interaction.</p><small>Pages and screens · active_seconds metric</small></article>
+<article><span>04 / ACTIONS</span><h2>Interest signals</h2><p>Count station opens, project-link clicks, station-video starts, and email clicks—without recording addresses or messages.</p><small>Events · station_open · contact_click</small></article>
+</section>
+<section id="setup" class="setup"><div class="eyebrow">ONE-TIME CONNECTION</div><h2>Keep the dashboard yours.</h2>
+<ol><li><a href="https://analytics.google.com/" target="_blank" rel="noopener">Create a Google Analytics account</a>, then a property named <strong>David Sura Portfolio</strong>. Use your reporting timezone.</li>
+<li>Your Web stream is connected with Measurement ID <strong>G-Q4DLKGSXDR</strong>. No password or API secret is stored in the website. Google Tag Manager is not also installed; adding a second tag can duplicate events.</li>
+<li>In the stream’s Enhanced measurement settings, turn off automatic history-based page views, site search, outbound clicks, form interactions, and video events. This site sends its own scoped events. Do not add a second tag through another tool.</li>
+<li>Keep Google Signals, advertising personalization, and User-ID collection off. The integration also disables advertising signals.</li>
+<li>After activation, accept analytics on your site and check <strong>Realtime</strong>. Standard reports take longer to populate; collection is not retroactive.</li></ol>
+<h3>Per-project time report</h3><p>In Admin → Custom definitions, add event-scoped dimensions for <code>project_id</code>, <code>surface</code>, and <code>station_id</code>. Add an event-scoped custom metric for <code>active_seconds</code>, with unit <strong>Seconds</strong>.</p>
+<p>In Explore, make a free-form table: rows <strong>Project ID</strong>, columns <strong>Surface</strong>, value <strong>Active seconds</strong>, filter event name to <code>portfolio_engagement</code>. A second table filtered to <code>project_view</code> with <strong>Event count</strong> shows project opens/views. These are attention estimates, not proof that someone read every word.</p>
+<p>To exclude your own browser, visit the website with <code>?analytics=off</code>. Use <code>?analytics=on</code> to remove that exclusion. Local previews, this owner page, and browsers requesting Do Not Track / Global Privacy Control are excluded automatically.</p>
+<p class="note">This page is a public report launcher and setup guide; it contains no traffic data or access credentials. Actual reports require your Google sign-in and property access. It does not fetch or display your private metrics.</p>
+</section></main><footer><a href="privacy.html">Analytics privacy details</a><span>David Sura / Portfolio intelligence</span></footer>
+</body></html>

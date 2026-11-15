@@ -315,6 +315,10 @@ THE SOFTWARE.
 
 ---
 
+Cyberpunk City, Future Noir, and Endless Cyber Runner by Eric Matyas, soundimage.org. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ . Sources: https://opengameart.org/content/cyberpunk-city-looping ; https://opengameart.org/content/future-noir-looping ; https://opengameart.org/content/endless-cyber-runner-looping . Changes: loudness normalization, brief fade-in, MP3 encoding. Full credits: music-credits.html.
+
+---
+
 Helvetiker display font (distributed with Three.js)
 Copyright (c) 2004 by MAGENTA Ltd. All Rights Reserved.
 

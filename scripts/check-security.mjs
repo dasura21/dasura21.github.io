@@ -3,7 +3,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 const pages = ['index.html', 'portfolio.html'];
-for (const page of ['2047/index.html', '2047/character.html']) if (existsSync(page)) pages.push(page);
+for (const page of ['2047/index.html', '2047/character.html','2047/music-credits.html','analytics/index.html','analytics/privacy.html']) if (existsSync(page)) pages.push(page);
 if (existsSync('projects')) for (const d of readdirSync('projects', { withFileTypes: true })) {
   if (d.isDirectory() && existsSync(`projects/${d.name}/index.html`)) pages.push(`projects/${d.name}/index.html`);
 }

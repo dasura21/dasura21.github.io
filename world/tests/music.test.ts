@@ -32,14 +32,9 @@ test('all mix segments are local MP3s small enough for individual on-demand load
     assert.ok(existsSync(file),source);assert.ok(statSync(file).size<6*1024*1024,source);
   }
 });
-test('waveform edits preserve the whole mix as varied musical sections',()=>{
-  let elapsed=0;
-  for(const clip of MUSIC_CLIPS){
-    assert.ok(Math.abs(clip.start-elapsed)<.002,'no gaps or overlaps in the source edit');
-    assert.ok(clip.duration>100&&clip.duration<360);elapsed+=clip.duration;
-  }
-  assert.ok(Math.abs(elapsed-4230.722)<.02);
-  assert.ok(new Set(MUSIC_CLIPS.map(clip=>Math.round(clip.duration))).size>15,'edits should follow the audio, not a fixed time grid');
+test('game soundtrack identifies the composer and original licensed sources',()=>{
+  assert.equal(MUSIC_CLIPS.length,3);
+  for(const clip of MUSIC_CLIPS){assert.equal(clip.artist,'Eric Matyas');assert.ok(clip.title.length>4);assert.ok(clip.source.startsWith('https://opengameart.org/content/'));}
 });
 test('setup and mood changes do not create or download audio before opt-in',async()=>{
   const audio=new AudioDouble();let created=0;

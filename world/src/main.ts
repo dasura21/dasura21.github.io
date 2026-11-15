@@ -5,7 +5,7 @@ import { createAtmosphere } from './atmosphere';
 import { Ambience } from './audio';
 import { StormMusic } from './music.ts';
 import { loadWorldAssets } from './assets';
-import { createDiscovery, markerPosition, separateMarkers } from './discovery';
+import { createDiscovery, markerPosition, separateMarkers,PROJECT_IDS,createStationReminder } from './discovery';
 import { createVideoPlayback } from './video-stand';
 import type { Exhibit } from './contracts';
 
@@ -29,7 +29,9 @@ const music=new StormMusic(()=>$<HTMLAudioElement>('storm-music'),Math.random,()
   $('music').setAttribute('aria-label','Turn storm music on');$('music').title='Turn storm music on';
   $('mode-status').textContent='Music could not play. Tap MUSIC to try again.';
   $('mode-status').classList.add('show');setTimeout(()=>$('mode-status').classList.remove('show'),3000);
-});
+},level=>audio.setMusicLevel(level));
+const stationReminder=createStationReminder();
+$('dismiss-station-reminder').addEventListener('click',()=>{stationReminder.dismiss();$('station-reminder').hidden=true;});
 let ready=false,playing=false,running=false,contextLost=false;
 let controller:Awaited<ReturnType<typeof createPlayer>>;
 let nearest:Exhibit|undefined;
@@ -97,7 +99,9 @@ async function start(){
     const link=$<HTMLAnchorElement>('exhibit-link');link.hidden=!item.link;
     if(item.link){link.href=item.link;link.textContent=(item.linkLabel||'View the project')+' ↗';}
     exhibitDialog.showModal();syncEnabled();
+    dispatchEvent(new CustomEvent('portfolio:station',{detail:{id:item.id}}));
   };
+  exhibitDialog.addEventListener('close',()=>{if(!exhibitDialog.open)dispatchEvent(new CustomEvent('portfolio:station',{detail:{id:null}}));});
   document.querySelectorAll<HTMLButtonElement>('[data-exhibit]').forEach(button=>button.addEventListener('click',()=>{
     const item=world.exhibits.find(e=>e.id===button.dataset.exhibit);if(item)openExhibit(item);
   }));
@@ -108,12 +112,12 @@ async function start(){
     if(event.code==='Escape'&&playing&&!guide.open&&!exhibitDialog.open){event.preventDefault();openGuide();}
     if(event.code==='KeyE'&&!event.repeat&&playing&&!guide.open&&!exhibitDialog.open&&nearest){event.preventDefault();openExhibit(nearest);}
   });
-  $('enter').addEventListener('click',()=>{if(!ready)return;playing=true;$('welcome').hidden=true;$('hud').hidden=false;syncEnabled();canvas.focus({preventScroll:true});});
+  $('enter').addEventListener('click',()=>{if(!ready)return;playing=true;$('welcome').hidden=true;$('hud').hidden=false;syncEnabled();canvas.focus({preventScroll:true});dispatchEvent(new CustomEvent('portfolio:interaction',{detail:{action:'world_enter'}}));});
   $('reset').addEventListener('click',()=>{controller.reset();running=false;controller.setRunning(false);$('run').setAttribute('aria-pressed','false');canvas.focus({preventScroll:true});});
   $('run').addEventListener('click',()=>{running=!running;controller.setRunning(running);$('run').setAttribute('aria-pressed',String(running));canvas.focus({preventScroll:true});});
   $('sound').addEventListener('click',async()=>{try{const enabled=await audio.toggle();$('sound').setAttribute('aria-pressed',String(enabled));$('sound').setAttribute('aria-label',enabled?'Mute ambient sound':'Turn ambient sound on');$('sound').title=enabled?'Mute ambient sound':'Turn ambient sound on';document.querySelector<HTMLElement>('.mute-slash')!.hidden=enabled;canvas.focus({preventScroll:true});}catch{status.textContent='Audio is unavailable in this browser';status.classList.add('show');setTimeout(()=>status.classList.remove('show'),3000);}});
   $('music').addEventListener('click',async()=>{
-    try{const enabled=await music.toggle();$('music').setAttribute('aria-pressed',String(enabled));$('music').setAttribute('aria-label',enabled?'Turn storm music off':'Turn storm music on');$('music').title=enabled?'Storm music on · plays in storm mode':'Turn storm music on';canvas.focus({preventScroll:true});}
+    try{const waking=audio.prepareMusic($<HTMLAudioElement>('storm-music'));const toggling=music.toggle();const [,enabled]=await Promise.all([waking,toggling]);$('music').setAttribute('aria-pressed',String(enabled));$('music').setAttribute('aria-label',enabled?'Turn storm music off':'Turn storm music on');$('music').title=enabled?'Storm music on · plays in storm mode':'Turn storm music on';canvas.focus({preventScroll:true});}
     catch{status.textContent='Music is unavailable in this browser';status.classList.add('show');setTimeout(()=>status.classList.remove('show'),3000);}
   });
   $('touch-toggle').addEventListener('change',event=>document.body.classList.toggle('touch',(event.target as HTMLInputElement).checked));
@@ -137,16 +141,18 @@ async function start(){
     const dt=Math.min(Math.max(raw,0),.05);time+=dt;
     world.update(time,dt,controller.position);controller.setColliders(world.colliders);controller.update(dt,time);
     atmosphere.update(dt,time,controller.position);world.setMood(atmosphere.blend);audio.setStorm(atmosphere.blend);
+    audio.update(dt);
+    $('station-reminder').hidden=!stationReminder.update(raw,playing&&!guide.open&&!exhibitDialog.open);
     renderer.render(scene,camera);
     if(playing){
       nearest=world.exhibits.find(item=>Math.hypot(item.position[0]-controller.position.x,item.position[2]-controller.position.z)<4.2);
       $('interaction').hidden=!nearest;
       if(nearest)$('interaction-name').textContent=nearest.title;
       $('stand-play').hidden=nearest?.id!=='transit';
-      $('quest-progress').hidden=discovery.completed===2;
-      $('quest-progress').querySelector('span')!.textContent=`${discovery.completed} / 2`;
+      $('quest-progress').hidden=discovery.completed===PROJECT_IDS.length;
+      $('quest-progress').querySelector('span')!.textContent=`${discovery.completed} / ${PROJECT_IDS.length}`;
       const projected:Array<{marker:HTMLElement;place:{x:number;y:number;offscreen:boolean}}>=[];
-      for(const id of ['drone','transit']){
+      for(const id of PROJECT_IDS){
         const marker=$('marker-'+id),item=world.exhibits.find(e=>e.id===id)!;
         marker.hidden=!discovery.visible(id);
         if(!marker.hidden){

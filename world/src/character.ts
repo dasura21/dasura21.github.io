@@ -28,6 +28,7 @@ try {
     if(detail){camera.position.set(0,1.68,1.35);camera.lookAt(0,1.64,0);}
     else{camera.position.set(0,1.5,mobile?4.8:3.7);camera.lookAt(0,mobile?1.04:.94,0);}
     camera.setViewOffset(innerWidth,innerHeight,detail?0:innerWidth*(mobile?-.12:-.2),detail?0:innerHeight*(mobile?-.03:0),innerWidth,innerHeight);
+    camera.position.add(avatar.root.position);
     renderer.setSize(innerWidth,innerHeight,false);
   };
   addEventListener('resize',layout);layout();
@@ -41,11 +42,31 @@ try {
   document.querySelector('#rain')!.addEventListener('click',()=>setStorm(true));
   document.querySelector('#front')!.addEventListener('click',()=>avatar.root.rotation.y=0);
   document.querySelector('#back')!.addEventListener('click',()=>avatar.root.rotation.y=Math.PI);
+  document.querySelector('#side')!.addEventListener('click',()=>avatar.root.rotation.y=Math.PI/2);
+  let targetSpeed=0,previewSpeed=0,previous=performance.now()/1000;
+  for(const [id,speed,label] of [['idle',0,'Idle'],['walk',1.7,'Walk · 1.7 m/s'],['run',4.6,'Run · 4.6 m/s']] as const){
+    document.querySelector('#'+id+'-preview')!.addEventListener('click',()=>{
+      targetSpeed=speed;detail=false;document.body.classList.remove('detail-view');document.querySelector('#detail')!.setAttribute('aria-pressed','false');layout();
+      for(const option of ['idle','walk','run'])document.querySelector('#'+option+'-preview')!.setAttribute('aria-pressed',String(option===id));
+      document.querySelector('#motion-preview-status')!.textContent=label+' · Drag to rotate';
+    });
+  }
   document.querySelector('#detail')!.addEventListener('click',()=>{detail=!detail;document.body.classList.toggle('detail-view',detail);document.querySelector('#detail')!.setAttribute('aria-pressed',String(detail));layout();});
   let pointer:number|null=null,lastX=0;
   canvas.addEventListener('pointerdown',event=>{if(pointer!==null)return;pointer=event.pointerId;lastX=event.clientX;canvas.setPointerCapture(pointer);});
   canvas.addEventListener('pointermove',event=>{if(event.pointerId!==pointer)return;avatar.root.rotation.y+=(event.clientX-lastX)*.01;lastX=event.clientX;});
   const stop=(event:PointerEvent)=>{if(event.pointerId===pointer)pointer=null;};
   canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop);canvas.addEventListener('lostpointercapture',stop);
-  renderer.setAnimationLoop(time=>{if(document.hidden)return;avatar.animate(time/1000,0);renderer.render(scene,camera);});
+  // Direct review links can start the existing controls in a useful pose.
+  const preview=new URLSearchParams(location.search),initialMotion=preview.get('motion');
+  if(preview.get('view')==='side')avatar.root.rotation.y=Math.PI/2;
+  if(initialMotion==='walk'||initialMotion==='run')document.querySelector<HTMLButtonElement>('#'+initialMotion+'-preview')!.click();
+  const displacement=new THREE.Vector3();
+  renderer.setAnimationLoop(time=>{
+    const seconds=time/1000,dt=Math.min(.05,Math.max(0,seconds-previous));previous=seconds;if(document.hidden)return;
+    const oldSpeed=previewSpeed;previewSpeed=THREE.MathUtils.damp(previewSpeed,detail?0:targetSpeed,7,dt);
+    displacement.set(Math.sin(avatar.root.rotation.y),0,Math.cos(avatar.root.rotation.y)).multiplyScalar(previewSpeed*dt);
+    avatar.root.position.add(displacement);camera.position.add(displacement);floor.position.add(displacement);
+    avatar.animate(seconds,previewSpeed,previewSpeed*dt,{acceleration:dt?(previewSpeed-oldSpeed)/dt:0,turnRate:0});renderer.render(scene,camera);
+  });
 } catch(error){console.error(error);document.querySelector<HTMLElement>('#error')!.hidden=false;}

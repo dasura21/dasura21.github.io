@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {gaitParameters,flightLift,footPath} from '../src/gait.ts';
+import {createAvatar} from '../src/avatar.ts';
+import {loadCharacter} from './load-character.ts';
+
+test('walking has double support and running has a flight phase at a plausible cadence',()=>{
+  const walk=gaitParameters(1.7),run=gaitParameters(4.6);
+  assert.ok(walk.duty>.5);assert.ok(run.duty<.5);
+  const walkCadence=1.7/walk.stride*120,runCadence=4.6/run.stride*120;
+  assert.ok(walkCadence>110&&walkCadence<145);assert.ok(runCadence>175&&runCadence<215);
+  assert.equal(flightLift(.43,walk.duty),0);assert.ok(flightLift(.43,run.duty)>.9);
+  for(let speed=0;speed<6;speed+=.01){const a=gaitParameters(speed),b=gaitParameters(speed+.01);assert.ok(Math.abs(a.duty-b.duty)<.003);}
+});
+test('actual skinned running feet both leave the ground and settle into a grounded walk',async()=>{
+  const avatar=createAvatar(await loadCharacter());avatar.root.rotation.y=0;
+  const soles=avatar.root.getObjectByName('Common__Rubber_sole') as THREE.SkinnedMesh,point=new THREE.Vector3();
+  let flightFrames=0,groundedWalkFrames=0;
+  try{
+    for(let i=0;i<720;i++){
+      const speed=i<360?4.6:1.7;avatar.root.position.z+=speed/120;avatar.animate(i/120,speed,speed/120);
+      avatar.root.updateMatrixWorld(true);soles.skeleton.update();let left=Infinity,right=Infinity;
+      for(let v=0;v<soles.geometry.attributes.position.count;v++){
+        soles.getVertexPosition(v,point).applyMatrix4(soles.matrixWorld);
+        if(soles.geometry.attributes.position.getX(v)<0)right=Math.min(right,point.y);else left=Math.min(left,point.y);
+      }
+      assert.ok(Math.min(left,right)>-.005,'a shoe penetrated the floor');
+      if(i>120&&i<360&&Math.min(left,right)>.025)flightFrames++;
+      if(i>480&&Math.min(left,right)<.012)groundedWalkFrames++;
+    }
+    assert.ok(flightFrames>15,`run never entered real flight: ${flightFrames}`);
+    assert.ok(groundedWalkFrames>200,'walk lost continuous floor support');
+  }finally{avatar.dispose();}
+});
+
+test('swing joins stance with continuous position, velocity and acceleration',()=>{
+  const epsilon=1e-6;
+  for(const speed of [1.7,3.2,4.6]){
+    const {run,duty,stride}=gaitParameters(speed);
+    for(const boundary of [0,duty]){
+      const sample=(offset:number)=>footPath(((boundary+offset)%1+1)%1,duty,stride,run);
+      const before=sample(-epsilon),at=sample(0),after=sample(epsilon);
+      for(const key of ['z','lift','pitch'] as const){
+        assert.ok(Math.abs(after[key]-before[key])<.0001,`${key} jumps at ${boundary}`);
+        const left=(at[key]-before[key])/epsilon,right=(after[key]-at[key])/epsilon;
+        assert.ok(Math.abs(left-right)<.001,`${key} velocity snaps at ${boundary}`);
+        const leftAcceleration=(at[key]-2*before[key]+sample(-2*epsilon)[key])/epsilon**2;
+        const rightAcceleration=(sample(2*epsilon)[key]-2*after[key]+at[key])/epsilon**2;
+        assert.ok(Math.abs(leftAcceleration-rightAcceleration)<.25,`${key} acceleration jumps at ${boundary}`);
+      }
+    }
+  }
+});
+
+test('side-view walking carries the torso forward without straight-knee snaps',async()=>{
+  const avatar=createAvatar(await loadCharacter());avatar.root.rotation.y=0;
+  const knees=['Knee_R','Knee_L'].map(name=>avatar.root.getObjectByName(name)!);
+  const spine=avatar.root.getObjectByName('Spine')!,pelvis=avatar.root.getObjectByName('Pelvis')!;
+  const head=avatar.root.getObjectByName('Head')!,headPosition=new THREE.Vector3(),hipPosition=new THREE.Vector3();
+  const dt=1/240,previous=[0,0],velocities=[0,0];
+  let maxSpeed=0,maxAcceleration=0,minKnee=Infinity;
+  try{
+    for(let i=0;i<1920;i++){
+      avatar.root.position.z+=1.7*dt;avatar.animate(i*dt,1.7,1.7*dt);
+      for(let leg=0;leg<2;leg++){
+        const angle=knees[leg].rotation.x,velocity=(angle-previous[leg])/dt;
+        if(i>480){
+          minKnee=Math.min(minKnee,angle);maxSpeed=Math.max(maxSpeed,Math.abs(velocity));
+          maxAcceleration=Math.max(maxAcceleration,Math.abs(velocity-velocities[leg])/dt);
+        }
+        previous[leg]=angle;velocities[leg]=velocity;
+      }
+      if(i>480){
+        assert.ok(spine.rotation.x>.06&&spine.rotation.x<.10,'walk torso must lean gently into travel');
+        avatar.root.updateMatrixWorld(true);head.getWorldPosition(headPosition);pelvis.getWorldPosition(hipPosition);
+        assert.ok(headPosition.z-hipPosition.z>.02,'upper body remains behind the hips');
+      }
+    }
+    assert.ok(minKnee>.24,'knee hits the full-extension singularity');
+    // Old side-view walk measured 54.8 rad/s and 13,158 rad/s² on this same rig.
+    assert.ok(maxSpeed<18,`knee speed spike: ${maxSpeed}`);
+    assert.ok(maxAcceleration<700,`knee acceleration spike: ${maxAcceleration}`);
+  }finally{avatar.dispose();}
+});

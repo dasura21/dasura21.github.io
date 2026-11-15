@@ -13,6 +13,7 @@ import { createEndlessDistrict } from './endless.ts';
 import { createTraffic } from './traffic.ts';
 import { createTransit } from './transit.ts';
 import { createLaunchSite } from './launch.ts';
+import {createResearchLab,RESEARCH_EXHIBIT} from './research.ts';
 
 type V3 = [number, number, number];
 type Part = { shape: 'box' | 'cylinder' | 'leaf'; material: THREE.Material; p: V3; s: V3; r?: V3 };
@@ -20,7 +21,7 @@ type Part = { shape: 'box' | 'cylinder' | 'leaf'; material: THREE.Material; p: V
 /** Bespoke central district, pooled city extensions and Blender-authored vehicles. */
 export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTMLVideoElement): WorldView {
   const root = new THREE.Group();
-  root.name = 'Chicago Riverwalk — three discovery stations';
+  root.name = 'Chicago Riverwalk — four discovery stations';
   scene.add(root);
   const buildingSpecs:BuildingSpec[]=[];
   const plantSpecs:PlantSpec[]=[];
@@ -318,6 +319,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
 
   const videoStand=createVideoStand(scene,video);
   collider([43,1.8,-3.8],[4.9,3.6,.5]);
+  const research=createResearchLab(scene);
+  for(const item of research.colliders)collider(item.center,[item.half[0]*2,item.half[1]*2,item.half[2]*2]);
 
   // Bake the static instance batches once.
   for (const { shape, material, matrices } of batches.values()) {
@@ -364,6 +367,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   return {
     get colliders(){return activeColliders;}, cameraObstacles,
     exhibits: [
+      RESEARCH_EXHIBIT,
       { id: 'vision', title: 'About David.', subtitle: '03 / LASALLE · THE PERSON BEHIND THE PROJECTS', body: 'I’m David Sura, a mechanical engineering student at UIC focused on autonomous systems, structural design and the software that makes complex machines understandable. I’m drawn to puzzles, physics and turning ideas into things that work. Outside engineering: golf, swimming, water polo and Polish cultural dance. Dasura 2047 is my personal vision of a city shaped by ambitious, useful engineering.', position: [0, 0, -5], link: '../index.html#about', linkLabel: 'More about David' },
       { id: 'drone', title: 'Autonomous Payload Drone.', subtitle: '01 / BLUE LINE · DAVID’S DRONE PROJECT', body: 'This station is dedicated to David’s autonomous payload drone. Inspect the actual project assembly on the display, then open its case study to explore the mechanical design, structural choices, payload requirements and iterative engineering behind the aircraft. The small delivery drones overhead are future-city scenery; the displayed assembly is the project itself.', position: [-23, 0, 2], link: '../projects/drone/index.html', linkLabel: 'Explore the drone project' },
       { id: 'transit', title: 'DasuraGo.', subtitle: '02 / RED LINE · THE FUTURE OF TRANSPORT', body: 'A connected transport system spans the last mile, city rail and regional freight. Shinkansen-inspired Blue, Pink and Red trains circle the river while Cybercab-inspired vehicles and Tesla Semi-inspired trucks share the road. David’s DasuraGo truck simulation explores the freight side: routing, energy, charging, costs and the handoff between human and autonomous operations.', position: [43, 0, -.8], link: '../projects/dasurago/index.html', linkLabel: 'Explore DasuraGo truck simulation' },
@@ -376,6 +380,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       stormBlend = THREE.MathUtils.clamp(storm, 0, 1);
       windows.emissiveIntensity = 0.08 + stormBlend * 1.6;
       deliveries.setMood(stormBlend);
+      research.setMood(stormBlend);
       warm.emissiveIntensity = 0.5 + stormBlend * 2.3;
       neon.emissiveIntensity = 0.7 + stormBlend * 2;
       pavement.roughness = 1 - stormBlend * .56;
@@ -387,6 +392,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     update(time, dt, player) {
       river.update(time,stormBlend,player);
       videoStand.update();
+      research.update(time);
       if(endless.update(player)){
         architecture?.setBuildings([...buildingSpecs,...endless.buildings]);
         nature?.setPlants([...plantSpecs,...endless.plants]);

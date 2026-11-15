@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 const key='dasura2047-projects-v1';
-export const PROJECT_IDS=['drone','transit'] as const;
+export const PROJECT_IDS=['drone','transit','research'] as const;
 export function createDiscovery(storage?:Pick<Storage,'getItem'|'setItem'>){
   let visited:string[]=[];
   try{const value=JSON.parse(storage?.getItem(key)||'[]');if(Array.isArray(value))visited=PROJECT_IDS.filter(id=>value.includes(id));}catch{/* Discovery still works without storage. */}
@@ -22,7 +22,24 @@ export function markerPosition(point:THREE.Vector3,camera:THREE.PerspectiveCamer
 }
 
 export function separateMarkers(points:Array<{x:number;y:number}>,height:number){
-  if(points.length!==2||Math.abs(points[0].x-points[1].x)>=150||Math.abs(points[0].y-points[1].y)>=64)return;
-  const [upper,lower]=points[0].y<=points[1].y?points:[points[1],points[0]];
-  upper.y=THREE.MathUtils.clamp((upper.y+lower.y)/2-32,128,Math.max(128,height*.5-64));lower.y=upper.y+64;
+  const ordered=[...points].sort((a,b)=>a.y-b.y),maximum=Math.max(128,height*.5);
+  for(let i=1;i<ordered.length;i++)for(let j=0;j<i;j++)if(Math.abs(ordered[i].x-ordered[j].x)<150)ordered[i].y=Math.max(ordered[i].y,ordered[j].y+64);
+  for(let i=ordered.length-1;i>=0;i--){
+    ordered[i].y=Math.min(maximum,ordered[i].y);
+    for(let j=i+1;j<ordered.length;j++)if(Math.abs(ordered[i].x-ordered[j].x)<150)ordered[i].y=Math.min(ordered[i].y,ordered[j].y-64);
+    ordered[i].y=Math.max(128,ordered[i].y);
+  }
+}
+
+export function createStationReminder(){
+  let elapsed=0,remaining=10,shown=false,dismissed=false;
+  return {
+    dismiss(){dismissed=true;},
+    update(dt:number,active:boolean){
+      if(!active||dismissed)return false;
+      const step=Math.min(.25,Math.max(0,dt));
+      if(!shown){elapsed+=step;if(elapsed+1e-8<15)return false;shown=true;return true;}
+      remaining-=step;return remaining>0;
+    },
+  };
 }
