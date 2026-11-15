@@ -41,15 +41,17 @@ try {
   };
   document.querySelector('#day')!.addEventListener('click',()=>setStorm(false));
   document.querySelector('#rain')!.addEventListener('click',()=>setStorm(true));
-  document.querySelector('#front')!.addEventListener('click',()=>avatar.root.rotation.y=0);
-  document.querySelector('#back')!.addEventListener('click',()=>avatar.root.rotation.y=Math.PI);
-  document.querySelector('#side')!.addEventListener('click',()=>avatar.root.rotation.y=Math.PI/2);
+  const view=(angle:number)=>{avatar.root.rotation.y=angle;canvas.focus({preventScroll:true});};
+  document.querySelector('#front')!.addEventListener('click',()=>view(0));
+  document.querySelector('#back')!.addEventListener('click',()=>view(Math.PI));
+  document.querySelector('#side')!.addEventListener('click',()=>view(Math.PI/2));
   let targetSpeed=0,previewSpeed=0,previous=performance.now()/1000;
   for(const [id,speed,label] of [['idle',0,'Idle'],['walk',1.7,'Walk · 1.7 m/s'],['run',4.6,'Run · 4.6 m/s']] as const){
     document.querySelector('#'+id+'-preview')!.addEventListener('click',()=>{
       targetSpeed=speed;detail=false;document.body.classList.remove('detail-view');document.querySelector('#detail')!.setAttribute('aria-pressed','false');layout();
       for(const option of ['idle','walk','run'])document.querySelector('#'+option+'-preview')!.setAttribute('aria-pressed',String(option===id));
       document.querySelector('#motion-preview-status')!.textContent=label+' · Drag to rotate';
+      canvas.focus({preventScroll:true});
     });
   }
   document.querySelector('#detail')!.addEventListener('click',()=>{detail=!detail;document.body.classList.toggle('detail-view',detail);document.querySelector('#detail')!.setAttribute('aria-pressed',String(detail));layout();});
@@ -60,7 +62,7 @@ try {
   canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop);canvas.addEventListener('lostpointercapture',stop);
   let jumpElapsed=10;
   const jump=()=>{if(jumpElapsed<PREPARATION_TIME+FLIGHT_TIME+.2||detail)return;jumpElapsed=0;};
-  document.querySelector('#jump-preview')!.addEventListener('click',jump);
+  document.querySelector('#jump-preview')!.addEventListener('click',()=>{jump();canvas.focus({preventScroll:true});});
   addEventListener('keydown',event=>{if(event.code==='Space'&&!event.repeat&&!(event.target as HTMLElement)?.closest('button,a,input,select')){event.preventDefault();jump();}});
   // Direct review links can start the existing controls in a useful pose.
   const preview=new URLSearchParams(location.search),initialMotion=preview.get('motion');
