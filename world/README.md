@@ -109,3 +109,13 @@ Independent review confirmed and fixed two physical-contact gaps: the player cou
 Current artifact: **7,721,064 bytes of GLBs**, **13,835,180 bytes of world files**, approximately **75.51 MB for the complete portfolio artifact** including existing on-demand project media and the full interactive drone assembly. These are file sizes, not compressed network-transfer measurements. Final character: **2,122,172 bytes**, 26,876 fleece / 21,499 storm triangles, 12 draw primitives per outfit. Actual phone thermal behavior, Safari audio and cold-network performance remain release observations to collect; desktop browser checks are not hardware certification.
 
 Final release checks: **80 world regression tests**, strict TypeScript/Vite production build, seven-page static security validation and all staged relative links pass. The independent reviewer completed adversarial, confirmed-defect and code-health passes with no remaining confirmed blockers.
+
+## Landing page and supplied recording
+
+The domain root redirects directly to `/2047/`; the previous home page remains at `/portfolio.html`, linked from the field guide and project back-links. Storm music now streams the user-supplied `Yeat - 2093 [Full Album - Instrumental Version].mp3` from the provided Drive folder, only after opt-in. This replaces the generated runtime track; the complete album is one continuous recording, not separate selectable tracks. Daylight, hidden tabs and the off control pause playback. The upload itself does not establish independent licensing verification.
+
+## River survey release
+
+From the Riverwalk, choose **Fly drone** (F), steer with the walking controls and drag to look. **Level** (R) switches among 36, 58 and 82 metres, and **End flight** restores the walking view. Open the field guide to save the current ground or aerial view as a postcard. The pilot stays on the ground while the survey camera is connected.
+
+The scene review addressed running cadence and clothing articulation, glazing and light spill from vehicles, upper-floor interiors, distant ground beneath the skyline, pavement shimmer, rain impacts and variation between tree crowns. The harbor demonstration now has a lower booster and an upper spacecraft that separate and return on different paths. Existing trains, stations and delivery routes were checked against the regression suite. Camera flight adds vertical exploration while pedestrian travel remains at street level.

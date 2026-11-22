@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 // Explicit public artifact: no development sources, old projects, or résumé PDFs.
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const output=path.join(root,'pages-dist');
-const entries=['index.html','CNAME','profile.jpg','og.png','FullDroneAssemblySura.glb','2047','assets','vendor',
+const entries=['index.html','portfolio.html','CNAME','profile.jpg','og.png','FullDroneAssemblySura.glb','2047','assets','vendor',
   'projects/case-study.css','projects/drone','projects/dasurago',
   'media/about','media/drone','media/dasurago-screen-recording.mp4','media/dasurago-demo-poster.png'];
 await access(path.join(root,'2047/index.html'));
@@ -16,7 +16,7 @@ for(const entry of entries){
 }
 await writeFile(path.join(output,'.nojekyll'),'');
 // Catch missing relative HTML links, scripts, stylesheets and media before upload.
-for(const page of ['index.html','2047/index.html','2047/character.html','projects/drone/index.html','projects/dasurago/index.html']){
+for(const page of ['index.html','portfolio.html','2047/index.html','2047/character.html','projects/drone/index.html','projects/dasurago/index.html']){
   const html=await readFile(path.join(output,page),'utf8');
   for(const match of html.matchAll(/(?:src|href|poster)="([^"#]+)"/g)){
     const value=match[1].split('#')[0].split('?')[0];

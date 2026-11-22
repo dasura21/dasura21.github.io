@@ -11,6 +11,7 @@ export function createAvatar(template: THREE.Group) {
     return node;
   };
   const pelvis = bone('Pelvis'), spine = bone('Spine');
+  const head = bone('Head');
   const hips = [bone('Hip_R'), bone('Hip_L')];
   const knees = [bone('Knee_R'), bone('Knee_L')];
   const ankles = [bone('Ankle_R'), bone('Ankle_L')];
@@ -58,12 +59,16 @@ export function createAvatar(template: THREE.Group) {
       const walking = Math.min(1, Math.max(0, speed) / 1.2);
       const running = THREE.MathUtils.clamp((speed - 2.2) / 2.4, 0, 1);
       gait = THREE.MathUtils.damp(gait, walking, 12, dt);
-      const span = THREE.MathUtils.lerp(.25, .33, running);
-      phase = (phase + Math.max(0, traveledDistance ?? speed * dt) / (span * 4)) % 1;
+      // Distance drives cadence. Shorter ground contact at a run leaves a
+      // flight interval without forcing the legs to cycle four times a second.
+      const stride = THREE.MathUtils.lerp(1.48, 2.62, running);
+      const supportFraction = THREE.MathUtils.lerp(.54, .32, running);
+      const span = stride * supportFraction / 2;
+      phase = (phase + Math.max(0, traveledDistance ?? speed * dt) / stride) % 1;
       // Lower the hips at double support; rise over the planted leg. This keeps
       // the stride inside the actual rig's reach instead of silently clamping
       // overextended legs and sliding their feet along the pavement.
-      const drop = THREE.MathUtils.lerp(.065, .105, running) * gait;
+      const drop = THREE.MathUtils.lerp(.115, .135, running) * gait;
       const bob = (1 - Math.cos(phase * Math.PI * 4)) * .030 * gait;
       pelvis.position.y = pelvisHeight - drop + bob + Math.sin(time * 1.8) * (1 - gait) * .001;
       // A stopped stance can remain staggered. Keep a little knee flexion so
@@ -75,11 +80,11 @@ export function createAvatar(template: THREE.Group) {
         if(Math.hypot(x,z)<.4)pelvis.position.y=Math.min(pelvis.position.y,.1+Math.sqrt(.86**2-x*x-z*z));
       }
       for (let i = 0; i < 2; i++) {
-        const cycle = (phase + i * .5) % 1, planted = cycle < .5;
-        const stance = cycle * 2, swing = (cycle - .5) * 2;
+        const cycle = (phase + i * .5) % 1, planted = cycle < supportFraction;
+        const stance = cycle / supportFraction, swing = (cycle - supportFraction) / (1 - supportFraction);
         const contactZ = (planted ? span * (1 - stance * 2)
           : THREE.MathUtils.lerp(-span, span, swing * swing * (3 - 2 * swing))) * gait;
-        const lift = planted ? 0 : Math.sin(swing * Math.PI) ** 1.4 * THREE.MathUtils.lerp(.105, .17, running) * gait;
+        const lift = planted ? 0 : Math.sin(swing * Math.PI) ** 1.45 * (1 + .2 * Math.cos(swing * Math.PI)) * THREE.MathUtils.lerp(.11, .19, running) * gait;
         // Heel strike -> flat support -> toe-off. A single ankle bone rolls
         // the rigid shoe while its actual ellipsoidal outsole stays on ground.
         const pitch = (planted ? (stance < .22 ? -.12 * (1 - stance / .22)
@@ -121,10 +126,15 @@ export function createAvatar(template: THREE.Group) {
         ankles[i].quaternion.copy(parentRotation.multiply(footRotation));
         // Arms oppose the legs with relaxed elbow flexion, rather than copying
         // the IK hip offset (which pulled both arms behind the body).
-        shoulders[i].rotation.x = Math.sin(cycle * Math.PI * 2 + Math.PI / 2) * .23 * gait;
-        elbows[i].rotation.x = -.08 - gait * (.14 + running * .40);
+        shoulders[i].rotation.x = Math.cos(cycle * Math.PI * 2 - .14) * (.28 + running * .25) * gait;
+        const backswing = .5 + .5 * Math.cos(cycle * Math.PI * 2 - .38);
+        elbows[i].rotation.x = -.10 - gait * (.09 + .23 * (1-backswing) + running * .62);
+        shoulders[i].rotation.z = (i === 0 ? -1 : 1) * (.018 + gait * backswing * .035);
       }
-      spine.rotation.set(running*gait*.045+lean,Math.sin(phase*Math.PI*2)*gait*.035-turnLean*.35,Math.sin(phase*Math.PI*2)*gait*.012-turnLean);
+      spine.rotation.set(running*gait*.045+lean,Math.cos(phase*Math.PI*2-.22)*gait*(.065+running*.04)-turnLean*.35,Math.sin(phase*Math.PI*2)*gait*.012-turnLean);
+      // Keep the gaze level as the shoulders counter-rotate. A small
+      // head lead makes a directional change legible before the root settles.
+      head.rotation.set(-spine.rotation.x*.55, -spine.rotation.y*.65 + turnLean*.8, -spine.rotation.z*.7);
     },
     dispose() {
       geometry.forEach(resource => resource.dispose()); materials.forEach(resource => resource.dispose());

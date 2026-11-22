@@ -30,10 +30,20 @@ export function createPavement(template?:THREE.Group){
       vec2 pavingCell=pavingWorld.xz/vec2(1.2,.6);
       pavingCell.x+=mod(floor(pavingCell.y),2.0)*.5;
       vec2 pavingEdge=min(fract(pavingCell),1.0-fract(pavingCell))*vec2(1.2,.6);
-      float joint=1.0-smoothstep(.004,.014,min(pavingEdge.x,pavingEdge.y));
+      // Feather and fade thin joints before they become subpixel at grazing angles.
+      float footprint=max(fwidth(pavingWorld.x),fwidth(pavingWorld.z));
+      float joint=(1.0-smoothstep(.004,.014+footprint*.35,min(pavingEdge.x,pavingEdge.y)))
+                  *(1.0-smoothstep(.015,.09,footprint));
       float slabVariation=fract(sin(dot(floor(pavingCell),vec2(127.1,311.7)))*43758.5453);
       diffuseColor.rgb*=mix(.94,1.04,slabVariation)*mix(1.0,.48,joint);`);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      // Shallow pooled water settles in broad irregular patches between dry slabs.
+      float poolField=sin(pavingWorld.x*.57+sin(pavingWorld.z*.91))+
+                      .65*sin(pavingWorld.z*1.18+pavingWorld.x*.33);
+      float pool=smoothstep(.12,1.23,poolField)*clamp((1.0-roughness)*2.2,0.0,1.0);
+      roughnessFactor=mix(roughnessFactor,.105,pool);
+      diffuseColor.rgb*=1.0-.18*pool;`);
   };
-  material.customProgramCacheKey=()=> 'riverwalk-concrete-world-v1';
+  material.customProgramCacheKey=()=> 'riverwalk-concrete-world-v2';
   return material;
 }

@@ -8,9 +8,9 @@
   <meta name="description" content="Explore David Sura's Chicago of 2047. A walkable future on the river, in sunlight and in the storm.">
   <title>Dasura 2047 — A future worth exploring</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23172527'/%3E%3Cpath d='M20 15h12c24 0 24 34 0 34H20z' fill='none' stroke='%23e6bc78' stroke-width='5'/%3E%3C/svg%3E">
-  <script type="module" crossorigin src="./assets/world-CRWMwo-s.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/GLTFLoader-ClDB6tws.js">
-  <link rel="stylesheet" crossorigin href="./assets/world-BDJ3YS_Z.css">
+  <script type="module" crossorigin src="./assets/world-CIXzbn-_.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/GLTFLoader-DNHlXDgR.js">
+  <link rel="stylesheet" crossorigin href="./assets/world-9dz3o9nn.css">
 </head>
 <body>
   <canvas id="world" aria-label="Walkable Chicago Riverwalk in 2047. Use the controls below or open the field guide." tabindex="0"></canvas>
@@ -36,18 +36,20 @@
     <div class="location"><span class="eyebrow">DISTRICT 01</span><strong>The Riverwalk</strong><span class="coordinates">41.888° N &nbsp; 87.625° W</span></div>
     <div id="interaction" hidden><span class="interaction-dot"></span><span id="interaction-name"></span><button id="interact">Explore <kbd>E</kbd></button><button id="stand-play" hidden>Play video</button></div>
     <div class="desktop-hint"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span><span>drag to look</span><span><kbd>⇧</kbd> run</span></div>
-    <div class="utilities"><button id="reset" title="Return to the starting point" aria-label="Return to start">↺</button><button id="sound" aria-pressed="false" title="Turn ambient sound on" aria-label="Turn ambient sound on">♪<span class="mute-slash" aria-hidden="true"></span></button><button id="music" aria-pressed="false" title="Turn storm music on" aria-label="Turn storm music on">MUSIC</button></div>
+    <div id="flight-panel" hidden><strong>River survey</strong><span id="flight-altitude">36 m</span><button id="flight-height" title="Change flight level (R)">Level 36 m ↕</button></div>
+    <div class="utilities"><button id="survey-toggle" title="Pilot the river survey drone (F)" aria-pressed="false">Fly drone</button><button id="reset" title="Return to the starting point" aria-label="Return to start">↺</button><button id="sound" aria-pressed="false" title="Turn ambient sound on" aria-label="Turn ambient sound on">♪<span class="mute-slash" aria-hidden="true"></span></button><button id="music" aria-pressed="false" title="Turn storm music on" aria-label="Turn storm music on">MUSIC</button></div>
     <div id="touch-controls"><div id="joystick" role="group" aria-label="Drag to walk"><div id="stick"></div><span>MOVE</span></div><div class="touch-look-hint">DRAG SCENE TO LOOK</div><button id="run" aria-pressed="false">RUN</button></div>
     <div class="compass" aria-hidden="true"><span>N</span><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="31"/><path d="M8 31h60M8 42h60M24 10v56M53 10v56"/><g id="compass-arrow"><path d="M38 25l-6 18 6-4 6 4z"/></g></svg></div>
   </section>
   <div id="mode-status" class="mode-status" role="status" aria-live="polite"></div>
-  <div id="error" hidden role="alert"><h2>The world couldn’t start.</h2><p id="error-detail"></p><button id="retry">Try again</button><a href="../">Visit the portfolio</a></div>
+  <div id="error" hidden role="alert"><h2>The world couldn’t start.</h2><p id="error-detail"></p><button id="retry">Try again</button><a href="../portfolio.html">Visit the portfolio</a></div>
   <dialog id="guide">
     <button class="close" aria-label="Close field guide">×</button><span class="eyebrow">YOUR FIELD GUIDE</span><h2>Take the scenic route.</h2><p>A growing vision of Chicago’s future. Walk as David along a continuous Riverwalk, past three stations and three high-speed rail lines. Patagonia fleece in the sun; Arc’teryx rain gear in the storm.</p>
-    <p><a href="./character.html">Inspect David’s character and outfits ↗</a></p><div class="guide-controls"><div><strong>On a computer</strong><p>WASD or arrow keys to walk. Hold Shift to run. Drag the scene to orbit the camera. E to explore nearby exhibits. Escape to pause.</p></div><div><strong>On a phone</strong><p>Use the left thumbstick to walk, drag the scene with your right thumb to look, and tap Run to toggle your pace. Tap Explore at a destination.</p></div></div>
+    <p><a href="./character.html">Inspect David’s character and outfits ↗</a> · <a href="../portfolio.html">Visit the portfolio ↗</a></p><div class="guide-controls"><div><strong>On a computer</strong><p>WASD or arrow keys to walk. Hold Shift to run. Drag the scene to orbit the camera. E to explore nearby exhibits. Press F near the central riverfront to pilot the survey drone. Steer with the walking controls, press R to change altitude and F to return. Escape to pause.</p></div><div><strong>On a phone</strong><p>Use the left thumbstick to walk, drag the scene with your right thumb to look, and tap Run to toggle your pace. Tap Explore at a destination. Tap Fly drone to survey the river, Level to climb or descend, and End flight to return.</p></div></div>
     <div class="settings"><label>Detail <select id="quality"><option value="auto">Automatic</option><option value="high">High</option><option value="low">Low</option></select></label><label>Camera sensitivity <input id="sensitivity" type="range" min="0.4" max="1.8" step="0.1" value="1" aria-label="Camera sensitivity"></label><label class="check"><input id="touch-toggle" type="checkbox"> Show touch controls</label><label class="check"><input id="motion" type="checkbox"> Reduce atmospheric motion</label></div>
-    <p class="audio-note">Sound controls are independent: ♪ toggles the city ambience; MUSIC plays an original industrial-trap instrumental in storm mode. Both start off.</p>
+    <p class="audio-note">Sound controls are independent: ♪ toggles the city ambience; MUSIC plays the supplied Yeat 2093 instrumental mix in storm mode. Both start off.</p>
     <div class="places"><button data-exhibit="drone">01 <span>Chicago · Drone</span> ↗</button><button data-exhibit="transit">02 <span>Jackson · DasuraGo</span> ↗</button><button data-exhibit="vision">03 <span>LaSalle · About David</span> ↗</button></div>
+    <button id="postcard" class="text-button">Save this view as a postcard ↓</button>
     <button id="reset-discovery" class="text-button">Show project markers again</button>
     <p class="prototype-note">Chicago 2047 · Blender city and character · Imagined future routes · Repeating districts</p>
     <button id="resume" class="primary">Back to the river →</button>

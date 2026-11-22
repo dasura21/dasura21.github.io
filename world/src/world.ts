@@ -108,6 +108,24 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     }
   }
 
+  // Seen from the survey aircraft, the rear skyline needs continuous ground
+  // between towers. Extend two banks beneath the streamed city without closing the river.
+  const cityGround=new THREE.MeshStandardMaterial({color:0x797b72,roughness:.95});
+  cityGround.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 cityXZ;\n'+shader.vertexShader;
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      cityXZ=(modelMatrix*vec4(transformed,1.0)).xz;`);
+    shader.fragmentShader='varying vec2 cityXZ;\n'+shader.fragmentShader;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      vec2 streetDist=abs(fract(cityXZ/vec2(66.,54.)+.5)-.5)*vec2(66.,54.);
+      float block=smoothstep(3.6,4.6,min(streetDist.x,streetDist.y));
+      diffuseColor.rgb*=mix(vec3(.46,.48,.50),vec3(.98,1.0,.91),block);`);
+  };
+  const bankGeometry=new THREE.PlaneGeometry(1584,700);
+  const groundBanks=[381,-423].map(z=>{
+    const bank=new THREE.Mesh(bankGeometry,cityGround);
+    bank.rotation.x=-Math.PI/2;bank.position.set(0,-.18,z);bank.receiveShadow=true;root.add(bank);return bank;
+  });
   const river=createRiver(scene);
   box(stoneShade, [0, -1, -9.85], [132, 1, 0.3]);
   box(stoneShade, [0, -1, -50.2], [132, 1, 0.3]);
@@ -364,7 +382,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   return {
     get colliders(){return activeColliders;}, cameraObstacles,
     exhibits: [
-      { id: 'vision', title: 'About David.', subtitle: '03 / LASALLE · THE PERSON BEHIND THE PROJECTS', body: 'I’m David Sura, a mechanical engineering student at UIC focused on autonomous systems, structural design and the software that makes complex machines understandable. I’m drawn to puzzles, physics and turning ideas into things that work. Outside engineering: golf, swimming, water polo and Polish cultural dance. Dasura 2047 is my personal vision of a city shaped by ambitious, useful engineering.', position: [0, 0, -5], link: '../index.html#about', linkLabel: 'More about David' },
+      { id: 'vision', title: 'About David.', subtitle: '03 / LASALLE · THE PERSON BEHIND THE PROJECTS', body: 'I’m David Sura, a mechanical engineering student at UIC focused on autonomous systems, structural design and the software that makes complex machines understandable. I’m drawn to puzzles, physics and turning ideas into things that work. Outside engineering: golf, swimming, water polo and Polish cultural dance. Dasura 2047 is my personal vision of a city shaped by ambitious, useful engineering.', position: [0, 0, -5], link: '../portfolio.html#about', linkLabel: 'More about David' },
       { id: 'drone', title: 'Autonomous Payload Drone.', subtitle: '01 / BLUE LINE · DAVID’S DRONE PROJECT', body: 'This station is dedicated to David’s autonomous payload drone. Inspect the actual project assembly on the display, then open its case study to explore the mechanical design, structural choices, payload requirements and iterative engineering behind the aircraft. The small delivery drones overhead are future-city scenery; the displayed assembly is the project itself.', position: [-23, 0, 2], link: '../projects/drone/index.html', linkLabel: 'Explore the drone project' },
       { id: 'transit', title: 'DasuraGo.', subtitle: '02 / RED LINE · THE FUTURE OF TRANSPORT', body: 'A connected transport system spans the last mile, city rail and regional freight. Shinkansen-inspired Blue, Pink and Red trains circle the river while Cybercab-inspired vehicles and Tesla Semi-inspired trucks share the road. David’s DasuraGo truck simulation explores the freight side: routing, energy, charging, costs and the handoff between human and autonomous operations.', position: [43, 0, -.8], link: '../projects/dasurago/index.html', linkLabel: 'Explore DasuraGo truck simulation' },
     ],
@@ -373,6 +391,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     setMood(storm) {
       architecture?.setMood(storm);
       transit?.setMood(storm);
+      traffic?.setMood(storm);
       stormBlend = THREE.MathUtils.clamp(storm, 0, 1);
       windows.emissiveIntensity = 0.08 + stormBlend * 1.6;
       deliveries.setMood(stormBlend);
@@ -386,6 +405,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     },
     update(time, dt, player) {
       river.update(time,stormBlend,player);
+      for(const bank of groundBanks)bank.position.x=river.mesh.position.x;
       videoStand.update();
       if(endless.update(player)){
         architecture?.setBuildings([...buildingSpecs,...endless.buildings]);

@@ -8,8 +8,8 @@ import { networkInterfaces } from 'node:os';
 
 // Serve the build and existing public portfolio assets, never source or .git.
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const allowed=new Set(['index.html','2047','projects','assets','vendor','media','profile.jpg','og.png','FullDroneAssemblySura.glb','DavidSuraEngResume2026.pdf','DavidSura2026resume.pdf']);
-const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.wasm':'application/wasm','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.glb':'model/gltf-binary','.pdf':'application/pdf','.mp4':'video/mp4','.woff2':'font/woff2'};
+const allowed=new Set(['index.html','portfolio.html','2047','projects','assets','vendor','media','profile.jpg','og.png','FullDroneAssemblySura.glb','DavidSuraEngResume2026.pdf','DavidSura2026resume.pdf']);
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.wasm':'application/wasm','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.glb':'model/gltf-binary','.pdf':'application/pdf','.mp3':'audio/mpeg','.mp4':'video/mp4','.woff2':'font/woff2'};
 const port=Number(process.env.PORT||4174);
 const server=http.createServer(async(req,res)=>{
   try{

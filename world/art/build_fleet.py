@@ -225,11 +225,24 @@ if '--semi-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
         cube('Flush door release',(side*.99,.78,.92),(.015,.22,.025),black,.007)
         cube('Lower rocker crease',(side*.975,0,.37),(.023,2.15,.022),gold,.008)
         for y in [-1.43,1.43]:wheel(side*.96,y,.345,rubber,gold,True)
+    # Break up the previously uninterrupted glazed wedge with a visible cabin
+    # gasket and narrow side pillars. Use the existing materials / draw batches.
+    for side in [-1,1]:
+        seam('Cabin beltline seal',[(side*.839,-1.23,.974),(side*.815,-.36,1.00),(side*.814,.70,.995),(side*.785,1.48,.952)],black,.019)
+        seam('Slim quarterlight pillar',[(side*.804,.59,1.015),(side*.699,.55,1.449)],black,.026)
+        cube('Side repeater',(side*.974,-1.79,.816),(.035,.18,.030),white,.007)
+        for axle in [-1.43,1.43]:
+            for blade in range(7):
+                a=math.tau*blade/7
+                seam('Turbine wheel recess',[(side*1.099,axle+.12*math.sin(a),.345+.12*math.cos(a)),(side*1.099,axle+.25*math.sin(a+.26),.345+.25*math.cos(a+.26))],black,.014)
+    for i in range(4):
+        y=1.62+i*.12
+        cube('Hatch deck louvre',(0,y,.91-(y-1.75)*.2),(1.18-i*.045,.036,.022),black,.007)
     cube('Continuous front headlight',(0,-2.324,.729),(1.65,.025,.045),white,.015)
     cube('Rear light signature',(0,2.312,.754),(1.61,.025,.033),red,.012)
     cube('Front intake shadow',(0,-2.303,.49),(1.2,.022,.055),black,.018)
     export('cybercab')
-    render_proof('cybercab',(6,-7,3.8),(0,0,.7))
+    if '--skip-preview' not in sys.argv: render_proof('cybercab',(6,-7,3.8),(0,0,.7))
 
 if '--cybercab-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
     clear()

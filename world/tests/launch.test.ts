@@ -30,6 +30,19 @@ test('exported Blender spacecraft and catch arms complete the cycle without addi
   }
   const scene=new THREE.Scene(),system=createLaunchSite(scene,assets),player=new THREE.Vector3();
   const initial:THREE.Object3D[]=[];scene.traverse(object=>initial.push(object));
+  const ship=scene.getObjectByName('Active Starship')!,booster=scene.getObjectByName('Recovery booster')!;
+  system.update(0,0,player);
+  const docked=ship.position.clone().sub(booster.position);
+  system.update(50,0,player);
+  assert.ok(ship.position.x-booster.position.x>50,'upper stage did not depart the booster');
+  assert.ok(ship.position.y-booster.position.y>docked.y+70);
+  assert.ok(ship.getObjectByName('Upper stage plume')!.visible);
+  system.update(70,0,player);
+  assert.equal(booster.position.y,8);
+  assert.ok(ship.position.y-booster.position.y>docked.y+20,'stages returned together');
+  system.update(89,0,player);
+  assert.ok(ship.position.clone().sub(booster.position).distanceTo(docked)<1e-6);
+  assert.equal(ship.getObjectByName('Upper stage plume')!.visible,false);
   const left=scene.getObjectByName('CatchArmLeft')!;
   system.update(20,0,player);assert.ok(left.position.x<-2,'tower arms failed to clear for launch');
   system.update(85,0,player);assert.ok(Math.abs(left.position.x)<1e-10,'tower arms failed to close for capture');
@@ -48,12 +61,13 @@ test('actual Blender hull and flap cross-sections clear the opening catch arms t
   const arms=['CatchArmLeft','CatchArmRight'].map(name=>scene.getObjectByName(name)!);
   const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),crossing=new THREE.Vector3();
   const ray=new THREE.Raycaster(),direction=new THREE.Vector3();
-  const collisionMeshes:THREE.Mesh[]=[];ship.traverse(object=>{if(object instanceof THREE.Mesh&&!(object.material instanceof THREE.MeshBasicMaterial)){collisionMeshes.push(object);for(const mat of Array.isArray(object.material)?object.material:[object.material])mat.side=THREE.DoubleSide;}});
+  const collisionMeshes:THREE.Mesh[]=[];[ship,scene.getObjectByName('Recovery booster')!].forEach(stage=>stage.traverse(object=>{if(object instanceof THREE.Mesh&&!(object.material instanceof THREE.MeshBasicMaterial)){collisionMeshes.push(object);for(const mat of Array.isArray(object.material)?object.material:[object.material])mat.side=THREE.DoubleSide;}}));
+  const booster=scene.getObjectByName('Recovery booster')!;
   for(let time=0;time<=90;time+=.5){
     system.update(time,.5,player);scene.updateMatrixWorld(true);
     for(const arm of arms){
       const armBox=new THREE.Box3().setFromObject(arm,true),slice=new THREE.Box3();
-      ship.traverse(object=>{
+      for(const stage of [ship,booster])stage.traverse(object=>{
         if(!(object instanceof THREE.Mesh)||object.material instanceof THREE.MeshBasicMaterial)return;
         const points=object.geometry.getAttribute('position'),indices=object.geometry.index;
         for(let i=0;i<(indices?.count??points.count);i+=3){
