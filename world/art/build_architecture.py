@@ -27,6 +27,11 @@ for tile,color in enumerate(swatches):
   shade=.64+.20*(yy/127)+.07*np.sin(xx*.013)+grain*.22
   shade*=np.where((yy>93)&(xx>18)&(xx<108),.72,1)
   shade*=np.where((xx>78)&(xx<84)&(yy<83),.52,1)
+  # A sloping reveal catches reflected sky. Blinds occupy different heights
+  # in the two room swatches, leaving a clear glazed area below.
+  blind=(yy>(77 if tile==4 else 96))&(xx>8)&(xx<120)
+  shade=np.where(blind,.73+.18*np.cos(yy*1.26),shade)
+  shade*=np.where(xx<8+(127-yy)*.06,.68,1)
  if tile==6:
   # Occupied upper rooms: recessed soffit, a lit rear wall, curtain and furniture
   # silhouettes. Keep the same atlas tile on near buildings and the same UVs.
@@ -176,7 +181,14 @@ def building(kind,far=False):
    if side in [0,2] and z<4.2:continue
    for col in range(cols):
     x=-w/2+pitch*(col+.5); pane=6 if (floor*13+col*7+side*3)%11 in [0,3] else 4+(floor+col+side)%2
-    kit.panel(x,z,pitch-(.16 if modern else .65),step-(.45 if modern else 1.05),w/2-.30,side,pane,True)
+    width=pitch-(.16 if modern else .65);height=step-(.45 if modern else 1.05)
+    kit.panel(x,z,width,height,w/2-.30,side,pane,True)
+    # Chicago windows: a broad picture pane with narrow operable sashes.
+    # Model the relief on street-facing lower floors where an orbit reveals it.
+    if not modern and side in [0,2] and floor<(6 if brick else 4):
+     for direction in [-1,1]:
+      kit.panel(x+direction*width*.255,z,.075,height,w/2-.22,side,2)
+      kit.panel(x+direction*width*.378,z+.16,width*.244,.075,w/2-.22,side,2)
    if not far and (side not in [0,2] or step*floor>4.2):
     kit.wallbox(0,step*floor+(.25 if modern else .5),w,.50 if modern else 1.0,w/2-.25,.50,side,3 if modern else wall)
     if not modern:kit.wallbox(0,step*floor+.73,w-.12,.13,w/2-.06,.12,side,0)

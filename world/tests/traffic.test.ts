@@ -174,3 +174,44 @@ test('translating dynamic boxes does not recreate static or road Rapier collider
     assert.equal(created,0,'dynamic sync rebuilt the static environment');
   }finally{RAPIER.World.prototype.createCollider=original;motor.dispose();}
 });
+
+test('road wheel details stay on their axle and track actual travel in both lanes',async()=>{
+  const kinds=['cybercab','semi','cybertruck'] as const;
+  const models=Object.fromEntries(await Promise.all(kinds.map(async kind=>[kind,await loadModel(kind)]))) as unknown as WorldAssets;
+  const scene=new THREE.Scene(),traffic=createTraffic(scene,models),actors=createTrafficState();
+  try {
+    traffic.update(1/30,1/30,new THREE.Vector3(0,0,4));
+    for(const kind of kinds){
+      let marked=0;
+      scene.traverse(object=>{
+        if(!(object instanceof THREE.InstancedMesh)||!object.name.startsWith(kind))return;
+        const axle=object.geometry.getAttribute('_axle');
+        if(!axle)return;
+        const positions=object.geometry.getAttribute('position');
+        for(let i=0;i<axle.count;i++){
+          const inverseRadius=axle.getZ(i);
+          if(!inverseRadius)continue;
+          const radius=1/inverseRadius;
+          const offset=Math.hypot(positions.getY(i)-axle.getX(i),positions.getZ(i)-axle.getY(i));
+          assert.ok(radius>.3&&radius<.55&&offset<radius,'wheel marking exported off its real axle');
+          marked++;
+        }
+        const travel=object.geometry.getAttribute('wheelTravel');
+        assert.ok(travel instanceof THREE.InstancedBufferAttribute);
+        const moving=actors.filter(v=>v.kind===kind);
+        moving.forEach((v,index)=>assert.ok(Math.abs(travel.getX(index)-v.speed/30)<1e-6));
+        if(kind!=='cybercab')assert.equal(travel.getX(object.count-1),0,'parked wheel rotated');
+      });
+      assert.ok(marked>0,`${kind} lost its rolling wheel details`);
+    }
+  }finally{traffic.dispose();}
+
+  const queued:RoadVehicle[]=[{...cab(0),velocity:0}];
+  for(let i=0;i<60;i++)stepTraffic(queued,1/60,{x:2.35,z:15.5});
+  assert.equal(queued[0].odometer,0,'blocked wheels crept through a stop');
+  stepTraffic(queued,1/30,{x:0,z:4});
+  assert.ok(queued[0].odometer!>0&&Math.abs(queued[0].odometer!-queued[0].x)<1e-8);
+  const wrapped:RoadVehicle[]=[cab(TRAFFIC_RADIUS-.01)];
+  stepTraffic(wrapped,1/30,{x:0,z:4});
+  assert.ok(wrapped[0].x<0&&Math.abs(wrapped[0].odometer!-7/30)<1e-7,'district wrap spun the wheel through the map');
+});

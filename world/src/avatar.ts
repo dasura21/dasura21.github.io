@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import {gaitParameters,flightLift,footPath,softMinimum,ease,WALK_DUTY,RUN_DUTY} from './gait.ts';
+import {gaitParameters,footPath,softMinimum,ease,WALK_DUTY,RUN_DUTY,WALK_STRIDE,RUN_STRIDE} from './gait.ts';
 
-export interface AvatarMotion {acceleration:number;turnRate:number;lookAhead?:number;grounded?:boolean;verticalVelocity?:number;preparation?:number;airTime?:number;heightAboveGround?:number}
+export interface AvatarMotion { travelX?:number;travelZ?:number;acceleration:number;turnRate:number;lookAhead?:number;grounded?:boolean;verticalVelocity?:number;preparation?:number;airTime?:number;heightAboveGround?:number}
 
 /** Consumes one loaded Blender character; both outfits share anatomy and rig. */
 export function createAvatar(template: THREE.Group) {
@@ -42,9 +42,15 @@ export function createAvatar(template: THREE.Group) {
     shell.forEach(node => { node.visible = storm; });
   };
   setStorm(false);
-  let previousTime: number | undefined, phase = 0, gait = 0, lean = 0, turnLean = 0, gaze = 0, runBlend=0;
+  let previousTime: number | undefined, phase = 0, gait = 0, lean = 0, turnLean = 0, gaze = 0, runBlend=0, stepScale=1;
   const contacts=[new THREE.Vector3(),new THREE.Vector3()];
   const locked=[false,false],contactYaw=[0,0];
+  // Offset the start of recovery from the actual toe-off point on a turn.
+  // Keep the correction in world space while the body rotates underneath it.
+  const lastPivot=[new THREE.Vector3(),new THREE.Vector3()],correctiveLift=[0,0];
+  const releaseOffset=[new THREE.Vector3(),new THREE.Vector3()];
+  const releaseAge=[1,1],releaseYaw=[0,0],earlyRelease=[false,false];
+  const travelHeading=new THREE.Vector2(0,0);
   const previousRoot=root.position.clone(),localContact=new THREE.Vector3();
   const parentRotation=new THREE.Quaternion(),footRotation=new THREE.Quaternion();
   const yawRotation=new THREE.Quaternion(),pitchRotation=new THREE.Quaternion();
@@ -56,9 +62,9 @@ export function createAvatar(template: THREE.Group) {
   let needsSettle=false,settling=false,settleTime=0,stopTime=0,firstSettleLeg=0;
   let wasGrounded=true,fallSpeed=0,landingTime=1,landingImpact=0;
   const reset=()=>{
-    locked.fill(false);phase=gait=lean=turnLean=gaze=runBlend=0;previousTime=undefined;
-    needsSettle=settling=false;settleTime=stopTime=0;wasGrounded=true;fallSpeed=0;landingTime=1;
-    previousRoot.copy(root.position);
+    correctiveLift.fill(0);releaseAge.fill(1);earlyRelease.fill(false);locked.fill(false);phase=gait=lean=turnLean=gaze=runBlend=0;previousTime=undefined;
+    stepScale=1;needsSettle=settling=false;settleTime=stopTime=0;wasGrounded=true;fallSpeed=0;landingTime=1;
+    previousRoot.copy(root.position);travelHeading.set(0,0);
     resumeAge=1;poseReady=false;
   };
   return {
@@ -66,12 +72,12 @@ export function createAvatar(template: THREE.Group) {
     animate(time: number, speed: number, traveledDistance?: number, motion?: AvatarMotion) {
       const dt = previousTime === undefined ? 0 : Math.min(.1, Math.max(0, time - previousTime));
       previousTime = time;
-      if(root.position.distanceToSquared(previousRoot)>1){locked.fill(false);needsSettle=settling=false;}
+      if(root.position.distanceToSquared(previousRoot)>1){locked.fill(false);releaseAge.fill(1);earlyRelease.fill(false);needsSettle=settling=false;}
       previousRoot.copy(root.position);
       const grounded=motion?.grounded!==false,moved=Math.max(0,traveledDistance??speed*dt);
       const moving=speed>.06||moved>1e-5;
       if(moving&&grounded&&poseReady&&(settling||!needsSettle)){
-        resumeAge=0;locked.fill(false);
+        resumeAge=0;locked.fill(false);releaseAge.fill(1);earlyRelease.fill(false);
         const support=(i:number)=>{const foot=feet[i],c=Math.cos(foot.pitch),s=Math.sin(foot.pitch);return foot.height-(.006+.079*c+.048*s+Math.hypot(.020*c,.124*s));};
         // Start on the foot that is already supporting the body, rather than
         // snapping a recovering foot onto an arbitrary old gait phase.
@@ -112,29 +118,50 @@ export function createAvatar(template: THREE.Group) {
       turnLean=THREE.MathUtils.damp(turnLean,THREE.MathUtils.clamp((motion?.turnRate??0)*speed*.012,-.085,.085),9,dt);
       gaze = THREE.MathUtils.damp(gaze, THREE.MathUtils.clamp(motion?.lookAhead ?? 0, -.72, .72), 10, dt);
       const walking = Math.min(1, Math.max(0, speed) / 1.2);
+      let pathX=0,pathZ=1;
+      if(motion?.travelX!==undefined && motion.travelZ!==undefined){
+        const response=1-Math.exp(-24*dt);
+        travelHeading.x+=(motion.travelX-travelHeading.x)*response;
+        travelHeading.y+=(motion.travelZ-travelHeading.y)*response;
+        const length=Math.max(.8,travelHeading.length()),yaw=root.rotation.y;
+        pathX=(Math.cos(yaw)*travelHeading.x-Math.sin(yaw)*travelHeading.y)/length;
+        pathZ=(Math.sin(yaw)*travelHeading.x+Math.cos(yaw)*travelHeading.y)/length;
+      }
       const target=gaitParameters(speed);
       runBlend=THREE.MathUtils.damp(runBlend,target.run,8,dt);
       const running=runBlend;
       const duty=THREE.MathUtils.lerp(WALK_DUTY,RUN_DUTY,running);
-      const stride=THREE.MathUtils.lerp(1.55,2.75,running);
+      const stride=THREE.MathUtils.lerp(WALK_STRIDE,RUN_STRIDE,running);
       gait = THREE.MathUtils.damp(gait, walking, 12, dt);
-      if(grounded)phase = (phase + moved / stride) % 1;
+      // Use shorter, quicker steps while braking or pivoting. The body can
+      // turn at nearly zero ground speed; its feet still need to exchange support.
+      const turnDemand=Math.min(1,Math.abs(motion?.turnRate??0)/3.4);
+      const brakeDemand=Math.min(1,Math.max(0,-(motion?.acceleration??0))/5);
+      stepScale=THREE.MathUtils.damp(stepScale,1-.50*Math.max(turnDemand,brakeDemand),20,dt);
+      if(grounded)phase=(phase+moved/(stride*stepScale)+Math.abs(motion?.turnRate??0)*dt*.12)%1;
       // Carry the body forward instead of leaving an upright torso behind the
       // stride. Foot targets below compensate for this pelvis translation.
       pelvis.position.z=pelvisForward+THREE.MathUtils.lerp(.018,.055,running)*gait;
       pelvis.position.x=pelvisSide+Math.sin(phase*Math.PI*2)*THREE.MathUtils.lerp(.008,.014,running)*gait;
       const upper=.44,lower=.425;
-      const cushion=(.5+.5*Math.cos((phase-.075)*Math.PI*4))*(1-running)*.018*gait;
+      // One continuous load/unload per footfall. Walking rises over the
+      // planted leg; running compresses during support and rises toward flight.
+      const stepAngle=phase*4*Math.PI;
+      const walkY=-.042-.037*Math.cos(stepAngle-.89);
+      const runY=-.131-.022*Math.cos(stepAngle-1.22);
       const landing=landingTime<.34?Math.sin(Math.PI*landingTime/.34)**2*landingImpact:0;
-      let height=pelvisHeight-.002-THREE.MathUtils.lerp(.016,.105,running)*gait-cushion
-        +running*flightLift(phase,duty)*.08*gait+Math.sin(time*1.8)*(1-gait)*.0007
-        -(motion?.preparation??0)*.075-landing;
+      let height=pelvisHeight-.002+THREE.MathUtils.lerp(walkY,runY,running)*gait
+        +Math.sin(time*1.8)*(1-gait)*.0007-(motion?.preparation??0)*.075-landing;
+      const desiredHeight=height;
       const air=grounded?0:ease((motion?.airTime??0)/.10)*ease((motion?.heightAboveGround??.5)/.18);
       for (let i = 0; i < 2; i++) {
         const cycle = (phase + i * .5) % 1;
-        const path=footPath(cycle,duty,stride,running),planted=path.planted;
+        const path=footPath(cycle,duty,stride*stepScale,running);
+        // Commit the landing footprint just before impact on sharp course
+        // changes. The recovering ankle can then descend onto that fixed point.
+        const planted=path.planted||(cycle>.955&&(turnDemand>.08||brakeDemand>.10));
         const resting=!moving&&!needsSettle&&!settling;
-        const contactZ=resting?-.025:path.z*gait,lift=resting?0:path.lift*gait;
+        const contactX=resting?0:path.z*gait*pathX,contactZ=resting?-.025:path.z*gait*pathZ,lift=resting?0:path.lift*gait;
         // Heel strike -> flat support -> toe-off. A single ankle bone rolls
         // the rigid shoe while its actual ellipsoidal outsole stays on ground.
         let pitch=resting?0:path.pitch*gait;
@@ -150,26 +177,45 @@ export function createAvatar(template: THREE.Group) {
         // a rapid knee bend and leaving the body visually behind each step.
         const soleZ=pitch>=0?.048-.172*(1-c)-.079*s:.048+.076*(1-c)-.079*s;
         const ankleHeight = .006 + .079 * c + .048 * s + support;
-        let lateral=-(pelvis.position.x-pelvisSide),z=contactZ-(soleZ-.048)-pelvis.position.z,footYaw=0;
+        let lateral=contactX-(pelvis.position.x-pelvisSide),z=contactZ-(soleZ-.048)-pelvis.position.z,footYaw=0;
         // Store contact in the world, not in the turning torso's coordinates.
         // This preserves a planted shoe during acceleration and direction changes.
-        if(!planted||!grounded||settling)locked[i]=false;
-        if(planted&&grounded&&!settling&&resumeAge>=.20&&!locked[i]&&moved>.00001){
-          contacts[i].set(hips[i].position.x,0,contactZ+.048).applyAxisAngle(yAxis,root.rotation.y).add(root.position);
-          contactYaw[i]=root.rotation.y;locked[i]=true;
+        const restLateral=lateral,restZ=z;
+        if(!grounded||settling){locked[i]=false;earlyRelease[i]=false;releaseAge[i]=1;}
+        if(!planted)earlyRelease[i]=false;
+        if(planted&&grounded&&!settling&&!earlyRelease[i]&&resumeAge>=.20&&!locked[i]&&moved>.00001){
+          // Finish the current recovery before planting. Early changes of
+          // direction can put the previous footprint off the nominal straight path.
+          const remaining=1-ease(releaseAge[i]/.18);
+          localContact.copy(releaseOffset[i]).applyAxisAngle(yAxis,-root.rotation.y).multiplyScalar(remaining);
+          footYaw=releaseYaw[i]*remaining;
+          contacts[i].set(hips[i].position.x+contactX+localContact.x+Math.sin(footYaw)*soleZ,0,
+            contactZ+.048+localContact.z+(Math.cos(footYaw)-1)*soleZ).applyAxisAngle(yAxis,root.rotation.y).add(root.position);
+          contactYaw[i]=root.rotation.y+footYaw;locked[i]=true;releaseAge[i]=1;
         }
-        if(planted&&locked[i]){
+        if(locked[i]){
           localContact.copy(contacts[i]).sub(root.position).applyAxisAngle(yAxis,-root.rotation.y);
-          footYaw=contactYaw[i]-root.rotation.y;
+          footYaw=THREE.MathUtils.euclideanModulo(contactYaw[i]-root.rotation.y+Math.PI,2*Math.PI)-Math.PI;
           lateral=localContact.x-Math.sin(footYaw)*soleZ-hips[i].position.x-(pelvis.position.x-pelvisSide);
           z=localContact.z-Math.cos(footYaw)*soleZ-pelvis.position.z;
-          // Very sharp reversals can pull a planted foot beyond anatomical reach.
-          // Release for a new step rather than stretching the leg or crossing it.
-          if(Math.hypot(lateral,z)>.62||Math.abs(lateral)>.28){
-            locked[i]=false;lateral=-(pelvis.position.x-pelvisSide);z=contactZ-(soleZ-.048)-pelvis.position.z;footYaw=0;
+          const needsNewStep=Math.hypot(lateral,z)>.59;
+          if(!planted||needsNewStep){
+            locked[i]=false;earlyRelease[i]=planted;
+            releaseOffset[i].set(lateral-restLateral,0,z-restZ).applyAxisAngle(yAxis,root.rotation.y);
+            releaseAge[i]=0;releaseYaw[i]=footYaw;
           }
         }
-        const foot=feet[i];foot.lateral=lateral;foot.z=z;foot.height=ankleHeight+lift;foot.pitch=pitch;foot.yaw=footYaw;
+        let recoveryLift=0;
+        if(!locked[i]&&releaseAge[i]<.18){
+          const remaining=1-ease(releaseAge[i]/.18);
+          localContact.copy(releaseOffset[i]).applyAxisAngle(yAxis,-root.rotation.y);
+          lateral=restLateral+localContact.x*remaining;z=restZ+localContact.z*remaining;
+          footYaw=releaseYaw[i]*remaining;
+          // A corrective step should clear the ground as it changes direction.
+          recoveryLift=.06*Math.min(1,releaseOffset[i].length()/.18)*4*remaining*(1-remaining);
+          releaseAge[i]+=dt;
+        }
+        const foot=feet[i];foot.lateral=lateral;foot.z=z;foot.height=ankleHeight+lift+recoveryLift;foot.pitch=pitch;foot.yaw=footYaw;
         if(settling){
           foot.z=THREE.MathUtils.lerp(settle.z,-.025,blend)-pelvis.position.z;
           foot.lateral=THREE.MathUtils.lerp(settle.lateral,0,blend)-(pelvis.position.x-pelvisSide);
@@ -191,11 +237,31 @@ export function createAvatar(template: THREE.Group) {
           foot.lateral=THREE.MathUtils.lerp(resumeLocal.x-hips[i].position.x-(pelvis.position.x-pelvisSide),foot.lateral,resumeBlend);
           foot.height=Math.max(ankleHeight,THREE.MathUtils.lerp(resumeLocal.y,foot.height,resumeBlend));
         }
+        // Near the ground, an unplanted foot that must travel sideways needs
+        // clearance. Measure the intended sole pivot in world space, including
+        // body yaw and the actual restart/stop target, before solving the leg.
+        localContact.set(hips[i].position.x+foot.lateral+pelvis.position.x-pelvisSide+Math.sin(foot.yaw)*soleZ,
+          0,foot.z+pelvis.position.z+Math.cos(foot.yaw)*soleZ).applyAxisAngle(yAxis,root.rotation.y).add(root.position);
+        const correcting=earlyRelease[i]||Math.abs(motion?.turnRate??0)>.1||settling||resumeAge<.20||Math.abs(motion?.acceleration??0)>.65;
+        const pivotSpeed=poseReady&&dt>0?Math.hypot(localContact.x-lastPivot[i].x,localContact.z-lastPivot[i].z)/dt:0;
+        const targetClearance=correcting&&!locked[i]&&grounded?Math.min(.050,Math.max(0,pivotSpeed-.2)*.028):0;
+        correctiveLift[i]=THREE.MathUtils.damp(correctiveLift[i],targetClearance,targetClearance>correctiveLift[i]?60:26,dt);
+        const contactWeight=planted&&locked[i]?0:ease((1-cycle)/.016);
+        foot.height=Math.max(foot.height,ankleHeight+correctiveLift[i]*contactWeight);
+        lastPivot[i].copy(localContact);
         // Solve pelvis height BEFORE IK. Keeping a small extension reserve
         // prevents the straight-knee singularity and repeated reach-clamp snaps.
-        const extension=THREE.MathUtils.lerp(upper+lower-.00005,.858,gait);
-        const ceiling=foot.height+Math.sqrt(Math.max(.01,extension**2-foot.lateral**2-foot.z**2));
-        height=softMinimum(height,ceiling,THREE.MathUtils.lerp(.0001,.015,gait));
+        const extension=THREE.MathUtils.lerp(upper+lower-.00005,.864-.004*running,gait);
+        const verticalReach=Math.sqrt(Math.max(.01,extension**2-foot.lateral**2-foot.z**2));
+        if(!planted && moving && grounded && !settling){
+          // Flex the recovering leg as it approaches full extension. Let support
+          // control body height while preserving heel strike and toe-off exactly.
+          const release=ease((cycle-duty)/.075)*ease((1-cycle)/.075)*resumeBlend;
+          const minimumFoot=desiredHeight-verticalReach+.012+.020*running;
+          foot.height+=release*(.17+.12*running)*(minimumFoot-softMinimum(minimumFoot,foot.height,.024));
+        }
+        const ceiling=foot.height+verticalReach;
+        height=softMinimum(height,ceiling,THREE.MathUtils.lerp(.0001,.030-.012*running,gait));
       }
       pelvis.position.y=height;
       for(let i=0;i<2;i++){

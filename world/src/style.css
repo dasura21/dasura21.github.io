@@ -26,4 +26,13 @@ h1 em{font-family:var(--font-display);font-style:normal;color:#c6e8dd}body[data-
 @media(max-height:500px){#flight-panel{top:64px;left:22px}}
 @media(max-width:700px) and (min-height:501px){
   body.touch #survey-toggle{position:absolute;right:0;bottom:110px;white-space:nowrap}
+  .touch-look-hint{bottom:180px}
+}
+
+#flight-panel {flex-wrap:wrap;max-width:min(360px,calc(100vw - 32px));border-radius:16px}
+#survey-route {border:1px solid #73888b;background:transparent;color:white;border-radius:20px;padding:6px 10px;font:inherit;min-height:38px}
+#survey-instruction {flex-basis:100%;padding:0 8px 6px 0;color:#ffdc99}
+
+@media (max-width: 480px) and (orientation: portrait) {
+  .flying .compass {top:auto;bottom:calc(200px + env(safe-area-inset-bottom));right:18px}
 }

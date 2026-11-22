@@ -100,6 +100,11 @@ def cavity(body,loc,scale):
     bpy.context.view_layer.objects.active=body;mod=body.modifiers.new('Cab interior cavity','BOOLEAN');mod.operation='DIFFERENCE';mod.object=cutter;bpy.ops.object.modifier_apply(modifier=mod.name);bpy.data.objects.remove(cutter,do_unlink=True)
 
 
+def rolling(obj, axle_y, radius):
+    # Encoded in glTF metre axes. The instance shader rotates visible wheel
+    # fittings around this axle without exporting a mesh or draw per wheel.
+    obj['rollingAxle']=[axle_y,radius]
+
 def wheel(x,y,r,tyre,hub,cover=False):
     side=1 if x>0 else -1
     cylinder('Road tyre',(x,y,r),r,.22,tyre)
@@ -108,7 +113,18 @@ def wheel(x,y,r,tyre,hub,cover=False):
     if not cover:
         for i in range(6):
             a=i*math.tau/6
-            cylinder('Wheel lug',(x+side*.157,y+math.sin(a)*r*.24,r+math.cos(a)*r*.24),.016,.018,hub,8)
+            rolling(cylinder('Wheel lug',(x+side*.157,y+math.sin(a)*r*.24,r+math.cos(a)*r*.24),.016,.018,hub,8),y,r)
+        # Eight inset vent faces on the outside of the wheel disc. These are
+        # only a few pixels wide on a phone, so omit hidden backs and bevels.
+        verts=[];faces=[]
+        for i in range(8):
+            a=i*math.tau/8
+            for j in range(8):
+                b=j*math.tau/8
+                verts.append((x+side*.139,y+r*.57*math.sin(a)+.046*math.cos(b),r+r*.57*math.cos(a)+.039*math.sin(b)))
+            ring=list(range(i*8,i*8+8))
+            faces.append(ring if side>0 else ring[::-1])
+        rolling(mesh('Vent pockets',verts,faces,tyre),y,r)
 
 
 def label(text, loc, rotation, size, mat):
@@ -156,6 +172,12 @@ def export(name):
         if part!='Body':pivots[part]=(obj['pivot'],obj['doorSide'])
         bpy.context.view_layer.objects.active=obj;bpy.ops.object.select_all(action='DESELECT');obj.select_set(True)
         bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
+        if 'rollingAxle' in obj:
+            axle_y,radius=obj['rollingAxle']
+            axle=obj.data.attributes.new('_AXLE','FLOAT_VECTOR','POINT')
+            # Y-up glTF coordinates, with forward along +Z.
+            for value in axle.data:value.vector=(radius,centre-axle_y,1/radius)
+            del obj['rollingAxle']
         buckets.setdefault((part,obj.data.materials[0].name),[]).append(obj)
     parents={}
     for part,(pivot,side) in pivots.items():
@@ -170,7 +192,7 @@ def export(name):
             world=obj.matrix_world.copy();obj.parent=parents[part];obj.matrix_parent_inverse=parents[part].matrix_world.inverted();obj.matrix_world=world
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/f'{name}.blend'))
-    bpy.ops.export_scene.gltf(filepath=str(OUT/f'{name}.glb'),export_format='GLB',use_selection=True,export_yup=True,export_extras=True,export_animations=False,export_cameras=False,export_lights=False)
+    bpy.ops.export_scene.gltf(filepath=str(OUT/f'{name}.glb'),export_format='GLB',use_selection=True,export_yup=True,export_attributes=True,export_extras=True,export_animations=False,export_cameras=False,export_lights=False)
     triangles=sum(sum(len(p.vertices)-2 for p in o.data.polygons)for o in bpy.context.scene.objects if o.type=='MESH')
     print(f'FLEET_EXPORT {name}: {len(buckets)} material draws, {triangles} triangles, {(OUT/f"{name}.glb").stat().st_size} bytes')
 
@@ -234,7 +256,7 @@ if '--semi-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
         for axle in [-1.43,1.43]:
             for blade in range(7):
                 a=math.tau*blade/7
-                seam('Turbine wheel recess',[(side*1.099,axle+.12*math.sin(a),.345+.12*math.cos(a)),(side*1.099,axle+.25*math.sin(a+.26),.345+.25*math.cos(a+.26))],black,.014)
+                rolling(seam('Turbine wheel recess',[(side*1.099,axle+.12*math.sin(a),.345+.12*math.cos(a)),(side*1.099,axle+.25*math.sin(a+.26),.345+.25*math.cos(a+.26))],black,.014),axle,.345)
     for i in range(4):
         y=1.62+i*.12
         cube('Hatch deck louvre',(0,y,.91-(y-1.75)*.2),(1.18-i*.045,.036,.022),black,.007)
@@ -304,6 +326,11 @@ if '--cybercab-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
     for side in [-1,1]:
         cube('Trailer aero skirt',(side*1.225,1.55,.86),(.095,6.2,.66),trailerpaint,.025)
         for y in [6.54,7.78]:wheel(side*1.19,y,.48,rubber,alloy)
+        # Cargo panels break on their fastened joins. Reuse paint/alloy for
+        # the bonded vertical caps and the abrasion strip below the signature.
+        for y in [-1.8,-.66,.48,1.62,2.76,3.90,5.04,6.18,7.32,8.46]:
+            cube('Bonded panel cap',(side*1.277,y,2.68),(.014,.029,2.83),trailerpaint)
+        cube('Rub rail',(side*1.289,3.31,1.29),(.026,11.51,.078),alloy)
         for y in [-2.2,.5,3.3,6.1,8.92]:cube('Trailer clearance marker',(side*1.29,y,1.35),(.025,.09,.055),amber,.008)
         signature((side*1.285,2.2,2.55),side,.62,black)
         label('E L E C T R I C   F R E I G H T', (side*1.286,2.2,2.24), (math.pi/2,0,side*math.pi/2), .13,black)
@@ -314,8 +341,9 @@ if '--cybercab-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
         cube('Rear stop lamp',(side*.94,9.2,1.12),(.34,.05,.1),red,.016)
         cube('Rear clearance light',(side*1.12,9.17,4.05),(.12,.035,.065),red,.01)
     export('semi')
-    render_proof('semi',(15,-19,10),(0,0,1.6))
-    render_open_proof('semi')
+    if '--skip-preview' not in sys.argv:
+        render_proof('semi',(15,-19,10),(0,0,1.6))
+        render_open_proof('semi')
 
 if '--cybercab-only' not in sys.argv and '--semi-only' not in sys.argv:
     clear()
@@ -365,7 +393,7 @@ if '--cybercab-only' not in sys.argv and '--semi-only' not in sys.argv:
             for spoke in range(7):
                 a=spoke*math.tau/7
                 points=[(side*1.035,y,.43),(side*1.04,y+math.sin(a)*.31,.43+math.cos(a)*.31)]
-                seam('Wheel spoke',points,steel,.021)
+                rolling(seam('Wheel spoke',points,steel,.021),y,.43)
         signature((side*1.025,1.24,.78),side,.18,black)
     cube('Cab interior floor',(0,-.03,.50),(1.70,1.78,.10),black,.015)
     for side in [-1,1]:
@@ -382,5 +410,6 @@ if '--cybercab-only' not in sys.argv and '--semi-only' not in sys.argv:
     cube('Rear LED signature',(0,2.851,1.164),(1.82,.025,.032),red,.006)
     cube('Tailgate lower trim',(0,2.852,.68),(1.92,.035,.16),black,.012)
     export('cybertruck')
-    render_proof('cybertruck',(6.5,-8,3.5),(0,0,.85))
-    render_open_proof('cybertruck')
+    if '--skip-preview' not in sys.argv:
+        render_proof('cybertruck',(6.5,-8,3.5),(0,0,.85))
+        render_open_proof('cybertruck')

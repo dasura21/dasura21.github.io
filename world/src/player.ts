@@ -208,7 +208,7 @@ export async function createPlayer(
   let firstFrame = true;
   let visualSpeed = 0;
   let turnVelocity = 0;
-  const bodyMotion={lookAhead:0,acceleration:0,turnRate:0,grounded:true,verticalVelocity:0,preparation:0,airTime:0,heightAboveGround:0};
+  const bodyMotion={travelX:0,travelZ:0,lookAhead:0,acceleration:0,turnRate:0,grounded:true,verticalVelocity:0,preparation:0,airTime:0,heightAboveGround:0};
 
   function limitCamera(candidate: THREE.Vector3) {
     direction.subVectors(candidate, target);
@@ -263,6 +263,7 @@ export async function createPlayer(
       const actualSpeed = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
       const oldSpeed=visualSpeed;
       visualSpeed = THREE.MathUtils.lerp(visualSpeed, actualSpeed, 1 - Math.exp(-12 * dt));
+      bodyMotion.travelX=dt>0?dx/dt:0;bodyMotion.travelZ=dt>0?dz/dt:0;
       bodyMotion.acceleration=dt>0?(visualSpeed-oldSpeed)/dt:0;
       bodyMotion.turnRate=0;
       bodyMotion.grounded=motor.grounded;bodyMotion.verticalVelocity=motor.verticalVelocity;

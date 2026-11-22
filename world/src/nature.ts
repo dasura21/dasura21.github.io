@@ -8,6 +8,8 @@ const CAPACITY=160;
 export function createNature(scene:THREE.Scene,template:THREE.Group){
   template.updateMatrixWorld(true);
   const root=new THREE.Group();root.name='Blender street trees and planted beds';scene.add(root);
+  const windTime={value:0},windStrength={value:0};
+  let reducedMotion=false;
   const ownedMaterials=new Map<THREE.Material,THREE.MeshStandardMaterial>();
   const batches:Array<{mesh:THREE.InstancedMesh;kind:PlantKind;far:boolean;local:THREE.Matrix4}>=[];
   for(const kind of ['Elm','Maple','Shrub'] as const)for(const far of [false,true]){
@@ -19,6 +21,18 @@ export function createNature(scene:THREE.Scene,template:THREE.Group){
       const original=object.material as THREE.MeshStandardMaterial;
       if(!ownedMaterials.has(original)){
         const material=original.clone();material.side=THREE.DoubleSide;material.transparent=false;material.alphaTest=original.name.includes('Leaf')?.5:0;
+        if(material.alphaTest){
+          material.onBeforeCompile=shader=>{
+            shader.uniforms.windTime=windTime;shader.uniforms.windStrength=windStrength;
+            shader.vertexShader='uniform float windTime;\nuniform float windStrength;\n'+shader.vertexShader;
+            shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+              vec2 rootXZ=instanceMatrix[3].xz;
+              float gust=sin(windTime*1.24+dot(rootXZ,vec2(.25,.14))+position.y*.8);
+              float flutter=sin(windTime*3.5+position.x*3.0+position.z*2.0);
+              float tip=1.0-uv.y;
+              transformed.x+=windStrength*(gust+.20*flutter)*tip*tip;`);
+          };
+        }
         ownedMaterials.set(original,material);
       }
       const mesh=new THREE.InstancedMesh(object.geometry,ownedMaterials.get(original)!,CAPACITY);
@@ -32,6 +46,8 @@ export function createNature(scene:THREE.Scene,template:THREE.Group){
   const leafTone = new THREE.Color();
   const counts=new Map<typeof batches[number],number>();
   return {root,
+    setReducedMotion(value:boolean){reducedMotion=value;if(value)windStrength.value=0;},
+    setWind(time:number,storm:number){windTime.value=time;windStrength.value=reducedMotion?0:.032+.052*storm;},
     setPlants(value:PlantSpec[]){plants=value;dirty=true;},
     setLowQuality(low:boolean){nearDistance=low?60:100;dirty=true;},
     update(player:THREE.Vector3){

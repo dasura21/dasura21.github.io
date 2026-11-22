@@ -320,3 +320,24 @@ test('fast train exposure trails remain within the tunnels and reuse their resou
   assert.equal(trails.geometry,geometry);assert.equal(trails.material,material);assert.equal(geometry.getAttribute('position'),positions);
   const after:THREE.Object3D[]=[];scene.traverse(object=>after.push(object));assert.deepEqual(after,objects);
 });
+
+test('train panes are visible from either platform side and clear the entry door',async()=>{
+  const train=await loadModel('train');
+  train.updateMatrixWorld(true);
+  for(const name of ['TrainLead','TrainMiddle']){
+    const car=train.getObjectByName(name)!;
+    for(const side of [-1,1]){
+      const sample=(z:number)=>{
+        const ray=new THREE.Raycaster(new THREE.Vector3(side*3,1.9,z),new THREE.Vector3(-side,0,0));
+        return ray.intersectObject(car)[0];
+      };
+      for(const z of [-4.03,-3.12,-2.18,.64,1.58]){
+        const hit=sample(z);
+        assert.ok(hit,`missing carriage at ${z}`);
+        assert.equal(((hit.object as THREE.Mesh).material as THREE.Material).name,'Midnight glazing',`pane hidden at ${name} ${side}, ${z}`);
+      }
+      const panel=sample(-3.59);
+      assert.equal(((panel.object as THREE.Mesh).material as THREE.Material).name,'Pearl white ceramic paint','entry overlaps the first passenger window');
+    }
+  }
+});

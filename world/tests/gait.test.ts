@@ -1,16 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {gaitParameters,flightLift,footPath} from '../src/gait.ts';
+import {gaitParameters,footPath} from '../src/gait.ts';
 import {createAvatar} from '../src/avatar.ts';
 import {loadCharacter} from './load-character.ts';
+import {measureGait} from '../art/analyze-locomotion.ts';
 
 test('walking has double support and running has a flight phase at a plausible cadence',()=>{
   const walk=gaitParameters(1.7),run=gaitParameters(4.6);
   assert.ok(walk.duty>.5);assert.ok(run.duty<.5);
   const walkCadence=1.7/walk.stride*120,runCadence=4.6/run.stride*120;
   assert.ok(walkCadence>110&&walkCadence<145);assert.ok(runCadence>175&&runCadence<215);
-  assert.equal(flightLift(.43,walk.duty),0);assert.ok(flightLift(.43,run.duty)>.9);
+  for(const [gait,airborne] of [[walk,false],[run,true]] as const){
+    const bothClear=[.43,.93].every(phase=>footPath(phase,gait.duty,gait.stride,gait.run).lift>.015);
+    assert.equal(bothClear,airborne);
+  }
   for(let speed=0;speed<6;speed+=.01){const a=gaitParameters(speed),b=gaitParameters(speed+.01);assert.ok(Math.abs(a.duty-b.duty)<.003);}
 });
 test('actual skinned running feet both leave the ground and settle into a grounded walk',async()=>{
@@ -82,4 +86,14 @@ test('side-view walking carries the torso forward without straight-knee snaps',a
     assert.ok(maxSpeed<12,`knee speed spike: ${maxSpeed}`);
     assert.ok(maxAcceleration<400,`knee acceleration spike: ${maxAcceleration}`);
   }finally{avatar.dispose();}
+});
+
+test('the rendered stride avoids repeated vertical impacts at walking and running speeds', async()=>{
+  for(const speed of [1.7,4.6]){
+    const sample=await measureGait(speed);
+    assert.deepEqual(sample.rootSpeed,[speed,speed]);
+    assert.ok(sample.pelvisAPeak<32,`sharp pelvis acceleration at ${speed} m/s: ${sample.pelvisAPeak}`);
+    assert.ok(sample.kneeAngularAPeak<(speed<2?220:900),`sharp knee acceleration: ${sample.kneeAngularAPeak}`);
+    assert.ok(sample.shoeClearance[0]>=.004,'sole penetrates its support plane');
+  }
 });

@@ -130,6 +130,36 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   });
   const updateOuterSkyline=createOuterSkyline(root);
   const river=createRiver(scene);
+  // Floating planting beds, inspired by the Riverwalk Jetty. Each folded
+  // sedge blade has a dark root, a midrib and a sunlit tip in one shared mesh.
+  const reeds:number[]=[],reedColors:number[]=[];
+  const palette=[new THREE.Color(0x414c2d),new THREE.Color(0x80884d),new THREE.Color(0xa7a16d)];
+  let reedSeed=924;
+  const sample=()=>{reedSeed=(1664525*reedSeed+1013904223)>>>0;return reedSeed/4294967296;};
+  for(let bed=0;bed<4;bed++){
+    const x=-16+3.6*bed,z=-11.2;
+    box(dark,[x,-.50,z],[3.3,.25,1.18]);
+    box(wood,[x,-.38,z],[3.08,.08,1.02]);
+    for(let clump=0;clump<17;clump++){
+      const cx=x+(sample()-.5)*2.85,cz=z+(sample()-.5)*.90;
+      const height=.4+.55*sample();
+      for(let blade=0;blade<6;blade++){
+        const angle=sample()*Math.PI*2,dx=Math.cos(angle),dz=Math.sin(angle);
+        const width=.014+.018*sample(),bend=.09+.23*sample(),h=height*(.62+.38*sample());
+        const base:V3=[cx,-.34,cz],tip:V3=[cx+dx*bend,-.34+h,cz+dz*bend];
+        const mx=cx+dx*bend*.27,mz=cz+dz*bend*.27,my=-.34+h*.68;
+        const left:V3=[mx-dz*width,my,mz+dx*width],right:V3=[mx+dz*width,my,mz-dx*width];
+        reeds.push(...base,...right,...left,...left,...right,...tip);
+        for(const index of [0,1,0,0,1,2])palette[index].toArray(reedColors,reedColors.length);
+      }
+    }
+  }
+  const reedsGeometry=new THREE.BufferGeometry();
+  reedsGeometry.setAttribute('position',new THREE.Float32BufferAttribute(reeds,3));
+  reedsGeometry.setAttribute('color',new THREE.Float32BufferAttribute(reedColors,3));
+  reedsGeometry.computeVertexNormals();
+  const sedges=new THREE.Mesh(reedsGeometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92,side:THREE.DoubleSide}));
+  sedges.name='Floating wetland sedges';root.add(sedges);
   box(stoneShade, [0, -1, -9.85], [132, 1, 0.3]);
   box(stoneShade, [0, -1, -50.2], [132, 1, 0.3]);
 
@@ -404,7 +434,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       { id: 'transit', title: 'DasuraGo.', subtitle: '02 / RED LINE · THE FUTURE OF TRANSPORT', body: 'A connected transport system spans the last mile, city rail and regional freight. Shinkansen-inspired Blue, Pink and Red trains circle the river while Cybercab-inspired vehicles and Tesla Semi-inspired trucks share the road. David’s DasuraGo truck simulation explores the freight side: routing, energy, charging, costs and the handoff between human and autonomous operations.', position: [43, 0, -.8], link: '../projects/dasurago/index.html', linkLabel: 'Explore DasuraGo truck simulation' },
     ],
     setLowQuality(value) { river.setLowQuality(value); architecture?.setLowQuality(value); nature?.setLowQuality(value); },
-    setReducedMotion(value) { river.setReducedMotion(value); transit?.setReducedMotion(value); },
+    setReducedMotion(value) { river.setReducedMotion(value); nature?.setReducedMotion(value); transit?.setReducedMotion(value); },
     setMood(storm) {
       architecture?.setMood(storm);
       transit?.setMood(storm);traffic?.setMood(storm);
@@ -434,6 +464,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
         cameraObstacles.push(...endless.cameraObstacles);
       }
       architecture?.update(player);
+      nature?.setWind(time,stormBlend);
       nature?.update(player);
       deliveries.update(dt,player);
       traffic?.update(time,dt,player);transit?.update(time,dt,player);launch?.update(time,dt,player);

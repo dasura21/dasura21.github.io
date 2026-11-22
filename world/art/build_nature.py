@@ -44,9 +44,9 @@ for j in range(46):
     co,si=math.cos(angle),math.sin(angle)
     for y in range(max(0,int(cy-50)),min(512,int(cy+50))):
         for x in range(max(0,int(cx-50)),min(512,int(cx+50))):
-            dx,dy=x-cx,y-cy;u=dx*co+dy*si;v=-dx*si+dy*co;q=(u/rx)**2+(v/ry)**2
+            dx,dy=x-cx,y-cy;u=dx*co+dy*si;v=-dx*si+dy*co;q=abs(u/rx)**1.45+abs((v+.12*u)/ry)**1.55
             if q>1:continue
-            shade=.60+.22*(1-q)+.15*hashv(x,y)-.14*(abs(v)<.8)
+            shade=.56+.25*(1-q)+.12*hashv(x,y)+.12*(v>0)+.09*(abs(v+.12*u)<1)
             k=(y*512+x)*4;pix[k:k+4]=[shade*.29,shade*.47,shade*.10,1]
     # Fine twig joining every leaf to the central branch.
     for step in range(100):
@@ -95,6 +95,17 @@ class Model:
             p=i/sides*math.tau;q=(i+1)/sides*math.tau
             ends=[a+(u*math.cos(p)+v*math.sin(p))*r1,a+(u*math.cos(q)+v*math.sin(q))*r1,b+(u*math.cos(q)+v*math.sin(q))*r2,b+(u*math.cos(p)+v*math.sin(p))*r2]
             self.face([tuple(p) for p in ends],[(i/sides,0),((i+1)/sides,0),((i+1)/sides,(b-a).length*2),(i/sides,(b-a).length*2)],0)
+    def trunk(self,points,sides):
+        # Joined rings avoid black daylight seams where the central stem bends.
+        length=0
+        for j,(a,b) in enumerate(zip(points,points[1:])):
+            r=.16-j*.032;next_r=r-.032
+            segment=(Vector(b)-Vector(a)).length
+            for i in range(sides):
+                offsets=[Vector((math.cos(math.tau*k/sides),math.sin(math.tau*k/sides),0)) for k in [i,i+1]]
+                self.face([tuple(Vector(a)+v*r) for v in offsets]+[tuple(Vector(b)+v*next_r) for v in offsets[::-1]],
+                          [(i/sides,length),((i+1)/sides,length),((i+1)/sides,length+segment),(i/sides,length+segment)],0)
+            length+=segment
     def leaf(self,p,size,angle,tilt,tint):
         p=Vector(p);u=Vector((math.cos(angle),math.sin(angle),0));v=Vector((-math.sin(angle)*math.sin(tilt),math.cos(angle)*math.sin(tilt),math.cos(tilt)))
         pts=[p-u*size*.5-v*size*.5,p+u*size*.5-v*size*.5,p+u*size*.5+v*size*.5,p-u*size*.5+v*size*.5]
@@ -128,23 +139,30 @@ for kind in ['Elm','Maple','Shrub']:
                 model.leaf((r*math.cos(a),r*math.sin(a),z),rng.uniform(.65,.85)*(1.25 if far else 1),rng.random()*math.tau,rng.uniform(-.8,.8),(.83+rng.random()*.22,.85+rng.random()*.15,.65+rng.random()*.3,1))
         else:
             height=5.25 if kind=='Elm' else 4.8
-            trunk=[(0,0,0),(.035,-.025,1.45),(-.06,.06,2.65),(.12,.1,3.6),(.12,.12,height-.55)]
-            for j in range(len(trunk)-1):model.branch(trunk[j],trunk[j+1],.13-j*.022,.11-j*.023,7 if not far else 4)
-            clusters=[]
-            for j in range(12 if not far else 6):
-                a=j*2.399+(.3 if kind=='Elm' else 0);tier=j%3;z=2.85+tier*.65;radius=(1.25 if kind=='Elm' else 1.5)*(1-.15*tier)
-                center=(math.cos(a)*radius,math.sin(a)*radius,z+.65)
-                clusters.append(center)
-                if not far:
-                    start=trunk[2];mid=(center[0]*.55,center[1]*.55,z)
-                    model.branch(start,mid,.052,.025,5);model.branch(mid,center,.025,.009,4)
-            count=64 if not far else 18
-            for i in range(count):
-                c=clusters[i%len(clusters)];a=rng.random()*math.tau;r=math.sqrt(rng.random())*(.78 if not far else .62)
-                z=c[2]+rng.uniform(-.42,.50)
-                # Distribution forms branch-connected sprays with visible openings.
-                p=(c[0]+r*math.cos(a),c[1]+r*math.sin(a),min(height,z))
-                model.leaf(p,rng.uniform(1.15,1.5)*(1.25 if far else 1),rng.random()*math.tau,rng.uniform(-1.4,1.4),(.75+rng.random()*.3,.83+rng.random()*.17,.55+rng.random()*.4,1))
+            trunk=[(0,0,0),(.035,-.025,1.35),(-.07,.08,2.35),(.14,.1,3.18),(.08,.18,height-.63)]
+            model.trunk(trunk,7 if not far else 4)
+            # Branch forks rise at staggered heights. Elm limbs sweep outward
+            # near the tips; maple tips incline to form a rounder crown.
+            for j in range(7 if far else 12):
+                angle=j*2.399+.36; tier=j%3
+                radial=Vector((math.cos(angle),math.sin(angle),0))
+                tangent=Vector((-radial.y,radial.x,0))
+                start=Vector(trunk[1+tier]).lerp(Vector(trunk[2+tier]),.12+.14*(j//3))
+                crown=(1.35 if kind=='Elm' else 1.48)+.18*math.sin(j*3.7)
+                elbow=start+radial*(.68-.08*tier)+Vector((0,0,1.12 if kind=='Elm' else .8))
+                tip=elbow+radial*(crown-.20*tier)+tangent*.16
+                tip.z+=.32 if kind=='Elm' else .66
+                model.branch(start,elbow,.073-.012*tier,.041,3 if far else 6)
+                model.branch(elbow,tip,.041,.012,3 if far else 5)
+                for k in range(3 if far else 7):
+                    t=(k+.3)/(3 if far else 7)
+                    anchor=elbow.lerp(tip,t)
+                    spread=angle+(1 if k%2 else -1)*(.65+.18*(k%3))
+                    tilt=(.62+1.3*t if kind=='Elm' else .38+.98*t)+rng.uniform(-.32,.32)
+                    size=rng.uniform(1.20,1.65)*(1.14 if far else 1)
+                    axis=Vector((math.cos(spread)*math.sin(tilt),math.sin(spread)*math.sin(tilt),math.cos(tilt)))
+                    # UV stems begin 5% up the card. Seat each directly on its supporting limb.
+                    model.leaf(anchor+axis*(.45*size),size,spread-math.pi/2,tilt,(.83+rng.random()*.17,.83+rng.random()*.17,.64+rng.random()*.32,1))
         model.finish()
 # This material carrier is not instantiated; runtime reuses its PBR maps on ground.
 bpy.ops.mesh.primitive_plane_add(size=1);carrier=bpy.context.object;carrier.name='PavementMaterial';carrier.data.materials.append(paving)

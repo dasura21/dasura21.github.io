@@ -61,6 +61,26 @@ def export(name,root):
     bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/(name+'.blend')))
     bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')),export_format='GLB',use_selection=True,export_yup=True,export_apply=True)
 
+def skin_panel(name, hull, side, y, z, height, width, corner, lift, material, car):
+    # Fit shallow rounded glazing to the actual polygonal shell. The two
+    # intermediate ledges sample its changing slope across the window.
+    verts=[]; faces=[]
+    for row,(offset,trim) in enumerate([
+        (-height/2,corner),(-height/2+corner*.3,corner*.3),(-height/2+corner,0),
+        (0,0),(height/2-corner,0),(height/2-corner*.3,corner*.3),(height/2,corner)
+    ]):
+        for end in [-1,0,1]:
+            longitudinal=z+end*(width/2-trim)
+            hit,point,_,_=hull.ray_cast(Vector(xyz((3*side,y+offset,longitudinal))),Vector((-side,0,0)))
+            if not hit:raise ValueError(f'{name} outside carriage at {y+offset}, {longitudinal}')
+            verts.append((point.x+lift*side,y+offset,longitudinal))
+        if row:
+            for column in range(2):
+                a=(row-1)*3+column
+                face=(a,a+3,a+4,a+1)
+                faces.append(face if side>0 else face[::-1])
+    return mesh(name,verts,faces,material,car)
+
 def train():
     reset();root=group('Shinkansen inspired train')
     white=mat('Pearl white ceramic paint',(.83,.87,.88),.25,.25);glass=mat('Midnight glazing',(.018,.045,.065),.5,.16)
@@ -80,17 +100,19 @@ def train():
         for row in range(len(profile)-1):
             for i in range(n):faces.append((row*n+i,row*n+(i+1)%n,(row+1)*n+(i+1)%n,(row+1)*n+i))
         faces += [tuple(range(n-1,-1,-1)),tuple((len(profile)-1)*n+i for i in range(n))]
-        mesh('Aerodynamic monocoque',verts,faces,white,car)
+        hull=mesh('Aerodynamic monocoque',verts,faces,white,car)
+        bpy.context.view_layer.update()
         for side in [-1,1]:
-            for z in [-3.7,-2.65,-1.6,-.55,.5,1.55]+([] if lead else [2.6,3.65]):
-                box('Passenger window',(side*1.435,1.9,z),(.035,.54,.78),glass,car,.09)
+            for z in [-3.12,-2.18,-1.24,-.30,.64,1.58]+([] if lead else [2.52,3.46]):
+                skin_panel('Flush passenger window',hull,side,1.90,z,.54,.72,.095,.007,glass,car)
             box('Line stripe',(side*1.445,1.18,-1.35 if lead else 0),(.025,.13,6.2 if lead else 8.3),stripe,car,.02)
             # Actual linear fixtures; runtime colors them per line and adds a
             # small translucent halo in storm mode, without fullscreen bloom.
             box('Recessed LED strip',(side*1.467,1.07,-1.35 if lead else 0),(.026,.055,6.2 if lead else 8.3),led,car,.012)
             box('LED light spread',(side*1.472,1.07,-1.35 if lead else 0),(.032,.19,6.22 if lead else 8.32),halo,car,.018)
-            box('Door reveal',(side*1.43,1.43,-4.04),(.027,1.65,.48),white,car,.06)
-            box('Door glazing',(side*1.447,1.91,-4.04),(.028,.53,.30),glass,car,.04)
+            skin_panel('Door gasket',hull,side,1.56,-4.03,1.81,.75,.085,.009,dark,car)
+            skin_panel('Flush entry panel',hull,side,1.56,-4.03,1.78,.72,.08,.015,white,car)
+            skin_panel('Door glazing',hull,side,1.91,-4.03,.53,.44,.065,.020,glass,car)
             if lead:
                 mesh('Windshield',[(side*.13,2.42,2.42),(side*.9,2.33,2.51),(side*.79,1.95,3.15),(side*.1,2.03,3.25)],[(0,1,2,3)],glass,car)
                 box('Nose headlamp',(side*.50,1.12,4.12),(.32,.075,.12),headlight,car,.03)

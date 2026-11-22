@@ -47,8 +47,8 @@ def material(name,color,roughness=.7,texture_kind=None,scale=1):
     return m
 skin=material('Skin warm natural',(.59,.38,.29),.66,'skin',3)
 hair=material('Sandy blonde hair',(.40,.29,.14),.88,'hair',2)
-eye=material('Eye ivory',(.32,.33,.31),.42)
-iris=material('Grey blue iris',(.032,.049,.052),.42)
+eye=material('Eye ivory',(.53,.53,.49),.30)
+iris=material('Grey blue iris',(.042,.064,.075),.30)
 dark=material('Deep detail',(.025,.026,.026),.75)
 trousers=material('Charcoal woven trousers',(.038,.044,.049),.86,'shell',12)
 shoe=material('Charcoal trail shoe',(.029,.033,.035),.72)
@@ -80,12 +80,16 @@ for y in range(256):
         # Fine directional fibres, broad root variation and small clipped gaps.
         # A broad stochastic density ramp blends into stubble instead of a band.
         phase=x*3.1+math.sin(y*.055+x*.012)*2.4+fade_rng.random()*.8
-        fibre=.82+.07*math.sin(phase)+.06*(fade_rng.random()-.5)
-        root=.88+.12*math.sin(x*.047+y*.009)
-        v=fibre*root
+        # Rotate the fibre grain as it climbs the fade and break up the cap
+        # with coarser overlapping locks. Match the crown to the card roots.
+        crown=min(1,y/115)
+        flow=x*.31+y*.65+3*math.sin(x*.035+y*.061)
+        v=.90+.045*math.sin(phase+flow)+.055*math.cos(flow)+.05*(fade_rng.random()-.5)
+        colour=(.44+.16*crown,.33+.145*crown,.23+.09*crown)
+        if y>243:colour=(.39,.295,.205)  # dedicated eyebrow fibres
         coverage=min(1,max(0,y/100))
         coverage=coverage*coverage*(3-2*coverage)
-        pix.extend((.48*v,.37*v,.245*v,1 if fade_rng.random()<coverage else 0))
+        pix.extend((*[channel*v for channel in colour],1 if fade_rng.random()<coverage else 0))
 image.pixels[:]=pix;image.pack();nodes=hair.node_tree.nodes;tex=nodes.new('ShaderNodeTexImage');tex.image=image
 hair.node_tree.links.new(tex.outputs['Color'],nodes.get('Principled BSDF').inputs['Base Color'])
 hair.node_tree.links.new(tex.outputs['Alpha'],nodes.get('Principled BSDF').inputs['Alpha'])
@@ -235,16 +239,17 @@ def surface(x,z):
     return hit.y if hit else -.075
 for side in [-1,1]:
     centre_eye=centre('joint-l-eye' if side>0 else 'joint-r-eye');ex,ey,ez=anatomy(centre_eye)
-    ellipsoid('Anatomical eyeball',(ex,ey,ez),(.0116,.0116,.0116),eye,fixed('Head'),24,14)
+    ellipsoid('Anatomical eyeball',(ex,ey,ez),(.0136,.0119,.0121),eye,fixed('Head'),24,14)
     # Iris discs sit on the spherical corneal surface; lids cover their rim.
-    ellipsoid('Iris',(ex,ey-.01125,ez),(.0051,.00075,.0051),iris,fixed('Head'),24,10)
-    ellipsoid('Pupil',(ex,ey-.01185,ez),(.002,.00035,.002),dark,fixed('Head'),16,8)
+    ellipsoid('Iris',(ex,ey-.01125,ez),(.0053,.0010,.0053),iris,fixed('Head'),24,10)
+    ellipsoid('Pupil',(ex,ey-.01212,ez),(.002,.00035,.002),dark,fixed('Head'),16,8)
     # Lower, mostly straight brows match the reference; individual short strokes
     # break up the edge without the former drawn-on raised eyebrow tube.
     for i in range(58):
         u=i/57;x=side*(.015+u*.041);z=ez+.015+.002*math.sin(u*math.pi)-.002*u+random.uniform(-.0007,.0007)
-        length=random.uniform(.0022,.004)*(1-u*.65);y=surface(x,z)-.0008
-        curve('Brow strand',[(x,y,z-.0015),(x+side*.0012,y-.0004,z+length)],.00032,hair,fixed('Head'),3)
+        length=random.uniform(.0022,.0044)*(1-u*.50);y=surface(x,z)-.0006
+        sweep=side*(.0007+.0027*u)
+        curve('Brow strand',[(x,y,z-.0012),(x+sweep*.45,y-.0004,z+length*.55),(x+sweep,y-.0002,z+length)],.00024,hair,fixed('Head'),3)
 
 # Opaque close-cut scalp under the crown cards. Strand cards alone exposed the
 # skin in browser lighting, making a dense short haircut read as thinning hair.
@@ -268,12 +273,12 @@ for polygon in head.data.polygons:
     face=[]
     for co,normal in clipped:
         face.append(len(cap_vertices));cap_vertices.append(tuple(co+normal*.0012))
-        cap_uv.append((math.atan2(co.x,co.y)/math.tau+.5,max(0,min(.95,(co.z-hairline(co))/.065*.40))))
+        cap_uv.append((math.atan2(co.x,co.y)/math.tau+.5,max(0,min(.90,(co.z-hairline(co))/.065*.40))))
     cap_faces.append(tuple(face))
 # Brows sample the opaque rows of the same atlas; only scalp UVs use the fade.
 for obj in meshes:
     if obj.data.materials[0]==hair:
-        for loop in obj.data.uv_layers.active.data:loop.uv.y=.8
+        for loop in obj.data.uv_layers.active.data:loop.uv.y=.985
 mesh('Dense close-cut blonde scalp',cap_vertices,cap_faces,hair,fixed('Head'),cap_uv)
 
 # Original RGBA hair-strand atlas: individual strands and irregular taper are
@@ -294,7 +299,8 @@ for j in range(512):
         alpha=max(alpha,min(1,2.4*max(0,1-abs(u-.5)/(.44*(1-t*.64)))*(1-t*.45)))
         alpha*=min(1,t*12+.65)
         shade=.88+.12*math.sin(i*1.7+j*.04)+.08*math.sin(i*.16)+.06*math.sin(i*.043+j*.009)
-        pix.extend((.64*shade,.50*shade,.32*shade,alpha))
+        root_tone=.96+.06*t
+        pix.extend((.65*shade*root_tone,.52*shade*root_tone,.335*shade*root_tone,alpha))
 image.pixels[:]=pix;image.update();image.pack();nodes=cardmat.node_tree.nodes;bsdf=nodes.get('Principled BSDF');tex=nodes.new('ShaderNodeTexImage');tex.image=image
 cardmat.node_tree.links.new(tex.outputs['Color'],bsdf.inputs['Base Color'])
 cut=nodes.new('ShaderNodeMath');cut.operation='GREATER_THAN';cut.inputs[1].default_value=.42
@@ -305,28 +311,33 @@ cardmat.alpha_threshold=.42
 # Textured crown strands break the silhouette above the opaque short-hair base.
 # Most point toward the back/crown, with a few irregular short front locks.
 rng=random.Random(2047)
-for i in range(315):
+for i in range(455):
     angle=rng.uniform(0,math.tau);rad=math.sqrt(rng.random())
     x=math.sin(angle)*.073*rad;y=-.009+math.cos(angle)*.091*rad
-    hit=bvh.ray_cast(Vector((x,y,2)),Vector((0,0,-1)),.6)[0]
+    hit,root_normal,_,_=bvh.ray_cast(Vector((x,y,2)),Vector((0,0,-1)),.6)
     if hit is None or hit.z<1.747:continue
-    root=hit+Vector((0,0,.001))
-    length=rng.uniform(.022,.038);width=rng.uniform(.006,.011)
-    # Deliberately mixed but mostly swept-back direction breaks uniform combing.
-    dx=rng.uniform(-.8,.65);dy=rng.uniform(.35,1.0)
-    if y<-.058 and i%3==0:dy=-.6
-    direction=Vector((dx,dy,0)).normalized();across=Vector((direction.y,-direction.x,0))
+    # Layers overlap like a cropped cut. Build the outer edge on the actual
+    # scalp at each sample so the side and back locks wrap over the fade.
+    length=rng.uniform(.019,.040)
+    width=rng.uniform(.005,.0095)
+    front=max(0,min(1,(-y-.014)/.06))
+    direction=Vector((x*5+rng.uniform(-.54,.26),.66-1.55*front+rng.uniform(-.34,.34),0)).normalized()
+    direction-=root_normal*direction.dot(root_normal);direction.normalize()
+    across=direction.cross(root_normal).normalized()
+    lift=rng.uniform(.003,.0085)
+    skew=rng.uniform(-.006,.006)
     vv=[];ff=[];uv=[]
-    for j in range(6):
-        t=j/5;c=root+direction*length*t
-        scalp_hit=bvh.ray_cast(Vector((c.x,c.y,2)),Vector((0,0,-1)),.6)[0]
-        c.z=max(scalp_hit.z if scalp_hit else root.z,root.z-.009)+.004+math.sin(t*math.pi)*(.011+(.006 if i%3==0 else 0))
-        for k in range(3):
-            u=k/2;p=c+across*(u-.5)*width
-            p.z+=math.sin(u*math.pi)*.003
+    for j,t in enumerate([0,.22,.50,.76,1]):
+        c=hit+direction*length*t+across*skew*t*t
+        # Nearest surface stays within strand length even at a steep temple.
+        surface_hit,surface_normal,_,_=bvh.find_nearest(c)
+        centre=surface_hit+surface_normal*(-.0019*(1-t)+.0021*t+lift*math.sin(t*math.pi*.80))
+        tangent=across-surface_normal*across.dot(surface_normal);tangent.normalize()
+        for u in ([.5] if j in (0,4) else [0,.5,1]):
+            width_at_t=width*(1-.92*t**1.5)
+            p=centre+tangent*(u-.5)*width_at_t+surface_normal*(math.sin(u*math.pi)*.0008*(1-t))
             vv.append(tuple(p));uv.append((u,t))
-    for j in range(5):
-        for k in range(2):a=j*3+k;ff.append((a,a+1,a+4,a+3))
+    ff=[(0,2,1),(0,3,2),(1,2,5,4),(2,3,6,5),(4,5,8,7),(5,6,9,8),(7,8,10),(8,9,10)]
     o=mesh('Short textured crown clump',vv,ff,cardmat,fixed('Head'),uv);o['outfit']='Outfit_Fleece'
 
 

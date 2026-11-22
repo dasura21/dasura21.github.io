@@ -1,5 +1,6 @@
 import { installPostcards } from './postcards';
 import * as THREE from 'three';
+import { RiverSurvey, createSurveyBeacon } from './river-survey';
 import { createSurveyAircraft, SurveyFlight, SURVEY_LEVELS } from './survey-flight';
 import { PlayerInput } from './input';
 import { createWorld } from './world';
@@ -65,7 +66,25 @@ async function start(){
   $('load-status').textContent='Preparing David and the walking controls';
   controller=await createPlayer(scene,camera,world.colliders,world.cameraObstacles,canvas,$('joystick'),$('stick'),assets.character);
   const flight = new SurveyFlight();
-  const surveyAircraft = createSurveyAircraft();
+  const survey = new RiverSurvey(), beacon = createSurveyBeacon();
+  scene.add(beacon.mesh);
+  let surveying=false;
+  const surveyInstruction=$('survey-instruction');
+  const altitudeLabel=$('flight-altitude'), levelButton=$('flight-height');
+  function surveyControls(){
+    const button=$('survey-route');
+    button.textContent=surveying?'End survey':'Start survey';
+    button.setAttribute('aria-pressed',String(surveying));
+    surveyInstruction.hidden=!surveying;
+    beacon.update(survey,camera,flight.active&&surveying);
+  }
+  $('survey-route').addEventListener('click',()=>{
+    surveying=!surveying;
+    if(surveying)survey.reset();
+    surveyControls();
+    canvas.focus({preventScroll:true});
+  });
+  const {aircraft:surveyAircraft,spin} = createSurveyAircraft();
   scene.add(surveyAircraft);
   const flightInput = new PlayerInput(canvas, $('joystick'), $('stick'));
   flightInput.setSensitivity(prefs.sensitivity);
@@ -97,11 +116,12 @@ async function start(){
   const syncEnabled=()=>{const enabled=playing&&!guide.open&&!exhibitDialog.open&&!document.hidden&&!contextLost;controller.setEnabled(enabled && !flight.active);flightInput.setEnabled(enabled && flight.active);if(!enabled || flight.active)clearRun();};
   const updateFlightControls = () => {
     document.body.classList.toggle('flying', flight.active);
-    surveyAircraft.visible = !flight.active;
+    if(!flight.active)surveyAircraft.rotation.set(0,surveyAircraft.rotation.y,0);
     if (flight.position.y) surveyAircraft.position.copy(flight.position);
     $('survey-toggle').textContent = flight.active ? 'End flight' : 'Fly drone';
     $('survey-toggle').setAttribute('aria-pressed', String(flight.active));
     $('flight-panel').hidden = !flight.active;
+    surveyControls();
     syncEnabled();
     canvas.focus({preventScroll:true});
   };
@@ -185,8 +205,18 @@ async function start(){
     if (flight.active) {
       const flightDt = guide.open || exhibitDialog.open ? 0 : dt;
       flight.update(camera, flightDt, flightInput.getMove(), flightInput.yaw, flightInput.pitch);
-      $('flight-altitude').textContent = Math.round(flight.position.y) + ' m';
-      $('flight-height').textContent = 'Level ' + SURVEY_LEVELS[flight.level] + ' m ↕';
+      surveyAircraft.position.copy(flight.position);
+      surveyAircraft.rotation.set(flight.attitude.x,flight.attitude.y,flight.attitude.z,'YXZ');
+      spin(prefs.reduced?0:time);
+      if(surveying){
+        survey.sample(flight.position,flightDt);
+        const instruction=survey.guidance(flight.position,flightInput.yaw);
+        if(surveyInstruction.textContent!==instruction)surveyInstruction.textContent=instruction;
+        beacon.update(survey,camera,true);
+      }
+      const altitude=Math.round(flight.position.y)+' m', level='Level '+SURVEY_LEVELS[flight.level]+' m ↕';
+      if (altitudeLabel.textContent!==altitude) altitudeLabel.textContent=altitude;
+      if (levelButton.textContent!==level) levelButton.textContent=level;
     } else controller.update(dt,time);
     atmosphere.update(dt,time,flight.active?flight.position:controller.position);world.setMood(atmosphere.blend);audio.setStorm(atmosphere.blend);
     audio.update(dt);

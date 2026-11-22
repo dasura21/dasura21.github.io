@@ -37,23 +37,31 @@ const shader={
       g+=vec2(-.35,1.38)*cos(dot(p,vec2(-.35,1.38))-time*1.1)*.032;
       g+=vec2(2.3,.79)*cos(dot(p,vec2(2.3,.79))+time*1.5)*.019;
       g+=vec2(-1.1,3.7)*cos(dot(p,vec2(-1.1,3.7))-time*1.8)*.012;
-      g+=vec2(6.8,2.6)*cos(dot(p,vec2(6.8,2.6))+time*2.5)*.003;
+      float detail=1.0-smoothstep(.09,.34,max(fwidth(p.x),fwidth(p.y)));
+      g+=vec2(6.8,2.6)*cos(dot(p,vec2(6.8,2.6))+time*2.5)*.003*detail;
       return g*mix(1.0,2.2,storm);
     }
     void main(){
       vec2 p=riverWorld.xz+vec2(time*.38,0.0);
-      vec2 slope=gradient(p);
+      // Long crests curl into bands of faster/slower current across the channel.
+      // Bounded distortion keeps speed gradients stable on long play sessions.
+      float crossflow=sin(riverWorld.z*.28+.7*sin(p.x*.095));
+      p+=vec2(1.35*crossflow,.42*sin(p.x*.11+riverWorld.z*.07));
+      vec2 slope=gradient(p)*(.88+.12*crossflow);
       // Rain rings live in world coordinates. Fade them out before their
       // wavelength falls below a screen pixel.
       if(storm>.02){
         vec2 cell=riverWorld.xz*1.7;
-        float phase=fract(time*1.1+fract(sin(dot(floor(cell),vec2(41.7,113.1)))*4375.3));
-        vec2 delta=fract(cell)-.5;
+        vec2 id=floor(cell);
+        float sequence=dot(id,vec2(41.7,113.1));
+        float phase=fract(time*1.1+fract(sin(sequence)*4375.3));
+        vec2 centre=.33+.34*fract(sin(vec2(sequence+71.2,sequence-37.9))*4375.3);
+        vec2 delta=fract(cell)-centre;
         float r=length(delta);
-        float wave=r-phase*.46;
+        float wave=r-phase*.32;
         float rings=cos(wave*88.0)*exp(-abs(wave)*26.0)*(1.0-phase);
         float lod=1.0-smoothstep(.012,.09,max(fwidth(cell.x),fwidth(cell.y)));
-        slope+=delta/max(r,.025)*rings*.13*storm*lod*(1.0-smoothstep(.4,.5,r));
+        slope+=delta/max(r,.025)*rings*.13*storm*lod*(1.0-smoothstep(.27,.33,r));
       }
       vec3 n=normalize(vec3(-slope.x,1.0,-slope.y));
       vec3 eye=normalize(cameraPosition-riverWorld);
@@ -68,7 +76,9 @@ const shader={
       vec3 body=mix(shallow,deep,smoothstep(0.0,6.0,shore));
       vec3 sun=normalize(vec3(-.58,1.0,.4));
       float glint=pow(max(dot(reflect(-sun,n),eye),0.0),mix(160.0,70.0,storm));
-      float bankFoam=(1.0-smoothstep(.10,.65,shore))*(.4+.3*sin(p.x*3.2+time));
+      float eddy=.5+.5*sin(p.x*.69+2.1*sin(p.x*.17+shore*2.2));
+      float bankFoam=(1.0-smoothstep(.10,.76,shore))*smoothstep(.45,.94,eddy);
+      body*=.98+.035*crossflow;
       vec3 surface=mix(body,reflected,clamp(.30+fresnel*.65,0.0,.95));
       surface+=vec3(1.0,.85,.60)*glint*mix(1.3,.08,storm);
       surface=mix(surface,vec3(.4,.52,.46),bankFoam*.18);
