@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createDeliveryDrones } from './delivery-drones.ts';
 import { createVideoStand } from './video-stand.ts';
+import { createOuterSkyline } from './skyline.ts';
 import { createRiver } from './water.ts';
 import { createNature, type PlantSpec } from './nature.ts';
 import { createPavement } from './surfaces.ts';
@@ -127,6 +128,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     const bank=new THREE.Mesh(bankGeometry,cityGround);
     bank.rotation.x=-Math.PI/2;bank.position.set(0,-.18,z);bank.receiveShadow=true;root.add(bank);return bank;
   });
+  const updateOuterSkyline=createOuterSkyline(root);
   const river=createRiver(scene);
   box(stoneShade, [0, -1, -9.85], [132, 1, 0.3]);
   box(stoneShade, [0, -1, -50.2], [132, 1, 0.3]);
@@ -419,6 +421,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       leaves.color.copy(dayLeaves).lerp(stormLeaves, stormBlend);
     },
     update(time, dt, player) {
+      updateOuterSkyline(player.x,stormBlend);
       river.update(time,stormBlend,player);
       for(const bank of groundBanks)bank.position.x=river.mesh.position.x;
       videoStand.update();
