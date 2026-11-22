@@ -92,3 +92,21 @@ test('assembled world registers seven road colliders and keeps them synchronized
     assert.ok(proxy.position.distanceTo(new THREE.Vector3(...road[i].center))<1e-8);
   }
 });
+
+test('the visitor can cross Wabash Bridge and jump up all four lookout terraces',async()=>{
+  const world=createWorld(new THREE.Scene());
+  const motor=await createMotor(world.colliders,true);
+  try {
+    const move=(x:number,z:number,frames:number)=>{
+      for(let i=0;i<frames;i++)motor.update(1/60,x,z);
+    };
+    move(3,0,620);move(0,-3,1240);
+    assert.ok(Math.abs(motor.position.z+57)<1,JSON.stringify(motor.position));
+    move(-3,0,150);
+    for(let tier=1;tier<=4;tier++){
+      assert.ok(motor.jump());
+      move(-3,0,60);move(0,0,30);
+      assert.ok(Math.abs(motor.position.y-.4*tier)<.07,'terrace '+tier+' landing '+motor.position.y);
+    }
+  } finally {motor.dispose();}
+});

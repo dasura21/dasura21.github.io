@@ -29,6 +29,7 @@ export function createNature(scene:THREE.Scene,template:THREE.Group){
   }
   let plants:PlantSpec[]=[],dirty=true,cellX=Infinity,cellZ=Infinity,nearDistance=100;
   const transform=new THREE.Object3D(),matrix=new THREE.Matrix4();
+  const leafTone = new THREE.Color();
   const counts=new Map<typeof batches[number],number>();
   return {root,
     setPlants(value:PlantSpec[]){plants=value;dirty=true;},
@@ -46,10 +47,15 @@ export function createNature(scene:THREE.Scene,template:THREE.Group){
         for(const batch of batches){
           if(batch.kind!==plant.kind||batch.far!==far)continue;
           const index=counts.get(batch)!;if(index>=CAPACITY)throw new Error('Nature pool capacity exceeded');
+          if(batch.mesh.name.includes('Leaf')){
+            const seed=Math.sin(plant.x*3.1+plant.z*5.7);
+            leafTone.setRGB(.90+.09*seed,.94+.045*seed,.81-.10*seed);
+            batch.mesh.setColorAt(index,leafTone);
+          }
           matrix.multiplyMatrices(transform.matrix,batch.local);batch.mesh.setMatrixAt(index,matrix);counts.set(batch,index+1);
         }
       }
-      for(const batch of batches){batch.mesh.count=counts.get(batch)!;batch.mesh.instanceMatrix.needsUpdate=true;batch.mesh.computeBoundingBox();batch.mesh.computeBoundingSphere();}
+      for(const batch of batches){batch.mesh.count=counts.get(batch)!;batch.mesh.instanceMatrix.needsUpdate=true;if(batch.mesh.instanceColor)batch.mesh.instanceColor.needsUpdate=true;batch.mesh.computeBoundingBox();batch.mesh.computeBoundingSphere();}
     },
     dispose(){scene.remove(root);batches.forEach(({mesh})=>mesh.dispose());ownedMaterials.forEach(material=>material.dispose());},
   };

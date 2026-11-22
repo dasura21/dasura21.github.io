@@ -26,7 +26,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const fixture=(audio=new AudioDouble())=>({audio,music:new StormMusic(()=>audio as unknown as HTMLAudioElement,()=>.5)});
 
 test('all mix segments are local MP3s small enough for individual on-demand loads',()=>{
-  assert.equal(new Set(MUSIC_SEGMENTS).size,MUSIC_CLIPS.length);
+  assert.equal(new Set(MUSIC_SEGMENTS).size,23);
   for(const source of MUSIC_SEGMENTS){
     const file=new URL('../../'+source.replace('../',''),import.meta.url);
     assert.ok(existsSync(file),source);assert.ok(statSync(file).size<6*1024*1024,source);

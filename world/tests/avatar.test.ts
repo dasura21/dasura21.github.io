@@ -303,3 +303,20 @@ test('storm shell has visible white embroidery fitted to the actual curved chest
     avatar.setStorm(false);assert.equal(logo.visible,false,'optimistic fleece keeps its Patagonia branding');
   }finally{avatar.dispose();}
 });
+
+test('changing direction leads with the gaze and relaxes back into the settled pose', async () => {
+  const avatar = createAvatar(await loadCharacter());
+  const head = avatar.root.getObjectByName('Head')!;
+  try {
+    avatar.animate(0, 0);
+    avatar.animate(1 / 60, 0, 0, { acceleration: 0, turnRate: 0, lookAhead: .72 });
+    const first = head.rotation.y;
+    assert.ok(first > .01 && first < .12, 'a new direction should ease the head into the turn');
+    for (let i = 2; i <= 30; i++) {
+      avatar.animate(i / 60, 0, 0, { acceleration: 0, turnRate: 0, lookAhead: .72 });
+    }
+    assert.ok(head.rotation.y > .3 && head.rotation.y < .41);
+    for (let i = 31; i <= 75; i++) avatar.animate(i / 60, 0, 0);
+    assert.ok(Math.abs(head.rotation.y) < .001, 'the gaze stayed twisted after release');
+  } finally { avatar.dispose(); }
+});

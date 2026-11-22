@@ -355,6 +355,17 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
     bmesh.ops.delete(bm,geom=[f for f in bm.faces if len(f.verts)>4],context='FACES')
     bm.to_mesh(collar.data);bm.free()
     loft('Hem',[(.944,.17+extra,.097+extra,0),(.96,.179+extra,.103+extra,0)],trim if weather else fleece,fixed('Pelvis'),24)
+    # Sculpt an arcuate rear shoulder yoke on the side the follow camera
+    # actually sees. Project the piping to the jacket, including cloth folds.
+    jacket_surface=BVHTree.FromPolygons([v.co for v in jacket.data.vertices],[list(f.vertices) for f in jacket.data.polygons])
+    yoke=[]
+    for sample in range(25):
+        u=sample/12-1
+        x=.206*u
+        height=1.367+.046*u*u
+        hit=jacket_surface.ray_cast(Vector((x,.3,height)),Vector((0,-1,0)),.6)[0]
+        if hit:yoke.append((x,hit.y+.0012,height))
+    curve('Rear yoke binding',yoke,.0022 if weather else .0016,trim if weather else mat,fixed('Spine'),5)
     # Seams are very small; large seam cords are a common toy-like artifact.
     for side in [-1,1]:
         curve('Raglan seam',[(side*.055,-.049,1.495),(side*.13,-.09,1.45),(side*.204,-.106,1.37)],.0014,trim,fixed('Spine'))
@@ -417,6 +428,16 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
 loft('Trouser pelvis',[(.87,.149,.089,0),(.94,.163,.09,0),(.983,.16,.087,0)],trousers,fixed('Pelvis'),28,fold=.002)
 for side,x in [('R',-.103),('L',.103)]:
     loft('Trouser leg',[(.10,.050,.05,.003),(.145,.052,.054,0),(.20,.052,.056,0),(.29,.053,.057,0),(.39,.057,.060,0),(.48,.062,.065,0),(.53,.064,.066,-.003),(.58,.067,.069,-.003),(.68,.074,.074,0),(.80,.082,.081,0),(.90,.086,.085,0),(.955,.081,.08,0)],trousers,limb_weights(side),24,centre_x=x,fold=.002)
+    # Compression folds around the back of the knee and boot opening break
+    # up the cylindrical trouser silhouette when the leg flexes.
+    leg=meshes[-1]
+    for v in leg.data.vertices:
+        height=v.co.z
+        back=max(0,v.co.y/.069)
+        strength=.006*math.exp(-((height-.53)/.098)**2)*back+.003*math.exp(-((height-.16)/.07)**2)
+        ripple=strength*math.sin(height*102+(v.co.x-x)*43)
+        v.co.y+=ripple
+        v.co.x+=(v.co.x-x)*ripple*4
     # Shoe extends toward -Y, low toe box and heel collar, separate matte sole.
     ellipsoid('Trail shoe',(x,-.045,.068),(.059,.122,.059),shoe,fixed(f'Ankle_{side}'),20,10)
     ellipsoid('Rubber outsole',(x,-.048,.026),(.061,.124,.020),sole,fixed(f'Ankle_{side}'),20,8)

@@ -43,6 +43,18 @@ const shader={
     void main(){
       vec2 p=riverWorld.xz+vec2(time*.38,0.0);
       vec2 slope=gradient(p);
+      // Rain rings live in world coordinates. Fade them out before their
+      // wavelength falls below a screen pixel.
+      if(storm>.02){
+        vec2 cell=riverWorld.xz*1.7;
+        float phase=fract(time*1.1+fract(sin(dot(floor(cell),vec2(41.7,113.1)))*4375.3));
+        vec2 delta=fract(cell)-.5;
+        float r=length(delta);
+        float wave=r-phase*.46;
+        float rings=cos(wave*88.0)*exp(-abs(wave)*26.0)*(1.0-phase);
+        float lod=1.0-smoothstep(.012,.09,max(fwidth(cell.x),fwidth(cell.y)));
+        slope+=delta/max(r,.025)*rings*.13*storm*lod*(1.0-smoothstep(.4,.5,r));
+      }
       vec3 n=normalize(vec3(-slope.x,1.0,-slope.y));
       vec3 eye=normalize(cameraPosition-riverWorld);
       float distanceToEye=length(cameraPosition-riverWorld);

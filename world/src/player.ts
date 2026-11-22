@@ -11,6 +11,11 @@ const capsuleCentre = capsuleRadius + capsuleHalfHeight;
 const fixedStep = 1 / 60;
 let initialized: Promise<void> | undefined;
 
+function headingError(yaw: number, x: number, z: number) {
+  const angle = Math.atan2(x, z) - yaw;
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
 /** Shared by the browser controller and headless physics regression tests. */
 export async function createMotor(colliders: CollisionBox[], smoothMovement = false) {
   await (initialized ??= RAPIER.init());
@@ -202,7 +207,8 @@ export async function createPlayer(
   let enabled = false;
   let firstFrame = true;
   let visualSpeed = 0;
-  const bodyMotion={acceleration:0,turnRate:0,grounded:true,verticalVelocity:0,preparation:0,airTime:0,heightAboveGround:0};
+  let turnVelocity = 0;
+  const bodyMotion={lookAhead:0,acceleration:0,turnRate:0,grounded:true,verticalVelocity:0,preparation:0,airTime:0,heightAboveGround:0};
 
   function limitCamera(candidate: THREE.Vector3) {
     direction.subVectors(candidate, target);
@@ -261,14 +267,24 @@ export async function createPlayer(
       bodyMotion.turnRate=0;
       bodyMotion.grounded=motor.grounded;bodyMotion.verticalVelocity=motor.verticalVelocity;
       bodyMotion.preparation=motor.preparation;bodyMotion.airTime=motor.airTime;bodyMotion.heightAboveGround=motor.heightAboveGround;
-      if (actualSpeed > 0.05) {
-        const angle = Math.atan2(dx, dz);
-        const delta = Math.atan2(Math.sin(angle - avatar.root.rotation.y), Math.cos(angle - avatar.root.rotation.y));
-        const turn = delta * (1 - Math.exp(-10 * dt));
-        const appliedTurn=THREE.MathUtils.clamp(turn,-4.5*dt,4.5*dt);
-        avatar.root.rotation.y+=appliedTurn;
-        bodyMotion.turnRate=dt>0?appliedTurn/dt:0;
-      }
+      // The gaze follows intent while the planted legs finish changing course.
+      // Move the body toward its measured path so a blocked player never
+      // spins against a wall. Gradual angular acceleration softens reversals.
+      const yaw = avatar.root.rotation.y;
+      bodyMotion.lookAhead = enabled && Math.hypot(velocity.x, velocity.z) > .15
+        ? THREE.MathUtils.clamp(headingError(yaw, velocity.x, velocity.z), -.72, .72) : 0;
+      if (actualSpeed > .05) {
+        const error = headingError(yaw, dx, dz);
+        const targetRate = THREE.MathUtils.clamp(error * 9, -5.2, 5.2);
+        const nextRate = THREE.MathUtils.damp(turnVelocity, targetRate, 16, dt);
+        let change = (turnVelocity + nextRate) * .5 * dt;
+        if (change * error > 0 && Math.abs(change) >= Math.abs(error)) {
+          change = error;
+          turnVelocity = 0;
+        } else turnVelocity = nextRate;
+        avatar.root.rotation.y += change;
+        bodyMotion.turnRate = dt > 0 ? change / dt : 0;
+      } else turnVelocity = 0;
       avatar.animate(time,visualSpeed,Math.hypot(dx,dz),bodyMotion);
       // Upward look pivots toward the skyline while lifting the aim point, so
       // the camera can look overhead without burrowing under the pavement.
@@ -312,7 +328,7 @@ export async function createPlayer(
       input.resetView();
       avatar.root.position.copy(renderPosition);
       avatar.root.rotation.y = Math.PI;
-      visualSpeed = 0;
+      visualSpeed = turnVelocity = 0;
       avatar.reset();
       firstFrame = true;
     },

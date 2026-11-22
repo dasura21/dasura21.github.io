@@ -1,4 +1,7 @@
+import { installPostcards } from './postcards';
 import * as THREE from 'three';
+import { createSurveyAircraft, SurveyFlight, SURVEY_LEVELS } from './survey-flight';
+import { PlayerInput } from './input';
 import { createWorld } from './world';
 import { createPlayer } from './player';
 import { createAtmosphere } from './atmosphere';
@@ -46,6 +49,8 @@ async function start(){
   const scene=new THREE.Scene();
   const camera=new THREE.PerspectiveCamera(56,innerWidth/innerHeight,.12,600);
   camera.position.set(0,3.8,10);camera.lookAt(0,1.2,0);
+  installPostcards($<HTMLButtonElement>('postcard'), canvas, () => renderer.render(scene, camera),
+    () => prefs.storm ? 'After dark · Storm edition' : 'By daylight · Optimistic edition');
   const atmosphere=createAtmosphere(scene,renderer);
   $('load-status').textContent='Loading the city fleet';
   const assets=await loadWorldAssets((loaded,total)=>$('load-status').textContent=`Loading Blender models · ${loaded} / ${total}`);
@@ -59,6 +64,11 @@ async function start(){
   $('stand-play').addEventListener('click',()=>{playback.toggle();canvas.focus({preventScroll:true});});
   $('load-status').textContent='Preparing David and the walking controls';
   controller=await createPlayer(scene,camera,world.colliders,world.cameraObstacles,canvas,$('joystick'),$('stick'),assets.character);
+  const flight = new SurveyFlight();
+  const surveyAircraft = createSurveyAircraft();
+  scene.add(surveyAircraft);
+  const flightInput = new PlayerInput(canvas, $('joystick'), $('stick'));
+  flightInput.setSensitivity(prefs.sensitivity);
   controller.setSensitivity(prefs.sensitivity);
   controller.setEnabled(false);
   let actualDpr=1;
@@ -84,7 +94,33 @@ async function start(){
   setMood(prefs.storm,false);
   $('optimistic').addEventListener('click',()=>setMood(false));$('storm').addEventListener('click',()=>setMood(true));
   const clearRun=()=>{running=false;controller.setRunning(false);$('run').setAttribute('aria-pressed','false');};
-  const syncEnabled=()=>{const enabled=playing&&!guide.open&&!exhibitDialog.open&&!document.hidden&&!contextLost;controller.setEnabled(enabled);if(!enabled)clearRun();};
+  const syncEnabled=()=>{const enabled=playing&&!guide.open&&!exhibitDialog.open&&!document.hidden&&!contextLost;controller.setEnabled(enabled && !flight.active);flightInput.setEnabled(enabled && flight.active);if(!enabled || flight.active)clearRun();};
+  const updateFlightControls = () => {
+    document.body.classList.toggle('flying', flight.active);
+    surveyAircraft.visible = !flight.active;
+    if (flight.position.y) surveyAircraft.position.copy(flight.position);
+    $('survey-toggle').textContent = flight.active ? 'End flight' : 'Fly drone';
+    $('survey-toggle').setAttribute('aria-pressed', String(flight.active));
+    $('flight-panel').hidden = !flight.active;
+    syncEnabled();
+    canvas.focus({preventScroll:true});
+  };
+  const toggleFlight = () => {
+    if (!playing || guide.open || exhibitDialog.open || contextLost) return;
+    if (flight.active) flight.disconnect(camera);
+    else {
+      if (!flight.connect(camera, controller.position.x)) return;
+      flightInput.yaw = -1.12;
+      flightInput.pitch = .38;
+    }
+    updateFlightControls();
+  };
+  const changeHeight = () => {
+    if (flight.active) flight.changeLevel();
+    canvas.focus({preventScroll:true});
+  };
+  $('survey-toggle').addEventListener('click', toggleFlight);
+  $('flight-height').addEventListener('click', changeHeight);
   addEventListener('blur',clearRun);
   const openGuide=()=>{guide.showModal();syncEnabled();};
   $('menu-button').addEventListener('click',openGuide);
@@ -110,10 +146,14 @@ async function start(){
     const focused=event.target as HTMLElement;
     if(focused.closest('button,input,select,a,dialog'))return;
     if(event.code==='Escape'&&playing&&!guide.open&&!exhibitDialog.open){event.preventDefault();openGuide();}
-    if(event.code==='KeyE'&&!event.repeat&&playing&&!guide.open&&!exhibitDialog.open&&nearest){event.preventDefault();openExhibit(nearest);}
+    if (playing && !guide.open && !exhibitDialog.open && !event.repeat) {
+      if (event.code==='KeyF') { event.preventDefault(); toggleFlight(); }
+      if (event.code==='KeyR' && flight.active) { event.preventDefault(); changeHeight(); }
+    }
+    if(!flight.active&&event.code==='KeyE'&&!event.repeat&&playing&&!guide.open&&!exhibitDialog.open&&nearest){event.preventDefault();openExhibit(nearest);}
   });
   $('enter').addEventListener('click',()=>{if(!ready)return;playing=true;$('welcome').hidden=true;$('hud').hidden=false;syncEnabled();canvas.focus({preventScroll:true});dispatchEvent(new CustomEvent('portfolio:interaction',{detail:{action:'world_enter'}}));});
-  $('reset').addEventListener('click',()=>{controller.reset();running=false;controller.setRunning(false);$('run').setAttribute('aria-pressed','false');canvas.focus({preventScroll:true});});
+  $('reset').addEventListener('click',()=>{flight.disconnect(camera);updateFlightControls();controller.reset();running=false;controller.setRunning(false);$('run').setAttribute('aria-pressed','false');canvas.focus({preventScroll:true});});
   $('run').addEventListener('click',()=>{running=!running;controller.setRunning(running);$('run').setAttribute('aria-pressed',String(running));canvas.focus({preventScroll:true});});
   $('jump').addEventListener('click',()=>{controller.jump();canvas.focus({preventScroll:true});});
   $('sound').addEventListener('click',async()=>{try{const enabled=await audio.toggle();$('sound').setAttribute('aria-pressed',String(enabled));$('sound').setAttribute('aria-label',enabled?'Mute ambient sound':'Turn ambient sound on');$('sound').title=enabled?'Mute ambient sound':'Turn ambient sound on';document.querySelector<HTMLElement>('.mute-slash')!.hidden=enabled;canvas.focus({preventScroll:true});}catch{status.textContent='Audio is unavailable in this browser';status.classList.add('show');setTimeout(()=>status.classList.remove('show'),3000);}});
@@ -122,11 +162,12 @@ async function start(){
     catch{status.textContent='Music is unavailable in this browser';status.classList.add('show');setTimeout(()=>status.classList.remove('show'),3000);}
   });
   $('touch-toggle').addEventListener('change',event=>document.body.classList.toggle('touch',(event.target as HTMLInputElement).checked));
+  $('soundtrack').addEventListener('change',event=>music.selectSoundtrack((event.target as HTMLSelectElement).value==='game'));
   $('quality').addEventListener('change',event=>{prefs.quality=(event.target as HTMLSelectElement).value as Preferences['quality'];save();quality();});
   $('motion').addEventListener('change',event=>{prefs.reduced=(event.target as HTMLInputElement).checked;save();atmosphere.setReducedMotion(prefs.reduced);world.setReducedMotion(prefs.reduced);});
-  $('sensitivity').addEventListener('input',event=>{prefs.sensitivity=Number((event.target as HTMLInputElement).value);controller.setSensitivity(prefs.sensitivity);save();});
+  $('sensitivity').addEventListener('input',event=>{prefs.sensitivity=Number((event.target as HTMLInputElement).value);controller.setSensitivity(prefs.sensitivity);flightInput.setSensitivity(prefs.sensitivity);save();});
   document.addEventListener('visibilitychange',()=>{syncEnabled();music.setAllowed(!document.hidden&&!contextLost);if(document.hidden){audio.suspend();playback.setAllowed(false);}else audio.resume();});
-  canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();contextLost=true;music.setAllowed(false);playback.setAllowed(false);showError('The graphics connection was interrupted. If it does not recover automatically, choose Try again.');});
+  canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();contextLost=true;syncEnabled();music.setAllowed(false);playback.setAllowed(false);showError('The graphics connection was interrupted. If it does not recover automatically, choose Try again.');});
   canvas.addEventListener('webglcontextrestored',()=>{contextLost=false;music.setAllowed(!document.hidden);$('error').hidden=true;syncEnabled();});
 
   world.update(0,0,controller.position);controller.update(0,0);
@@ -140,13 +181,20 @@ async function start(){
     const raw=(now-previous)/1000;previous=now;
     if(document.hidden||contextLost)return;
     const dt=Math.min(Math.max(raw,0),.05);time+=dt;
-    world.update(time,dt,controller.position);controller.setColliders(world.colliders);controller.update(dt,time);
-    atmosphere.update(dt,time,controller.position);world.setMood(atmosphere.blend);audio.setStorm(atmosphere.blend);
+    world.update(time,dt,controller.position);controller.setColliders(world.colliders);
+    if (flight.active) {
+      const flightDt = guide.open || exhibitDialog.open ? 0 : dt;
+      flight.update(camera, flightDt, flightInput.getMove(), flightInput.yaw, flightInput.pitch);
+      $('flight-altitude').textContent = Math.round(flight.position.y) + ' m';
+      $('flight-height').textContent = 'Level ' + SURVEY_LEVELS[flight.level] + ' m ↕';
+    } else controller.update(dt,time);
+    atmosphere.update(dt,time,flight.active?flight.position:controller.position);world.setMood(atmosphere.blend);audio.setStorm(atmosphere.blend);
     audio.update(dt);
-    $('station-reminder').hidden=!stationReminder.update(raw,playing&&!guide.open&&!exhibitDialog.open);
+    $('station-reminder').hidden=!stationReminder.update(raw,playing&&!flight.active&&!guide.open&&!exhibitDialog.open);
     renderer.render(scene,camera);
     if(playing){
-      nearest=world.exhibits.find(item=>Math.hypot(item.position[0]-controller.position.x,item.position[2]-controller.position.z)<4.2);
+      $('survey-toggle').hidden = !flight.active && Math.abs(controller.position.x) > 115;
+      nearest=flight.active ? undefined : world.exhibits.find(item=>Math.hypot(item.position[0]-controller.position.x,item.position[2]-controller.position.z)<4.2);
       $('interaction').hidden=!nearest;
       if(nearest)$('interaction-name').textContent=nearest.title;
       $('stand-play').hidden=nearest?.id!=='transit';
@@ -156,7 +204,7 @@ async function start(){
       for(const id of PROJECT_IDS){
         const marker=$('marker-'+id),item=world.exhibits.find(e=>e.id===id)!;
         marker.hidden=!discovery.visible(id);
-        if(!marker.hidden){
+        if(!marker.hidden && !flight.active){
           const point=new THREE.Vector3(item.position[0],3,item.position[2]);
           const place=markerPosition(point,camera,innerWidth,innerHeight);
           projected.push({marker,place});
@@ -166,7 +214,7 @@ async function start(){
       }
       separateMarkers(projected.map(entry=>entry.place),innerHeight);
       for(const {marker,place} of projected)marker.style.transform=`translate(${place.x}px,${place.y}px) translate(-50%,-50%)`;
-      $('compass-arrow').style.transform=`rotate(${-controller.heading*180/Math.PI}deg)`;
+      $('compass-arrow').style.transform=`rotate(${-(flight.active?flightInput.yaw:controller.heading)*180/Math.PI}deg)`;
     }
     playback.setAllowed(!document.hidden&&!contextLost&&!guide.open&&((exhibitDialog.open&&activeExhibit==='transit')||(playing&&!exhibitDialog.open&&Math.hypot(controller.position.x-43,controller.position.z+3.8)<35)));
     frames++;totalFrame+=raw;frameTimes.push(raw*1000);if(frameTimes.length>600)frameTimes.shift();

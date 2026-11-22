@@ -126,6 +126,35 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
     const proxy=new THREE.Mesh(proxyGeometry,proxyMaterial);proxy.name=`Road vehicle collision ${index}`;
     proxy.scale.set(box.half[0]*2,box.half[1]*2,box.half[2]*2);root.add(proxy);return proxy;
   });
+  // Baked radial falloff on a single additive batch. No projected shadows,
+  // dynamic lights, textures or separate draw per headlamp on mobile.
+  const groundGlow=new THREE.CircleGeometry(1,20).rotateX(-Math.PI/2);
+  const gradient=new Float32Array(groundGlow.attributes.position.count*3);
+  gradient.fill(1,0,3);
+  groundGlow.setAttribute('color',new THREE.BufferAttribute(gradient,3));
+  const lampMaterial=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false});
+  const lamps=new THREE.InstancedMesh(groundGlow,lampMaterial,vehicles.length*4);
+  lamps.name='Wet road lamp reflections';lamps.frustumCulled=false;lamps.visible=false;
+  lamps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);root.add(lamps);
+  const lampPose=new THREE.Object3D(),lampColor=new THREE.Color();
+  function updateLamps(){
+    if(!lamps.visible)return;
+    vehicles.forEach((v,index)=>{
+      for(let pair=0;pair<4;pair++){
+        const head=pair<2;
+        const radius=head?3.4:1.55;
+        const side=pair%2?1:-1;
+        lampPose.position.set(v.x+v.direction*(head?1:-1)*(v.length/2+radius*.5),.012,v.lane+side*(v.kind==='semi'?.94:.65));
+        lampPose.scale.set(radius,1,head?.67:.4);lampPose.updateMatrix();
+        lamps.setMatrixAt(index*4+pair,lampPose.matrix);
+        lampColor.set(head?0xc2eaff:0xff3325);
+        if(!head)lampColor.multiplyScalar((v.velocity??v.speed)<v.speed*.8?1:.45);
+        lamps.setColorAt(index*4+pair,lampColor);
+      }
+    });
+    lamps.instanceMatrix.needsUpdate=true;
+    lamps.instanceColor!.needsUpdate=true;
+  }
   const pose=new THREE.Object3D(),matrix=new THREE.Matrix4(),hingeMatrix=new THREE.Matrix4(),translation=new THREE.Matrix4();
   const opening=VEHICLE_DISPLAYS.map(()=>0);
   const entryPoints=[new THREE.Vector3(38.05,0,3),new THREE.Vector3(48.05,0,2.7)];
@@ -154,6 +183,7 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
   };
   present();
   return {displayColliders,displayCameraObstacles,roadColliders,roadCameraObstacles,
+    setMood(storm:number){lamps.visible=storm>.02;lampMaterial.opacity=storm*.36;},
     update(_time:number,dt:number,player:THREE.Vector3){
       stepTraffic(vehicles,dt,player);
       const delta=THREE.MathUtils.clamp(dt,0,.05);
@@ -161,8 +191,8 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
         const distance=Math.hypot(player.x-entryPoints[index].x,player.z-entryPoints[index].z);
         const target=distance<6?Math.PI*.35:0;
         opening[index]=THREE.MathUtils.damp(angle,target,3,delta);
-      });present();
+      });present();updateLamps();
     },
-    dispose(){scene.remove(root);for(const batch of batches)batch.mesh.dispose();proxyGeometry.dispose();proxyMaterial.dispose();},
+    dispose(){scene.remove(root);lamps.dispose();groundGlow.dispose();lampMaterial.dispose();for(const batch of batches)batch.mesh.dispose();proxyGeometry.dispose();proxyMaterial.dispose();},
   };
 }

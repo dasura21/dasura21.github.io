@@ -109,6 +109,24 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     }
   }
 
+  // Seen from the survey aircraft, the rear skyline needs continuous ground
+  // between towers. Extend two banks beneath the streamed city without closing the river.
+  const cityGround=new THREE.MeshStandardMaterial({color:0x797b72,roughness:.95});
+  cityGround.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 cityXZ;\n'+shader.vertexShader;
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      cityXZ=(modelMatrix*vec4(transformed,1.0)).xz;`);
+    shader.fragmentShader='varying vec2 cityXZ;\n'+shader.fragmentShader;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      vec2 streetDist=abs(fract(cityXZ/vec2(66.,54.)+.5)-.5)*vec2(66.,54.);
+      float block=smoothstep(3.6,4.6,min(streetDist.x,streetDist.y));
+      diffuseColor.rgb*=mix(vec3(.46,.48,.50),vec3(.98,1.0,.91),block);`);
+  };
+  const bankGeometry=new THREE.PlaneGeometry(1584,700);
+  const groundBanks=[381,-423].map(z=>{
+    const bank=new THREE.Mesh(bankGeometry,cityGround);
+    bank.rotation.x=-Math.PI/2;bank.position.set(0,-.18,z);bank.receiveShadow=true;root.add(bank);return bank;
+  });
   const river=createRiver(scene);
   box(stoneShade, [0, -1, -9.85], [132, 1, 0.3]);
   box(stoneShade, [0, -1, -50.2], [132, 1, 0.3]);
@@ -149,6 +167,17 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     }
     box(lightStone, [x, h + 0.2, z], [w + 0.7, 0.65, d + 0.7]);
   }
+
+  // Broad limestone seating terraces are also a short jump route off Wabash Bridge.
+  // Each tread is deep enough to land, stop and line up the next jump.
+  for(let tier=0;tier<4;tier++){
+    const x=23.8-2.5*tier,height=.40*(tier+1);
+    solid(lightStone,[x,height/2,-57],[2.5,height,5.6]);
+    box(wood,[x,height+.015,-57],[2.46,.03,5.56]);
+    box(warm,[x+1.254,height-.09,-57],[.016,.035,5.25]);
+  }
+  sign('RIVER STEPS','JUMP TO THE LOOKOUT',[16.3,2.5,-59.7],2.8);
+  box(steel,[16.3,1.97,-59.7],[.11,.72,.11]);
 
   // North-bank Chicago silhouettes: terracotta clock towers and Gothic crown.
   facade(-12, -86, 22, 16, 42, lightStone);
@@ -376,7 +405,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     setReducedMotion(value) { river.setReducedMotion(value); transit?.setReducedMotion(value); },
     setMood(storm) {
       architecture?.setMood(storm);
-      transit?.setMood(storm);
+      transit?.setMood(storm);traffic?.setMood(storm);
       stormBlend = THREE.MathUtils.clamp(storm, 0, 1);
       windows.emissiveIntensity = 0.08 + stormBlend * 1.6;
       deliveries.setMood(stormBlend);
@@ -391,6 +420,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     },
     update(time, dt, player) {
       river.update(time,stormBlend,player);
+      for(const bank of groundBanks)bank.position.x=river.mesh.position.x;
       videoStand.update();
       research.update(time);
       if(endless.update(player)){

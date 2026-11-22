@@ -7,7 +7,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const output=path.join(root,'pages-dist');
 const entries=['index.html','portfolio.html','CNAME','profile.jpg','og.png','FullDroneAssemblySura.glb','2047','analytics','assets','vendor',
   'projects/case-study.css','projects/drone','projects/dasurago','projects/research',
-  'media/about','media/drone','media/dasurago-screen-recording.mp4','media/dasurago-demo-poster.png','media/game-music'];
+  'media/about','media/drone','media/dasurago-screen-recording.mp4','media/dasurago-demo-poster.png','media/game-music','media/2047-music'];
 await access(path.join(root,'2047/index.html'));
 await rm(output,{recursive:true,force:true});await mkdir(output,{recursive:true});
 for(const entry of entries){

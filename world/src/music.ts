@@ -1,6 +1,6 @@
 // Licensed cyberpunk game tracks, shuffled without repeats per cycle.
-import {MUSIC_CLIPS} from './music-playlist.ts';
-export const MUSIC_SEGMENTS = MUSIC_CLIPS.map(clip=>clip.src);
+import {MUSIC_CLIPS,INSTRUMENTAL_SEGMENTS} from './music-playlist.ts';
+export const MUSIC_SEGMENTS = INSTRUMENTAL_SEGMENTS;
 
 export class StormMusic {
   private audio:HTMLAudioElement|null=null;
@@ -10,6 +10,12 @@ export class StormMusic {
   private revision=0;
   private bag:number[]=[];
   private current=-1;
+  private segments=MUSIC_SEGMENTS;
+  selectSoundtrack(game:boolean){
+    this.segments=game?MUSIC_CLIPS.map(clip=>clip.src):MUSIC_SEGMENTS;
+    this.bag=[];this.current=-1;
+    if(this.audio){this.next();this.update();}
+  }
   private makeAudio:()=>HTMLAudioElement;
   private random:()=>number;
   private onError:()=>void;
@@ -25,13 +31,13 @@ export class StormMusic {
   private wanted(){return this.enabled&&this.allowed&&this.storm>.01&&!this.disposed;}
   private next(){
     if(!this.bag.length){
-      this.bag=MUSIC_SEGMENTS.map((_,i)=>i);
+      this.bag=this.segments.map((_,i)=>i);
       for(let i=this.bag.length-1;i>0;i--){const j=Math.floor(this.random()*(i+1));[this.bag[i],this.bag[j]]=[this.bag[j],this.bag[i]];}
       // A fresh shuffled cycle must not repeat the clip that just finished.
       if(this.bag.at(-1)===this.current)[this.bag[0],this.bag[this.bag.length-1]]=[this.bag[this.bag.length-1],this.bag[0]];
     }
     this.current=this.bag.pop()!;
-    this.audio!.src=MUSIC_SEGMENTS[this.current];
+    this.audio!.src=this.segments[this.current];
   }
   private initialize(){
     if(this.audio||this.disposed)return;

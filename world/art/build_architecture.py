@@ -27,7 +27,20 @@ for tile,color in enumerate(swatches):
   shade=.64+.20*(yy/127)+.07*np.sin(xx*.013)+grain*.22
   shade*=np.where((yy>93)&(xx>18)&(xx<108),.72,1)
   shade*=np.where((xx>78)&(xx<84)&(yy<83),.52,1)
- if tile==6: shade=.82+.14*np.cos(xx*.27);shade*=np.where((xx<8)|(xx>120),.35,1)
+ if tile==6:
+  # Occupied upper rooms: recessed soffit, a lit rear wall, curtain and furniture
+  # silhouettes. Keep the same atlas tile on near buildings and the same UVs.
+  u=xx/127;v=yy/127
+  back=(u>.16)&(u<.87)&(v>.16)&(v<.81)
+  shade=np.where(back,.91,.46+.10*v)
+  shade=np.where((v>.81)&(u>.13)&(u<.89),.61,shade)
+  shade=np.where((v>.91)&(u>.28)&(u<.70),1.35,shade)
+  shade=np.where((u>.70)&(u<.93),.49+.11*np.cos(xx*.61),shade)
+  desk=(u>.18)&(u<.68)&(v>.25)&(v<.31)
+  chair=((u-.46)**2/.005+(v-.28)**2/.012)<1
+  monitor=(u>.24)&(u<.38)&(v>.32)&(v<.45)
+  shade=np.where(desk|chair|monitor,.18,shade)
+  shade*=np.where((xx<6)|(xx>121)|(yy<5),.38,1)
  base[y:y+128,x:x+128,:3]=np.clip(np.array(color)[None,None,:]*shade[:,:,None]+grain[:,:,None],0,1)
  rough=.88 if tile in [0,1,7] else .16 if tile in [4,5,6] else .43
  orm[y:y+128,x:x+128,:3]=[1,rough,.72 if tile in [4,5] else .5 if tile in [2,3] else 0]

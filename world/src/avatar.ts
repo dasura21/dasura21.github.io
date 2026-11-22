@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {gaitParameters,flightLift,footPath,softMinimum,ease,WALK_DUTY,RUN_DUTY} from './gait.ts';
 
-export interface AvatarMotion {acceleration:number;turnRate:number;grounded?:boolean;verticalVelocity?:number;preparation?:number;airTime?:number;heightAboveGround?:number}
+export interface AvatarMotion {acceleration:number;turnRate:number;lookAhead?:number;grounded?:boolean;verticalVelocity?:number;preparation?:number;airTime?:number;heightAboveGround?:number}
 
 /** Consumes one loaded Blender character; both outfits share anatomy and rig. */
 export function createAvatar(template: THREE.Group) {
@@ -13,7 +13,7 @@ export function createAvatar(template: THREE.Group) {
     if (!(node instanceof THREE.Bone)) throw new Error(`Character rig is missing ${name}`);
     return node;
   };
-  const pelvis = bone('Pelvis'), spine = bone('Spine');
+  const pelvis = bone('Pelvis'), spine = bone('Spine'), head = bone('Head');
   const hips = [bone('Hip_R'), bone('Hip_L')];
   const knees = [bone('Knee_R'), bone('Knee_L')];
   const ankles = [bone('Ankle_R'), bone('Ankle_L')];
@@ -42,7 +42,7 @@ export function createAvatar(template: THREE.Group) {
     shell.forEach(node => { node.visible = storm; });
   };
   setStorm(false);
-  let previousTime: number | undefined, phase = 0, gait = 0, lean = 0, turnLean = 0, runBlend=0;
+  let previousTime: number | undefined, phase = 0, gait = 0, lean = 0, turnLean = 0, gaze = 0, runBlend=0;
   const contacts=[new THREE.Vector3(),new THREE.Vector3()];
   const locked=[false,false],contactYaw=[0,0];
   const previousRoot=root.position.clone(),localContact=new THREE.Vector3();
@@ -56,7 +56,7 @@ export function createAvatar(template: THREE.Group) {
   let needsSettle=false,settling=false,settleTime=0,stopTime=0,firstSettleLeg=0;
   let wasGrounded=true,fallSpeed=0,landingTime=1,landingImpact=0;
   const reset=()=>{
-    locked.fill(false);phase=gait=lean=turnLean=runBlend=0;previousTime=undefined;
+    locked.fill(false);phase=gait=lean=turnLean=gaze=runBlend=0;previousTime=undefined;
     needsSettle=settling=false;settleTime=stopTime=0;wasGrounded=true;fallSpeed=0;landingTime=1;
     previousRoot.copy(root.position);
     resumeAge=1;poseReady=false;
@@ -110,6 +110,7 @@ export function createAvatar(template: THREE.Group) {
       if(settling){settleTime=Math.min(.80,settleTime+dt);if(settleTime>=.80)needsSettle=false;}
       lean=THREE.MathUtils.damp(lean,THREE.MathUtils.clamp((motion?.acceleration??0)*.012,-.06,.08)*Math.min(1,speed/.5),10,dt);
       turnLean=THREE.MathUtils.damp(turnLean,THREE.MathUtils.clamp((motion?.turnRate??0)*speed*.012,-.085,.085),9,dt);
+      gaze = THREE.MathUtils.damp(gaze, THREE.MathUtils.clamp(motion?.lookAhead ?? 0, -.72, .72), 10, dt);
       const walking = Math.min(1, Math.max(0, speed) / 1.2);
       const target=gaitParameters(speed);
       runBlend=THREE.MathUtils.damp(runBlend,target.run,8,dt);
@@ -210,11 +211,15 @@ export function createAvatar(template: THREE.Group) {
         ankles[i].quaternion.copy(parentRotation.multiply(footRotation));
         // Arms oppose the legs with relaxed elbow flexion, rather than copying
         // the IK hip offset (which pulled both arms behind the body).
-        const armPhase=(phase+i*.5)*Math.PI*2+Math.PI/2;
+        const armPhase=(phase+i*.5)*Math.PI*2+Math.PI/2-.16;
         shoulders[i].rotation.x = Math.sin(armPhase)*THREE.MathUtils.lerp(.28,.65,running)*gait-.05*(1-gait)-air*.25;
-        elbows[i].rotation.x = -.18-gait*(.10+running*.95+.06*Math.sin(armPhase));
+        shoulders[i].rotation.z = (i === 0 ? -1 : 1) * gait * (.014 + .032 * (1 + Math.sin(armPhase)));
+        elbows[i].rotation.x = -.18-gait*(.15+running*.86-.14*Math.sin(armPhase-.24));
       }
-      spine.rotation.set(gait*THREE.MathUtils.lerp(.075,.29,running)+lean+landing*.7,Math.sin(phase*Math.PI*2)*gait*(.04+running*.025)-turnLean*.35,Math.sin(phase*Math.PI*2)*gait*.012-turnLean);
+      spine.rotation.set(gait*THREE.MathUtils.lerp(.075,.29,running)+lean+landing*.7,Math.sin(phase*Math.PI*2)*gait*(.065+running*.035)-turnLean*.35+gaze*.22,Math.sin(phase*Math.PI*2)*gait*.012-turnLean);
+      // Share the look between the chest and upper neck so the rig can
+      // acknowledge a side street ahead of the feet without twisting the hips.
+      head.rotation.y = gaze * .55;
       poseReady=true;
     },
     dispose() {
