@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PerspectiveCamera, Scene, Vector3, InstancedMesh} from 'three';
+import {canLaunch,SurveyFlight} from '../src/survey-flight.ts';
 import {CabRide,findDropOff} from '../src/cab.ts';
 import {createTrafficState,stepTraffic,type RoadVehicle} from '../src/traffic.ts';
 import {createWorld} from '../src/world.ts';
@@ -88,5 +89,38 @@ test('service roofs remain in four bounded batches and both curbs work across st
       const dest=findDropOff(v,world.colliders);
       assert.ok(dest&&Math.abs(dest.x-v.x)<4.5,'no safe curb at '+v.x+' in lane '+v.lane);
     }
+  }
+});
+
+test('switching from a distant taxi leaves the pilot on the curb and reconnects to the real aircraft',()=>{
+  for(const d of [-1,1] as const){
+    const camera=new PerspectiveCamera();
+    const fleet=createTrafficState(),ride=new CabRide(fleet),flight=new SurveyFlight();
+    ride.board(10.8,d);
+    for(let i=0;i<55*30;i++)stepTraffic(fleet,1/30,ride.passenger);
+    const dest=ride.leave([])!;
+    assert.ok(!canLaunch(dest.x));
+    camera.position.set(dest.x,1.8,dest.z);
+    assert.ok(flight.connect(camera));
+    assert.deepEqual(flight.position.toArray(),[0,36,-30]);
+    flight.position.set(-120,82,-25);
+    flight.disconnect(camera);
+    assert.equal(camera.position.x,dest.x);
+    assert.ok(flight.connect(camera));
+    assert.deepEqual(flight.position.toArray(),[-120,82,-25]);
+  }
+});
+
+test('a distant pedestrian can watch central traffic on the train and then take a local cab',()=>{
+  for(const x of [-1503,1448.56]){
+    const fleet=createTrafficState(),ride=new CabRide(fleet),visitor={x,z:8.8};
+    stepTraffic(fleet,1/30,visitor);
+    assert.ok(fleet.every(v=>Math.abs(v.x)>410));
+    const distance=fleet.map(v=>v.odometer);
+    stepTraffic(fleet,0,visitor,0);
+    assert.ok(fleet.filter(v=>Math.abs(v.x)<410).length>15);
+    assert.deepEqual(fleet.map(v=>v.odometer),distance);
+    ride.board(x);
+    assert.ok(Math.abs(ride.passenger.x-x)<125);
   }
 });

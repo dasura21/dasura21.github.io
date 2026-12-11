@@ -44,9 +44,19 @@ export function createTrafficState(): RoadVehicle[] {
 
 export const FLEET_DETAIL_RADIUS=126;
 
+// Only complete circuits are added. Relative lane order, wheel phase and
+// velocities survive a camera cut between distant districts.
+export function centerTraffic(vehicles:readonly RoadVehicle[],focusX:number){
+  for(const vehicle of vehicles){
+    const x=vehicle.x-focusX;
+    if(x>trafficRadius)vehicle.x-=Math.ceil((x-trafficRadius)/trafficSpan)*trafficSpan;
+    else if(x< -trafficRadius)vehicle.x+=Math.ceil((-x-trafficRadius)/trafficSpan)*trafficSpan;
+  }
+}
+
 const trafficClocks = new WeakMap<RoadVehicle[], number>();
 /** Fixed-step longitudinal following: full vehicle bounds, time gaps and smooth queues. */
-export function stepTraffic(vehicles: RoadVehicle[], dt: number, player: { x: number; z: number }) {
+export function stepTraffic(vehicles: RoadVehicle[], dt: number, player: { x: number; z: number },focusX=player.x) {
   const fixedStep=1/120;
   let remaining=(trafficClocks.get(vehicles)??0)+Math.min(.05,Math.max(0,dt));
   while(remaining+1e-9>=fixedStep){
@@ -68,7 +78,8 @@ export function stepTraffic(vehicles: RoadVehicle[], dt: number, player: { x: nu
         const ahead=((other.x-vehicle.x)*vehicle.direction+trafficSpan)%trafficSpan;
         follow(ahead-(vehicle.length+other.length)/2-gap,other.velocity??other.speed);
       }
-      const pedestrianAhead=(player.x-vehicle.x)*vehicle.direction;
+      const offset=player.x-vehicle.x;
+      const pedestrianAhead=(offset-trafficSpan*Math.round(offset/trafficSpan))*vehicle.direction;
       // Yield before a visitor reaches the lane, including the full truck width.
       if(Math.abs(player.z-vehicle.lane)<3.1&&pedestrianAhead>-vehicle.length/2-1)
         follow(pedestrianAhead-vehicle.length/2-1.3,0);
@@ -81,12 +92,10 @@ export function stepTraffic(vehicles: RoadVehicle[], dt: number, player: { x: nu
       vehicle.x+=distance*vehicle.direction;
       vehicle.velocity=velocity;
       vehicle.odometer=(vehicle.odometer??0)+distance;
-      // 720 m lies beyond the camera's 600 m far plane, even for a full semi.
-      if(vehicle.x-player.x>trafficRadius)vehicle.x-=Math.ceil((vehicle.x-player.x-trafficRadius)/trafficSpan)*trafficSpan;
-      if(vehicle.x-player.x< -trafficRadius)vehicle.x+=Math.ceil((player.x-vehicle.x-trafficRadius)/trafficSpan)*trafficSpan;
     });
     remaining-=fixedStep;
   }
+  centerTraffic(vehicles,focusX);
   trafficClocks.set(vehicles,Math.max(0,remaining));
 }
 
@@ -179,7 +188,7 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
     block:count*4,shadow:count+VEHICLE_DISPLAYS.length,light:count*2,glow:count*8
   },true);
   const finishes=[0xffffff,0x947061,0xffffff,0x5c748a,0xc6b5a9,0xfcfaec];
-  let storm=0;
+  let storm=0,detail=FLEET_DETAIL_RADIUS;
   function lightVehicle(v:RoadVehicle,detailed:boolean){
     const {x,lane:z,direction:d,kind,length}=v;
     const truck=kind==='semi',cab=kind==='cybercab';
@@ -220,24 +229,26 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
   const paint=new THREE.Color();
   const pose=new THREE.Object3D(),matrix=new THREE.Matrix4(),hingeMatrix=new THREE.Matrix4(),translation=new THREE.Matrix4();
   const opening=VEHICLE_DISPLAYS.map(()=>0);
+  const displayVisible=(x:number,focus:number)=>detail===FLEET_DETAIL_RADIUS||Math.abs(x-focus)<=130;
   const present=(focus=0)=>{
     lights.clear();
     vehicles.forEach((vehicle,index)=>{
       const range=Math.abs(vehicle.x-focus);
-      if(range<410)lightVehicle(vehicle,range<=FLEET_DETAIL_RADIUS);
+      if(range<410)lightVehicle(vehicle,range<=detail);
       pose.position.set(vehicle.x,.025,vehicle.lane);pose.rotation.y=vehicle.direction*Math.PI/2;pose.updateMatrix();poses[index].copy(pose.matrix);
       const box=roadColliders[index],b=roadBounds.get(vehicle.kind)!;
       box.center[0]=vehicle.x+vehicle.direction*b.center.z;box.center[2]=vehicle.lane-vehicle.direction*b.center.x;
       roadCameraObstacles[index].position.fromArray(box.center);roadCameraObstacles[index].updateMatrixWorld();
     });
-    for(const display of VEHICLE_DISPLAYS)lights.shadow(display.x,display.z,display.length*1.5,4.55,.8,.029);
+    for(const display of VEHICLE_DISPLAYS)if(displayVisible(display.x,focus))lights.shadow(display.x,display.z,display.length*1.5,4.55,.8,.029);
     lights.flush();
     VEHICLE_DISPLAYS.forEach((display,index)=>{pose.position.set(display.x,.025,display.z);pose.rotation.y=display.direction*Math.PI/2;pose.updateMatrix();poses[vehicles.length+index].copy(pose.matrix);});
     for(const batch of batches){
       let instanceIndex=0;
       for(const actorIndex of batch.indices){
         const actor=vehicles[actorIndex];
-        if(actor&&Math.abs(actor.x-focus)>FLEET_DETAIL_RADIUS)continue;
+        if(actor&&Math.abs(actor.x-focus)>detail)continue;
+        if(!actor&&!displayVisible(VEHICLE_DISPLAYS[actorIndex-vehicles.length].x,focus))continue;
         if(batch.body){
           const tint=actor?finishes[actorIndex%finishes.length]:0xffffff;
           batch.mesh.setColorAt(instanceIndex,paint.set(tint));
@@ -255,6 +266,7 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
         matrix.premultiply(poses[actorIndex]);batch.mesh.setMatrixAt(instanceIndex,matrix);
         instanceIndex++;
       }
+      batch.mesh.visible=instanceIndex>0;
       batch.mesh.count=instanceIndex;
       if(batch.mesh.instanceColor)batch.mesh.instanceColor.needsUpdate=true;
       batch.mesh.instanceMatrix.needsUpdate=true;
@@ -264,8 +276,12 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
   present();
   return {vehicles,displayColliders,displayCameraObstacles,roadColliders,roadCameraObstacles,
     setMood(value:number){storm=value;},
+    setLowQuality(value:boolean){
+      detail=value?64:FLEET_DETAIL_RADIUS;
+      for(const batch of batches)batch.mesh.castShadow=!value||batch.body;
+    },
     update(_time:number,dt:number,player:THREE.Vector3,focusX=player.x){
-      stepTraffic(vehicles,dt,player);
+      stepTraffic(vehicles,dt,player,focusX);
       const delta=THREE.MathUtils.clamp(dt,0,.05);
       opening.forEach((angle,index)=>{
         const distance=Math.hypot(player.x-entryPoints[index].x,player.z-entryPoints[index].z);

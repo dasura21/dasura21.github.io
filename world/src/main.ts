@@ -1,9 +1,10 @@
+import {createPhotoMode} from './photo.ts';
 import {createShowroom} from './showroom.ts';
 import { installPostcards } from './postcards';
 import * as THREE from 'three';
 import { RiverSurvey, createSurveyBeacon } from './river-survey';
 import {SkyTrial, SKY_GATES, createTrialDisplay} from './sky-trial.ts';
-import { canLaunch, createSurveyAircraft, SurveyFlight, SURVEY_LEVELS } from './survey-flight';
+import { createSurveyAircraft, SurveyFlight, SURVEY_LEVELS } from './survey-flight';
 import { PlayerInput } from './input';
 import { createWorld } from './world';
 import { createPlayer,initPhysics } from './player';
@@ -43,7 +44,8 @@ const guide=$<HTMLDialogElement>('guide'),exhibitDialog=$<HTMLDialogElement>('ex
 const canvas=$<HTMLCanvasElement>('world'), audio=new Ambience();
 const dispatch=$<HTMLDialogElement>('dispatch');
 const atlas=$<HTMLDialogElement>('atlas');
-const dialogs=[guide,dispatch,exhibitDialog,atlas];
+const photoDialog=$<HTMLDialogElement>('photo-mode');
+const dialogs=[guide,dispatch,exhibitDialog,atlas,photoDialog];
 const paused=()=>dialogs.some(d=>d.open)||document.hidden||contextLost;
 const focusGame=()=>{if(playing&&!paused())canvas.focus({preventScroll:true});};
 const status=$('mode-status');
@@ -135,7 +137,7 @@ async function start(){
   const harbor=new HarborCamera();
   const cab=new CabRide(world.traffic);
   const riding=()=>rail.active||cruise.active||harbor.active||cab.active;
-  const updateCrew=createCrew(scene);
+  const updateCrew=createCrew(scene,world);
   let district=world.colliders;
   const withCrew=()=>district.concat(updateCrew.colliders);
   const showOrders=createDispatchScene(scene,missions);
@@ -204,7 +206,18 @@ async function start(){
   controller.setSensitivity(prefs.sensitivity);
   controller.setEnabled(false);
   let actualDpr=1,lowDetail=false;
-  const resize=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(actualDpr);renderer.setSize(innerWidth,innerHeight,false);lens.setSize(lowDetail);};
+  const resize=()=>{
+    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+    renderer.setPixelRatio(actualDpr);renderer.setSize(innerWidth,innerHeight,false);lens.setSize(lowDetail);
+    world.refreshReflection();
+    if(ready&&playing&&paused()&&!document.hidden&&!contextLost&&!exhibitDialog.open){
+      const eye=flight.active?flight.position:riding()?camera.position:controller.position;
+      world.update(time,0,cab.active?cab.passenger:controller.position,railTime,eye);
+      atmosphere.update(0,time,eye,audio.lightning);
+      updateCrew(time,0,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
+      lens.render(atmosphere.blend);
+    }
+  };
   const quality=()=>{
     const low=prefs.quality==='low'||(prefs.quality==='auto'&&touch);
     // Keep resolution stable during play; transient slow frames must not leave
@@ -229,7 +242,13 @@ async function start(){
     flightInput.setEnabled(enabled&&flight.active);
     if(!enabled||riding())clearRun();
   };
+  const photo=createPhotoMode(photoDialog,camera,canvas,()=>{
+    world.refreshReflection();lens.render(atmosphere.blend);
+  },syncEnabled);
+  photoDialog.addEventListener('close',()=>world.refreshReflection());
+  $('photo').addEventListener('click',photo.open);
   const updateControls=()=>{
+    world.refreshReflection();
     document.body.classList.toggle('flying',flight.active);
     document.body.classList.toggle('riding',riding());
     document.body.classList.toggle('rail-ride',rail.active);
@@ -266,14 +285,17 @@ async function start(){
     harbor.leave(camera);rail.leave(camera);cruise.leave(camera);
   }
   const setFlight=(on:boolean)=>{
-    if(on&&!flight.active&&!canLaunch(controller.position.x)){announce('Return to the central Riverwalk to launch.');return;}
     leaveRides();
     if(!on)flight.disconnect(camera);
     else if(!flight.active){
-      flight.connect(camera,controller.position.x);
+      if(!flight.connect(camera)){
+        updateControls();announce('Drone unavailable · Try reconnecting from the map.');
+        return false;
+      }
       flightInput.yaw=-1.16;flightInput.pitch=.28;
     }
     updateControls();
+    return true;
   };
   const toggleFlight=()=>{
     if(!playing||paused())return;
@@ -329,11 +351,8 @@ async function start(){
     trial.stop();surveyControls();audio.cue('route');dispatch.close();
     if(id){
       const airborne=missions.job!.kind==='air';
-      if(airborne){
-        surveying=false;
-        if(!canLaunch(controller.position.x))controller.reset();
-      }
-      setFlight(airborne);
+      if(airborne)surveying=false;
+      if(!setFlight(airborne))return;
       if(airborne){
         const goal=missions.dock!.point;
         flightInput.yaw=Math.atan2(flight.position.x-goal.x,flight.position.z-goal.z);
@@ -442,7 +461,7 @@ async function start(){
       return;
     }
     const keys:Record<string,()=>void>={
-      Escape:openGuide,KeyG:openMap,KeyV:toggleHarbor,KeyM:openBoard,KeyF:toggleFlight,KeyT:toggleRail,KeyB:toggleBoat,KeyC:toggleCab,KeyX:toggleTrial,KeyE:interact,
+      Escape:openGuide,KeyG:openMap,KeyV:toggleHarbor,KeyM:openBoard,KeyP:photo.open,KeyF:toggleFlight,KeyT:toggleRail,KeyB:toggleBoat,KeyC:toggleCab,KeyX:toggleTrial,KeyE:interact,
       KeyR:()=>{if(riding())changeRoute();else changeHeight();}
     };
     if(keys[event.code]){event.preventDefault();keys[event.code]();}
@@ -451,8 +470,7 @@ async function start(){
     if(!ready||playing)return;
     playing=true;document.body.classList.add('playing');
     $('welcome').hidden=true;$('hud').hidden=false;
-    if(missions.job?.kind==='air'){
-      setFlight(true);
+    if(missions.job?.kind==='air'&&setFlight(true)){
       const p=missions.dock!.point;
       flightInput.yaw=Math.atan2(flight.position.x-p.x,flight.position.z-p.z);
     }
@@ -477,7 +495,7 @@ async function start(){
   $('sensitivity').addEventListener('input',event=>{prefs.sensitivity=Number((event.target as HTMLInputElement).value);controller.setSensitivity(prefs.sensitivity);flightInput.setSensitivity(prefs.sensitivity);save();});
   document.addEventListener('visibilitychange',()=>{syncEnabled();music.setAllowed(!document.hidden&&!contextLost);if(document.hidden){audio.suspend();playback.setAllowed(false);}else audio.resume();});
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();contextLost=true;syncEnabled();music.setAllowed(false);playback.setAllowed(false);showError('The graphics connection was interrupted. If it does not recover automatically, choose Try again.');});
-  canvas.addEventListener('webglcontextrestored',()=>{contextLost=false;music.setAllowed(!document.hidden);$('error').hidden=true;syncEnabled();});
+  canvas.addEventListener('webglcontextrestored',()=>{atmosphere.restore();contextLost=false;resize();music.setAllowed(!document.hidden);$('error').hidden=true;syncEnabled();});
 
   world.update(0,0,controller.position);controller.update(0,0);
   atmosphere.update(3,0,controller.position);world.setMood(atmosphere.blend);
@@ -517,11 +535,12 @@ async function start(){
     const raw=(now-previous)/1000;previous=now;
     if(!playing||paused()){
       if(exhibitDialog.open&&!document.hidden&&!contextLost)showroom.update(now);
+      if(photoDialog.open&&!document.hidden&&!contextLost)photo.draw();
       playback.setAllowed(exhibitDialog.open&&activeExhibit==='transit'&&!document.hidden&&!contextLost);
       sampleStart=now;totalFrame=frames=0;
       return;
     }
-    const dt=Math.min(Math.max(raw,0),.075);
+    const dt=Math.min(Math.max(raw,0),flight.active?.1:.075);
     time+=dt;railTime+=dt*rail.timeScale(railTime,prefs.reduced);
     world.update(time,dt,cab.active?cab.passenger:controller.position,railTime,riding()?camera.position:flight.active?flight.position:controller.position);
     if(world.colliders!==district){
@@ -599,7 +618,6 @@ async function start(){
     showOrders(time,dt,atmosphere.blend,eye,surveyAircraft.position,flight.active,prefs.reduced);
     updateCrew(time,dt,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
     lens.render(atmosphere.blend);
-    $('survey-toggle').hidden=!flight.active&&!canLaunch(controller.position.x);
     nearest=flight.active||riding()?undefined:world.exhibits.find(item=>Math.hypot(item.position[0]-controller.position.x,item.position[2]-controller.position.z)<4.2);
     const action=goal&&!flight.active&&missions.canAct(controller.position)?missions.target?.action:undefined;
     $('interaction').hidden=!nearest&&!action;

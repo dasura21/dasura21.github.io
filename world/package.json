@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc --noEmit && vite build && node licenses.mjs",
+    "build": "tsc --noEmit && node build.mjs && node licenses.mjs",
     "preview": "node preview.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.ts"
   },

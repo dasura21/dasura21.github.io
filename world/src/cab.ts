@@ -1,6 +1,6 @@
 import {PerspectiveCamera,Vector3} from 'three';
 import type {CollisionBox} from './contracts.ts';
-import type {RoadVehicle} from './traffic.ts';
+import {centerTraffic,type RoadVehicle} from './traffic.ts';
 
 type Side=1|-1;
 
@@ -38,6 +38,7 @@ export class CabRide {
     return this.focus.set(this.car?.x??0,0,0);
   }
   board(x:number,direction?:Side){
+    centerTraffic(this.fleet,x);
     let selected:RoadVehicle|undefined;
     for(const v of this.fleet){
       if(v.kind!=='cybercab'||(direction&&v.direction!==direction))continue;

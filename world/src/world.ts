@@ -1,3 +1,4 @@
+import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 import { createDeliveryDrones } from './delivery-drones.ts';
 import { createVideoStand } from './video-stand.ts';
@@ -428,7 +429,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     mesh.instanceMatrix.needsUpdate = true;
     mesh.castShadow = material !== windows && material !== neon && material !== warm;
     mesh.receiveShadow = true;
-    mesh.computeBoundingSphere(); root.add(mesh);
+    mesh.computeBoundingSphere(); reflectInRiver(mesh);root.add(mesh);
   }
 
   const endless = createEndlessDistrict(scene, {stone:lightStone,shade:stoneShade,pavement,asphalt,glass,windows,steel,dark,leaves,trunk,warm},Boolean(architecture),Boolean(nature));
@@ -478,7 +479,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       { id: 'drone', title: 'Payload drone', subtitle: '01 / CHICAGO · BLUE LINE', body: 'The challenge was to retrieve a 1–2 kg bucket and fly it back within ten minutes. Rotate this simplified version of my CAD assembly to see how the landing skids leave room for the gripper. The full design review takes you inside all 932 meshes.', position: [-23, 0, 2], link: '../projects/drone/index.html', linkLabel: 'Open the full assembly' },
       { id: 'transit', title: 'DasuraGo', subtitle: '02 / JACKSON · RED LINE', body: 'Can an electric truck finish a route on time and still have charge to spare? I built DasuraGo to test how payload, terrain and charging stops change that answer. Watch a simulated run below, or rotate the vehicles I imagined for Chicago.', position: [43, 0, -.8], link: '../projects/dasurago/index.html', linkLabel: 'Explore DasuraGo' },
     ],
-    setLowQuality(value) { economical=value;river.setLowQuality(value); architecture?.setLowQuality(value); nature?.setLowQuality(value); },
+    refreshReflection:river.invalidate,
+    setLowQuality(value) { economical=value;traffic?.setLowQuality(value);river.setLowQuality(value); architecture?.setLowQuality(value); nature?.setLowQuality(value); },
     setReducedMotion(value) { reduced=value;river.setReducedMotion(value); nature?.setReducedMotion(value); transit?.setReducedMotion(value); },
     setMood(storm) {
       architecture?.setMood(storm);

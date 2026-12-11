@@ -1,3 +1,4 @@
+import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 import {createSpaceport} from './spaceport.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -75,6 +76,7 @@ export function createLaunchSite(scene:THREE.Scene,assets:WorldAssets){
   root.traverse(object=>{if(object instanceof THREE.Mesh){object.castShadow=true;object.receiveShadow=true;}});
   const left=tower.getObjectByName('CatchArmLeft'),right=tower.getObjectByName('CatchArmRight');
   if(!left||!right)throw new Error('Launch tower GLB is missing catch-arm nodes');
+  reflectInRiver(root);
   createSpaceport(root);
   const burnTime={value:0};
   const plume=new THREE.Group();plume.name='Landing and ascent plume';booster.add(plume);

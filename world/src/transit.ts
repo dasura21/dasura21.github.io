@@ -1,3 +1,4 @@
+import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 import type { WorldAssets } from './assets.ts';
 
@@ -165,6 +166,7 @@ export function createTransit(scene:THREE.Scene,assets:WorldAssets){
   let stormLevel=0,reduced=false;
   const trailVisibility=()=>{trails.visible=stormLevel>.02&&!reduced;trailMaterial.opacity=stormLevel*.72;};
   const matrix=new THREE.Matrix4();
+  reflectInRiver(root);
   const carPoses=Array.from({length:RAIL_LINES.length*3},()=>new THREE.Matrix4());
   return {
     setReducedMotion(value:boolean){reduced=value;trailVisibility();},

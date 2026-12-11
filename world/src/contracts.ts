@@ -9,6 +9,7 @@ export interface WorldView {
   cameraObstacles: Object3D[];
   exhibits: Exhibit[];
   traffic: readonly RoadVehicle[];
+  refreshReflection: () => void;
   setLowQuality: (low: boolean) => void;
   setReducedMotion: (reduced: boolean) => void;
   setMood: (storm: number) => void;

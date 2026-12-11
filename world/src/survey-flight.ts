@@ -38,12 +38,14 @@ export class SurveyFlight {
   private readonly groundPosition = new Vector3();
   private readonly groundRotation = new Quaternion();
 
-  connect(camera: PerspectiveCamera, visitorX: number) {
-    if (this.active || !canLaunch(visitorX)) return false;
+  // The operator can link in from the whole city. Only the aircraft is
+  // geofenced. Use its last position, including a parcel in transit.
+  connect(camera: PerspectiveCamera, padX = this.position.x) {
+    if (this.active || !canLaunch(this.position.y ? this.position.x : padX)) return false;
     this.groundPosition.copy(camera.position);
     this.groundRotation.copy(camera.quaternion);
     this.level = 0;
-    if (!this.position.y) this.position.set(Math.abs(visitorX)<65?0:visitorX, SURVEY_LEVELS[0], -30);
+    if (!this.position.y) this.position.set(padX, SURVEY_LEVELS[0], -30);
     this.level = SURVEY_LEVELS.reduce<number>((closest, height, index) => Math.abs(height - this.position.y) < Math.abs(SURVEY_LEVELS[closest] - this.position.y) ? index : closest, 0);
     this.velocity.set(0, 0, 0);
     this.firstFrame=true;
@@ -58,7 +60,14 @@ export class SurveyFlight {
 
   update(camera: PerspectiveCamera, seconds: number, move: MoveInput, yaw: number, pitch: number, assist:FlightAssist={}) {
     if (!this.active) return;
-    const dt = clamp(seconds, 0, .05);
+    // A slow frame must advance the airframe by exactly the same interval
+    // as the timer, winch and replay. Substep the attitude integrator.
+    const duration=clamp(seconds,0,.1);
+    const steps=Math.max(1,Math.ceil(duration*30));
+    for(let i=0;i<steps;i++)this.integrate(camera,duration/steps,move,yaw,pitch,assist);
+  }
+
+  private integrate(camera:PerspectiveCamera,dt:number,move:MoveInput,yaw:number,pitch:number,assist:FlightAssist){
     this.clock+=dt;
     const load=clamp(assist.mass??0,0,1);
     const target=assist.target;

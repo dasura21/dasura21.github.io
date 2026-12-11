@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {RIVER_LAYER} from './river-layer.ts';
 import { createRiverTaxis } from './river-taxis.ts';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
@@ -139,17 +140,28 @@ export function createRiver(scene:THREE.Scene){
   river.rotation.x=-Math.PI/2;river.position.set(0,-.55,-30);waterMaterial.fog=true;
   scene.add(river);
   const capture=river.onBeforeRender.bind(river);
-  const lastPosition=new THREE.Vector3(Infinity,Infinity,Infinity),lastRotation=new THREE.Quaternion();
+  const view=new THREE.Frustum(),combined=new THREE.Matrix4(),bounds=new THREE.Box3();
   let time=0,lastCapture=-Infinity,low=false,dirty=true,reduced=false;
   river.onBeforeRender=(renderer,world,camera,geometry,material,group)=>{
-    const moved=camera.position.distanceToSquared(lastPosition)>.25||Math.abs(camera.quaternion.dot(lastRotation))<.995;
-    if(dirty||moved||time-lastCapture>=(low?1/15:1/30)){
+    // Reuse each projection together with its texture even when riding at
+    // 76 m/s. A cut, resize, or photo adjustment invalidates it explicitly.
+    if(dirty||time-lastCapture+1e-7>=(low?1/15:1/30)){
+      // Three's bounding sphere extends nearly 800 m on either side of
+      // a 40 m river. Avoid rendering an invisible city behind the visitor.
+      combined.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      view.setFromProjectionMatrix(combined);
+      bounds.min.set(river.position.x-792,-.57,-50);
+      bounds.max.set(river.position.x+792,-.53,-10);
+      if(!view.intersectsBox(bounds)){dirty=true;return;}
+      const mirror=river.getReflectionCamera(camera);
+      mirror.layers.mask=low?1<<RIVER_LAYER:camera.layers.mask;
       capture(renderer,world,camera,geometry,material,group);
-      lastCapture=time;lastPosition.copy(camera.position);lastRotation.copy(camera.quaternion);dirty=false;
+      lastCapture=time;dirty=false;
     }
   };
   return {
     mesh:river,
+    invalidate(){dirty=true;},
     setLowQuality(value:boolean){
       if(low===value)return;low=value;
       river.getRenderTarget().setSize(low?256:512,low?256:512);dirty=true;

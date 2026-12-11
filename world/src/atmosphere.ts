@@ -1,3 +1,4 @@
+import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 
 export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
@@ -59,33 +60,37 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(470, 32, 16), skyMaterial);
   sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
-  // Capture an outdoor light probe once. It gives glazing/metal a sky and city
-  // silhouette without another camera render during play or a downloaded HDRI.
-  const probeScene=new THREE.Scene(),probeSky=skyMaterial.clone();
-  probeSky.uniforms.storm.value=0;
-  probeScene.add(new THREE.Mesh(sky.geometry,probeSky));
-  const probeGeometry=new THREE.BoxGeometry(1,1,1),probeMaterial=new THREE.MeshBasicMaterial({color:0x46545c});
-  for(let i=0;i<12;i++){
-    const angle=i*Math.PI/6,height=32+(i%4)*11;
-    const building=new THREE.Mesh(probeGeometry,probeMaterial);
-    building.position.set(Math.cos(angle)*95,height/2-15,Math.sin(angle)*95);
-    building.scale.set(17,height,20);probeScene.add(building);
+  // GPU-only environment captures must be rebuilt after context loss.
+  function bakeLighting(){
+    const probeScene=new THREE.Scene(),probeSky=skyMaterial.clone();
+    probeSky.uniforms.storm.value=0;
+    probeScene.add(new THREE.Mesh(sky.geometry,probeSky));
+    const probeGeometry=new THREE.BoxGeometry(1,1,1),probeMaterial=new THREE.MeshBasicMaterial({color:0x46545c});
+    for(let i=0;i<12;i++){
+      const angle=i*Math.PI/6,height=32+(i%4)*11;
+      const building=new THREE.Mesh(probeGeometry,probeMaterial);
+      building.position.set(Math.cos(angle)*95,height/2-15,Math.sin(angle)*95);
+      building.scale.set(17,height,20);probeScene.add(building);
+    }
+    const groundMaterial=new THREE.MeshBasicMaterial({color:0x67665b});
+    const ground=new THREE.Mesh(probeGeometry,groundMaterial);ground.position.y=-16;ground.scale.set(600,1,600);probeScene.add(ground);
+    const pmrem=new THREE.PMREMGenerator(renderer),dayProbe=pmrem.fromScene(probeScene,.03,.1,600,{size:256});
+    // A second static probe carries the storm city's colored signs into glazing,
+    // wet roads and vehicles. Neither probe renders another camera during play.
+    probeSky.uniforms.storm.value=1;probeMaterial.color.set(0x142038);groundMaterial.color.set(0x0b1226);
+    const signMaterials=[0x08bfe8,0xee246f,0xf09d36].map(color=>new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(2.5)}));
+    for(let i=0;i<18;i++){
+      const angle=i*Math.PI/9,sign=new THREE.Mesh(probeGeometry,signMaterials[i%3]);
+      sign.position.set(Math.cos(angle)*76,3+(i%4)*8,Math.sin(angle)*76);sign.rotation.y=-angle;
+      sign.scale.set(i%3===0?2:15,i%3===0?29:1.3,1);probeScene.add(sign);
+    }
+    const stormProbe=pmrem.fromScene(probeScene,.035,.1,600,{size:256});
+    probeGeometry.dispose();probeMaterial.dispose();groundMaterial.dispose();probeSky.dispose();signMaterials.forEach(material=>material.dispose());pmrem.dispose();
+    return {dayProbe,stormProbe};
   }
-  const groundMaterial=new THREE.MeshBasicMaterial({color:0x67665b});
-  const ground=new THREE.Mesh(probeGeometry,groundMaterial);ground.position.y=-16;ground.scale.set(600,1,600);probeScene.add(ground);
-  const pmrem=new THREE.PMREMGenerator(renderer),dayProbe=pmrem.fromScene(probeScene,.03,.1,600,{size:256});
-  // A second static probe carries the storm city's colored signs into glazing,
-  // wet roads and vehicles. Neither probe renders another camera during play.
-  probeSky.uniforms.storm.value=1;probeMaterial.color.set(0x142038);groundMaterial.color.set(0x0b1226);
-  const signMaterials=[0x08bfe8,0xee246f,0xf09d36].map(color=>new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(2.5)}));
-  for(let i=0;i<18;i++){
-    const angle=i*Math.PI/9,sign=new THREE.Mesh(probeGeometry,signMaterials[i%3]);
-    sign.position.set(Math.cos(angle)*76,3+(i%4)*8,Math.sin(angle)*76);sign.rotation.y=-angle;
-    sign.scale.set(i%3===0?2:15,i%3===0?29:1.3,1);probeScene.add(sign);
-  }
-  const stormProbe=pmrem.fromScene(probeScene,.035,.1,600,{size:256});
-  scene.environment=dayProbe.texture;scene.environmentIntensity=.65;
-  probeGeometry.dispose();probeMaterial.dispose();groundMaterial.dispose();probeSky.dispose();signMaterials.forEach(material=>material.dispose());pmrem.dispose();
+  let probes=bakeLighting();
+  scene.environment=probes.dayProbe.texture;
+  scene.environmentIntensity=.65;
   const hemi = new THREE.HemisphereLight(0xc9e7ef, 0x80735b, 1.15); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffe4bd, 3.2);
   sun.position.set(-58, 100, 40); sun.castShadow = true;
@@ -93,6 +98,7 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
   Object.assign(sun.shadow.camera, { left:-32, right:32, top:32, bottom:-32, near:1, far:180 });
   sun.shadow.bias = -.0002; sun.shadow.normalBias=.025; sun.shadow.radius=2; scene.add(sun, sun.target);
   const fill = new THREE.DirectionalLight(0x81beca,.35); fill.position.set(35,20,30); scene.add(fill, fill.target);
+  [sky,hemi,sun,fill].forEach(reflectInRiver);
   scene.fog = new THREE.FogExp2(0xc1d1cf,.0032);
 
   const maxRain=1500, coords=new Float32Array(maxRain*6), seeds=new Float32Array(maxRain*3);
@@ -108,6 +114,11 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
   const dayFill=new THREE.Color(0xb1cfff),stormFill=new THREE.Color(0xff418a);
   let blend=0,target=0,reduced=false,low=false;
   return {
+    restore(){
+      probes.dayProbe.dispose();probes.stormProbe.dispose();
+      probes=bakeLighting();
+      scene.environment=blend<.5?probes.dayProbe.texture:probes.stormProbe.texture;
+    },
     setStorm(value:boolean){target=value?1:0;},
     setReducedMotion(value:boolean){reduced=value;},
     setLowQuality(value:boolean){
@@ -131,7 +142,7 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
       fill.color.copy(dayFill).lerp(stormFill,blend);
       fill.intensity=THREE.MathUtils.lerp(.68,1.04,blend);
       const fog=scene.fog as THREE.FogExp2;fog.color.copy(dayFog).lerp(stormFog,blend);fog.density=THREE.MathUtils.lerp(.0048,.0064,blend);
-      scene.environment=blend<.5?dayProbe.texture:stormProbe.texture;
+      scene.environment=blend<.5?probes.dayProbe.texture:probes.stormProbe.texture;
       // Fade the probe contribution around the swap so weather changes do not flash.
       scene.environmentIntensity=THREE.MathUtils.lerp(.55,.82,blend)*(1-.6*Math.sin(blend*Math.PI));
       const count=low?550:maxRain;geometry.setDrawRange(0,count*2);

@@ -23,19 +23,21 @@ export function drawAtlas(canvas:HTMLCanvasElement,at:Point,railTime:number){
   const paint=(color:string,x:number,z:number,width:number,depth:number)=>{
     g.fillStyle=color;g.fillRect(x,z,width,depth);
   };
-  g.setTransform(w/376,0,0,h/124,w*174/376,h*93/124);
-  paint('#142531',-174,-93,376,124);
-  for(let i=-6;i<8;i++){
+  // Include all air gates. Riders on a remote block get an edge chevron.
+  const west=-230,east=207,span=east-west;
+  g.setTransform(w/span,0,0,h/124,-w*west/span,h*93/124);
+  paint('#142531',west,-93,span,124);
+  for(let i=-7;i<8;i++){
     for(let j=0;j<6;j++){
       const left=i*33+1,top=j*22-107;
       paint('#253944',left,top,17,20);paint('#2a3d48',left+18,top,13,12);
       paint('#253944',left+18,top+13,13,7);
     }
   }
-  paint('#415058',-174,-71,376,83);
-  paint('#276880',-174,-50,376,40);
-  paint('#1b2e36',-174,12,376,14);
-  paint('#96d2d5',-174,-50,376,.54);paint('#96d2d5',-174,-10,376,.54);
+  paint('#415058',west,-71,span,83);
+  paint('#276880',west,-50,span,40);
+  paint('#1b2e36',west,12,span,14);
+  paint('#96d2d5',west,-50,span,.54);paint('#96d2d5',west,-10,span,.54);
   for(const x of [-101,31,163]){
     paint('#a1aca8',x-6,-51,12,42);
     paint('#5e696c',x-5,-50,10,40);
@@ -55,9 +57,13 @@ export function drawAtlas(canvas:HTMLCanvasElement,at:Point,railTime:number){
   g.fillStyle='#ddf5f7';g.font='bold 5px sans-serif';g.textAlign='center';g.textBaseline='middle';
   g.fillText('C H I C A G O   R I V E R',-29,-29);
   g.fillText('N ↑',182,-82);
-  if(at.x> -174&&at.x<202){
+  if(at.x>west+4&&at.x<east-4){
     g.fillStyle='#fff';g.strokeStyle='#041b28';g.lineWidth=1.24;
     g.beginPath();g.arc(at.x,at.z,2.6,0,Math.PI*2);g.fill();g.stroke();
+  }else{
+    const d=at.x<west+4?-1:1,x=d<0?west+2:east-2;
+    g.fillStyle='#fff';g.beginPath();g.moveTo(x,at.z);
+    g.lineTo(x-d*6,at.z-4);g.lineTo(x-d*6,at.z+4);g.closePath();g.fill();
   }
   const stops=[-131,-56,-13,11,48,90,159];
   PLACES.forEach((place,i)=>{

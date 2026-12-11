@@ -161,6 +161,8 @@ function quay(parent:THREE.Object3D){
     add('block',brass,x,2.951,z,.253,.053,.292);
   }
   deck.flush();
+  // The long rail and contact shadows already read at street scale.
+  deck.batches.forEach(m=>m.castShadow=false);
 }
 
 /** Folded grass and coneflower heads share a single mesh and wind field. */

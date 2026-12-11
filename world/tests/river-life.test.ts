@@ -304,3 +304,27 @@ test('source position controls sound direction, attenuation and pitch',()=>{
   const pass=spatialMix(new Vector3(12,0,0),right,heading,18,7);
   assert.ok(pass.doppler<1&&pass.pan===1&&pass.level<approach.level);
 });
+
+test('a service robot steps out of a runner’s path and returns to its lane',async()=>{
+  const scene=new Scene(),world=createWorld(scene),crowd=createCrew(scene,world),d=new Dispatch();
+  const motor=await createMotor(world.colliders.concat(crowd.colliders),true);
+  try{
+    const [x,,z]=crowd.colliders[2].center;
+    let farthest=0;
+    motor.reset({x:x-8,z});
+    const runner=motor.position;
+    for(let i=0;i<390;i++){
+      crowd(i/60,1/60,runner,runner,d,0,false,true);
+      const [a,,b]=crowd.colliders[2].center;
+      farthest=Math.max(farthest,Math.abs(b-z));
+      motor.update(1/60,4.6,0);
+      assert.ok(Math.hypot(runner.x-a,runner.z-b)>.49);
+      for(const {center:[cx,cy,cz],half:[w,h,l],dynamic} of world.colliders){
+        if(dynamic||cy-h>1.76||cy+h<.04)continue;
+        assert.ok(Math.abs(cx-a)>w+.23||Math.abs(cz-b)>l+.208,'side step collided with street furniture');
+      }
+    }
+    assert.ok(farthest>.7&&runner.x>x+13,'visitor blocked on north bank');
+    assert.equal(crowd.colliders[2].center[2],z);
+  }finally{motor.dispose();}
+});

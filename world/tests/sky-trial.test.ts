@@ -10,10 +10,10 @@ function memory(value=''){
   return {getItem:()=>value,setItem:(_:string,s:string)=>{value=s;}};
 }
 
-test('all map locations allow flight and the full course fits the live flight controller at three frame rates',()=>{
+test('all map locations allow flight and the full course fits the live flight controller from 10 to 120 Hz',()=>{
   for(const place of PLACES)assert.ok(canLaunch(place.x));
   const times=[];
-  for(const hz of [20,60,120]){
+  for(const hz of [10,15,20,30,60,120]){
     const c=new PerspectiveCamera(58,390/844,.12,600);
     const flight=new SurveyFlight();
     flight.connect(c,0);
@@ -45,7 +45,8 @@ test('all map locations allow flight and the full course fits the live flight co
 test('the flight ghost interpolates through heading wrap and turns itself off outside the race',()=>{
   const frame=[0,720,-600,314,8,721,-600,-314];
   const store=memory(JSON.stringify({seconds:20,samples:Array(100).fill(frame).flat().concat(frame.slice(0,4))}));
-  const t=new SkyTrial(store),p=new Vector3();
+  const t=new SkyTrial(),p=new Vector3();
+  t.best=JSON.parse(store.getItem());
   const yaw=t.replay(.05,p)!;
   assert.ok(Math.abs(yaw-Math.PI)<.001);
   assert.deepEqual(p.toArray(),[.2,36.025,-30]);
@@ -85,4 +86,16 @@ test('landmark clockwork faces all four sides and respects reduced motion',()=>{
   assert.deepEqual(hands.instanceMatrix.array,before);
   update(400,700,1,false);
   assert.equal(scene.children[0].visible,false);
+});
+
+test('impossible stationary, teleporting and invalid heading replays are discarded',()=>{
+  for(const yaw of [0,1e308,315,.5]){
+    const samples=Array.from({length:201},(_,i)=>[0,720,-600,i%2?-yaw:yaw]).flat();
+    assert.equal(new SkyTrial(memory(JSON.stringify({seconds:20,samples}))).best,null);
+    for(let j=0;j<SKY_GATES.length;j++){
+      const g=SKY_GATES[j];
+      samples.splice(j*40,3,g.x*20,g.y*20,g.z*20);
+    }
+    assert.equal(new SkyTrial(memory(JSON.stringify({seconds:20,samples}))).best,null);
+  }
 });

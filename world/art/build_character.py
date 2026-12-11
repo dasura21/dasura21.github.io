@@ -567,7 +567,17 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
     for o in meshes[start:]:o['outfit']=prefix
 
 # Shared trousers/boots, connected at the pelvis and deforming through knees.
-loft('Trouser pelvis',[(.872,.153,.094,.005),(.919,.177,.109,.006),(.983,.161,.091,0)],trousers,fixed('Pelvis'),28,fold=.002)
+# Carry the inseam up into a curved seat. The bottom ring sits inside the
+# two thighs and the outside corners flex with each leg during a full stride.
+def seat_weight(p):
+    outward=min(1,abs(p.x)/.129)
+    level=max(0,min(1,(.956-p.z)/.073))
+    bend=(.16+.45*outward)*level
+    return {'Pelvis':1-bend,('Hip_R' if p.x<0 else 'Hip_L'):bend}
+loft('Trouser pelvis',[
+    (.856,.086,.017,.006),(.866,.119,.039,.008),(.878,.148,.061,.01),
+    (.898,.164,.088,.01),(.922,.170,.102,.008),(.955,.168,.099,.004),
+    (.983,.161,.091,0)],trousers,seat_weight,28,fold=.002)
 for side,x in [('R',-.103),('L',.103)]:
     loft('Trouser leg',[(.095,.054,.062,.008),(.117,.059,.065,.005),(.15,.065,.070,0),(.19,.059,.065,0),(.22,.068,.072,0),(.33,.073,.079,.006),(.41,.072,.082,.009),(.46,.068,.075,0),(.49,.073,.078,0),(.516,.067,.074,-.004),(.545,.073,.085,-.006),(.59,.075,.083,-.004),(.68,.085,.086,0),(.79,.091,.094,.004),(.87,.092,.100,.008),(.93,.086,.098,.004),(.96,.08,.093,0)],trousers,limb_weights(side),20,centre_x=x,fold=.0037)
     # Compression folds around the back of the knee and boot opening break

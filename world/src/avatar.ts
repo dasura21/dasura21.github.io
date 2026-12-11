@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import {gaitParameters,footPath,softMinimum,ease,WALK_DUTY,RUN_DUTY,WALK_STRIDE,RUN_STRIDE} from './gait.ts';
 
 import type {Footing} from './footing.ts';
-export interface AvatarMotion { footing?:Footing; travelX?:number;travelZ?:number;acceleration:number;turnRate:number;lookAhead?:number;grounded?:boolean;verticalVelocity?:number;preparation?:number;airTime?:number;heightAboveGround?:number}
+export interface Pivot {start:number;angle:number;steps:number;progress:number;}
+export interface AvatarMotion { pivot?:Pivot;footing?:Footing; travelX?:number;travelZ?:number;acceleration:number;turnRate:number;lookAhead?:number;grounded?:boolean;verticalVelocity?:number;preparation?:number;airTime?:number;heightAboveGround?:number}
 
 // Low-frequency tailoring stays in bind coordinates. It follows the garment
 // when skinned and complements the much finer Blender weave normals.
@@ -43,10 +44,10 @@ function tailor(m:THREE.MeshStandardMaterial,storm:{value:number}){
       float fold=max(max(knee,waist),elbows);
       float wrinkle=.18*fold*bend+.049*sin(q.y*33.+q.z*28.+q.x*72.+cuff*.42);
       float ao=(1.-smoothstep(.012,.080,abs(q.y-.944)))*step(q.y,.945);
-      float inseam=step(q.y,.94)*(1.-smoothstep(.02,.105,abs(q.x)));
+      float inseam=(1.-smoothstep(.89,.964,q.y))*(1.-smoothstep(.02,.105,abs(q.x)));
       float jacket=step(.946,q.y);
       float armhole=jacket*smoothstep(1.,1.34,q.y)*(1.-smoothstep(.01,.057,abs(abs(q.x)-.192)));
-      diffuseColor.rgb*=1.+wrinkle-.36*ao-.27*inseam-.28*armhole;
+      diffuseColor.rgb*=1.+wrinkle-.205*ao-.16*inseam-.28*armhole;
     `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
       vec3 viewDir=normalize(vViewPosition);
@@ -144,7 +145,7 @@ export function createAvatar(template: THREE.Group) {
   };
   return {
     root, setStorm,reset,solePivots:lastPivot,
-    gesture(){gestureTime=0;},
+    gesture(delay=0){gestureTime=-delay;},
     get phase(){return phase;},
     animate(time: number, speed: number, traveledDistance?: number, motion?: AvatarMotion) {
       const dt = previousTime === undefined ? 0 : Math.min(.1, Math.max(0, time - previousTime));
@@ -176,7 +177,8 @@ export function createAvatar(template: THREE.Group) {
       if(grounded&&!wasGrounded){landingTime=0;landingImpact=THREE.MathUtils.clamp(fallSpeed*.025,.04,.12);}
       else landingTime+=dt;
       fallSpeed=grounded?0:Math.max(fallSpeed,-(motion?.verticalVelocity??0));wasGrounded=grounded;
-      if(moving||!grounded||(motion?.preparation??0)>0){needsSettle=true;settling=false;stopTime=0;}
+      if(motion?.pivot){needsSettle=settling=false;stopTime=0;}
+      else if(moving||!grounded||(motion?.preparation??0)>0){needsSettle=true;settling=false;stopTime=0;}
       else{
         stopTime+=dt;
         if(needsSettle&&!settling&&stopTime>.07){
@@ -220,6 +222,15 @@ export function createAvatar(template: THREE.Group) {
       // stride. Foot targets below compensate for this pelvis translation.
       pelvis.position.z=pelvisForward+THREE.MathUtils.lerp(.018,.055,running)*gait;
       pelvis.position.x=pelvisSide+Math.sin(phase*Math.PI*2)*THREE.MathUtils.lerp(.008,.014,running)*gait;
+      // Pivot on one planted shoe and step the other around the body.
+      // Keep the support foot stationary in world coordinates, even while
+      // the pelvis shifts over it and the chest turns toward the speaker.
+      const pivot=motion?.pivot;
+      const step=pivot?Math.min(pivot.steps-1,Math.floor(pivot.progress)):0;
+      const swingLeg=pivot?(step+(pivot.angle>0?1:0))%2:0;
+      const uTurn=pivot?pivot.progress-step:0;
+      const weight=Math.sin(uTurn*Math.PI)**2;
+      pelvis.position.x+=weight*(swingLeg===0?.019:-.019);
       const upper=.44,lower=.425;
       // One continuous load/unload per footfall. Walking rises over the
       // planted leg; running compresses during support and rises toward flight.
@@ -247,6 +258,7 @@ export function createAvatar(template: THREE.Group) {
         const blend=ease(u);
         if(settling)pitch=THREE.MathUtils.lerp(settle.pitch,0,blend);
         pitch=THREE.MathUtils.lerp(pitch,.20,air);
+        if(pivot)pitch=0;
         const c = Math.cos(pitch), s = Math.sin(pitch);
         const support = Math.hypot(.020 * c, .124 * s);
         // Pivot around the heel/toe, not the ellipsoid's instantaneous lowest
@@ -314,6 +326,18 @@ export function createAvatar(template: THREE.Group) {
           foot.lateral=THREE.MathUtils.lerp(resumeLocal.x-hips[i].position.x-(pelvis.position.x-pelvisSide),foot.lateral,resumeBlend);
           foot.height=Math.max(ankleHeight,THREE.MathUtils.lerp(resumeLocal.y,foot.height,resumeBlend));
         }
+        if(pivot){
+          const {start,angle,steps}=pivot;
+          const swing=i===swingLeg;
+          const index=swing?THREE.MathUtils.lerp(Math.max(0,step-1),Math.min(steps-1,step+1),ease(uTurn)):step;
+          const relative=start+angle*index/(steps-1)-root.rotation.y;
+          const c=Math.cos(relative),s=Math.sin(relative),width=hips[i].position.x;
+          foot.yaw=relative;
+          foot.lateral=width*(c-1)-.025*s-(pelvis.position.x-pelvisSide);
+          foot.z=-width*s-.025*c-pelvis.position.z;
+          foot.height=ankleHeight+(swing?.062*weight:0);
+          locked[i]=false;correctiveLift[i]=0;
+        }
         // Near the ground, an unplanted foot that must travel sideways needs
         // clearance. Measure the intended sole pivot in world space, including
         // body yaw and the actual restart/stop target, before solving the leg.
@@ -329,7 +353,7 @@ export function createAvatar(template: THREE.Group) {
         }
         const correcting=earlyRelease[i]||Math.abs(motion?.turnRate??0)>.1||settling||resumeAge<.20||Math.abs(motion?.acceleration??0)>.65;
         const pivotSpeed=poseReady&&dt>0?Math.hypot(localContact.x-lastPivot[i].x,localContact.z-lastPivot[i].z)/dt:0;
-        const targetClearance=correcting&&!locked[i]&&grounded?Math.min(.050,Math.max(0,pivotSpeed-.2)*.028):0;
+        const targetClearance=!pivot&&correcting&&!locked[i]&&grounded?Math.min(.050,Math.max(0,pivotSpeed-.2)*.028):0;
         correctiveLift[i]=THREE.MathUtils.damp(correctiveLift[i],targetClearance,targetClearance>correctiveLift[i]?60:26,dt);
         const contactWeight=planted&&locked[i]?0:ease((1-cycle)/.016);
         foot.height=Math.max(foot.height,ankleHeight+correctiveLift[i]*contactWeight);

@@ -4,7 +4,7 @@ import { SPAWN, type CollisionBox } from './contracts.ts';
 import { PlayerInput, movementVector } from './input.ts';
 import {Footing,pavingHeight} from './footing.ts';
 import {cluster} from './scenery.ts';
-import { createAvatar } from './avatar.ts';
+import { createAvatar,type AvatarMotion } from './avatar.ts';
 import {GRAVITY,JUMP_SPEED,PREPARATION_TIME,jumpPreparation} from './jump.ts';
 
 const capsuleRadius = 0.29;
@@ -232,8 +232,7 @@ export async function createPlayer(
   let visualSpeed = 0;
   let turnVelocity = 0;
   let partner:{x:number;z:number}|undefined;
-  let greetingTime=0;
-  const bodyMotion={footing,travelX:0,travelZ:0,lookAhead:0,acceleration:0,turnRate:0,grounded:true,verticalVelocity:0,preparation:0,airTime:0,heightAboveGround:0};
+  const bodyMotion:AvatarMotion={footing,travelX:0,travelZ:0,lookAhead:0,acceleration:0,turnRate:0,grounded:true,verticalVelocity:0,preparation:0,airTime:0,heightAboveGround:0};
 
   function limitCamera(candidate: THREE.Vector3) {
     direction.subVectors(candidate, target);
@@ -280,7 +279,11 @@ export async function createPlayer(
     get phase(){return avatar.phase;},
     get grounded(){return motor.grounded;},
     get facing(){return avatar.root.rotation.y;},
-    gesture(target){partner=target;greetingTime=1.25;avatar.gesture();},
+    gesture(target){
+      partner=target;
+      delete bodyMotion.pivot;
+      if(!target)avatar.gesture();
+    },
     update(dt, time) {
       dt = Math.min(0.1, Math.max(0, dt));
       const move = input.getMove();
@@ -310,11 +313,34 @@ export async function createPlayer(
       const yaw = avatar.root.rotation.y;
       bodyMotion.lookAhead = enabled && Math.hypot(velocity.x, velocity.z) > .15
         ? THREE.MathUtils.clamp(headingError(yaw, velocity.x, velocity.z), -.72, .72) : 0;
-      greetingTime-=dt;
-      if(greetingTime<=0||Math.hypot(move.x,move.forward)>.075)partner=undefined;
-      if (actualSpeed > .05||partner) {
-        const error=partner?headingError(yaw,partner.x-position.x,partner.z-position.z):headingError(yaw,dx,dz);
-        if(partner)bodyMotion.lookAhead=THREE.MathUtils.clamp(error,-.7,.7);
+      if(Math.hypot(move.x,move.forward)>.075||!motor.grounded){
+        if(partner&&!bodyMotion.pivot)avatar.gesture();
+        partner=undefined;
+        delete bodyMotion.pivot;
+      }
+      if(!partner)delete bodyMotion.pivot;
+      if(partner&&actualSpeed<.035&&visualSpeed<.17&&!bodyMotion.pivot){
+        const angle=headingError(yaw,partner.x-position.x,partner.z-position.z);
+        if(Math.abs(angle)<.09){
+          partner=undefined;avatar.gesture();
+        }else{
+          const steps=1+Math.ceil(Math.abs(angle)/.86);
+          bodyMotion.pivot={start:yaw,angle,steps,progress:0};
+          avatar.gesture(.143*steps);
+        }
+      }
+      if(bodyMotion.pivot){
+        const p=bodyMotion.pivot;
+        p.progress=Math.min(p.steps,p.progress+dt/.223);
+        const t=p.progress/p.steps;
+        const heading=p.start+p.angle*(t-Math.sin(2*Math.PI*t)*.064);
+        avatar.root.rotation.y=heading;
+        bodyMotion.turnRate=dt>0?(heading-yaw)/dt:0;
+        bodyMotion.lookAhead=THREE.MathUtils.clamp(p.start+p.angle-heading,-.7,.7);
+        turnVelocity=0;
+        if(p.progress===p.steps)partner=undefined;
+      }else if(actualSpeed>.05){
+        const error=headingError(yaw,dx,dz);
         const targetRate = THREE.MathUtils.clamp(error * 9, -5.2, 5.2);
         const nextRate = THREE.MathUtils.damp(turnVelocity, targetRate, 16, dt);
         let change = (turnVelocity + nextRate) * .5 * dt;
@@ -382,7 +408,7 @@ export async function createPlayer(
     setStorm(value) { avatar.setStorm(value); },
     setColliders(value) { motor.setColliders(value);footing.setColliders(value); },
     reset(place) {
-      motor.reset(place);partner=undefined;
+      motor.reset(place);partner=undefined;delete bodyMotion.pivot;
       input.resetView();
       avatar.root.position.copy(renderPosition);
       faceRiver(place);

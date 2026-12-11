@@ -1,3 +1,4 @@
+import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 
 // Distant city blocks frame the view from the drone. One instanced mesh covers
@@ -24,6 +25,7 @@ export function createOuterSkyline(parent:THREE.Object3D){
   };
   const blocks=new THREE.InstancedMesh(new THREE.BoxGeometry(),material,columns*rows);
   blocks.name='Distant Chicago blocks';blocks.receiveShadow=false;parent.add(blocks);
+  reflectInRiver(blocks);
   const transform=new THREE.Object3D(),tone=new THREE.Color();
   let last=Infinity;
   function sample(x:number,z:number){const n=Math.sin(x*31.7+z*77.3)*43758.54;return n-Math.floor(n);}

@@ -19,11 +19,21 @@ function readLap(storage?:Save):Lap|null{
     const lap=JSON.parse(raw);
     if(!Number.isFinite(lap.seconds)||lap.seconds<20||lap.seconds>recordLimit||!Array.isArray(lap.samples)
       ||lap.samples.length!==stride*(1+Math.floor(lap.seconds*hz)))return null;
+    let next=0;
+    const pos=new THREE.Vector3();
+    const last=new THREE.Vector3();
     for(let i=0;i<lap.samples.length;i+=stride){
       const [x,y,z,yaw]=lap.samples.slice(i,i+stride);
-      if(![x,y,z,yaw].every(Number.isFinite)||x<AIRSPACE.west*20||x>AIRSPACE.east*20
+      if(![x,y,z,yaw].every(Number.isSafeInteger)||Math.abs(yaw)>314||x<AIRSPACE.west*20||x>AIRSPACE.east*20
         ||z<AIRSPACE.north*20||z>AIRSPACE.south*20||y<35*20||y>83*20)return null;
+      pos.set(x*.05,y*.05,z*.05);
+      // A sample can fall one tenth of a second either side of a gate.
+      // At full boost with wind the vehicle moves under 3 m in that time.
+      if(i&&pos.distanceToSquared(last)>3.15**2)return null;
+      if(next<SKY_GATES.length&&pos.distanceToSquared(SKY_GATES[next])<(radius+3.15)**2)next++;
+      last.copy(pos);
     }
+    if(next!==SKY_GATES.length)return null;
     return lap;
   }catch{return null;}
 }

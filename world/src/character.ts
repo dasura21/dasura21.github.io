@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createAvatar } from './avatar.ts';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {loadModelAsset} from './assets.ts';
 import {sampleJump,PREPARATION_TIME,FLIGHT_TIME} from './jump.ts';
 
 try {
@@ -18,7 +18,7 @@ try {
   scene.add(new THREE.HemisphereLight(0xe6f3ff,0x6b6656,1.4));
   const key=new THREE.DirectionalLight(0xffecd2,2.5);key.position.set(-3,5,5);scene.add(key);
   const rim=new THREE.DirectionalLight(0xc8e2ff,2);rim.position.set(3,3,-3);scene.add(rim);
-  const model=await new GLTFLoader().loadAsync(new URL('./models/character.glb',document.baseURI).href);
+  const model=await loadModelAsset('character');
   const avatar=createAvatar(model.scene);avatar.root.rotation.y=-.2;scene.add(avatar.root);
   const floor=new THREE.Mesh(new THREE.CylinderGeometry(.52,.55,.035,64),new THREE.MeshStandardMaterial({color:0xb9c3b6,roughness:.9}));
   floor.position.y=-.025;scene.add(floor);

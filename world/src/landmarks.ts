@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {reflectInRiver} from './river-layer.ts';
 import {cluster,TAU} from './scenery.ts';
 
 /**
@@ -151,7 +152,7 @@ export function createLandmarks(parent:THREE.Object3D){
   }
   skin.computeVertexNormals();
   const volume=new THREE.Mesh(skin,curtain);
-  volume.position.set(-47,0,-132);volume.name='875 North Michigan · taper';group.add(volume);
+  volume.position.set(-47,0,-132);volume.name='875 North Michigan · taper';reflectInRiver(volume);group.add(volume);
   for(let j=0;j<4;j++){
     const m=frame(-47,0,-132,j*TAU/4);
     const front=(t:number)=>(j%2?15:13)-6.5*t;

@@ -1,3 +1,4 @@
+import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 
 export type BuildingKind = 'Limestone'|'Brick'|'Glass'|'PortalPink'|'PortalRed';
@@ -145,6 +146,7 @@ export function createArchitecture(scene:THREE.Scene,template:THREE.Group){
       });
     }
   }
+  reflectInRiver(root);
   const transform=new THREE.Object3D(),matrix=new THREE.Matrix4();
   let buildings:BuildingSpec[]=[],cellX=Infinity,cellZ=Infinity,dirty=true,nearDistance=180;
   const counts=new Map<typeof batches[number],number>();
@@ -166,7 +168,7 @@ export function createArchitecture(scene:THREE.Scene,template:THREE.Group){
     for(const batch of batches){batch.mesh.count=counts.get(batch)!;batch.mesh.instanceMatrix.needsUpdate=true;batch.mesh.computeBoundingBox();batch.mesh.computeBoundingSphere();}
   }
   return {root,
-    setLowQuality(value:boolean){nearDistance=value?110:180;dirty=true;},
+    setLowQuality(value:boolean){nearDistance=value?88:180;dirty=true;},
     setBuildings(value:BuildingSpec[]){buildings=value;dirty=true;},update,
     setMood(storm:number){
       const blend=THREE.MathUtils.clamp(storm,0,1);dusk.value=blend;

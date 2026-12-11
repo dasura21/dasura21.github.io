@@ -28,7 +28,7 @@ const matrix=(shape:THREE.Object3D,x:number,y:number,z:number,yaw:number,pitch=0
   if(base)shape.matrix.premultiply(base);
   return shape.matrix;
 };
-export function createCrew(scene:THREE.Scene){
+export function createCrew(scene:THREE.Scene,environment?:{colliders:readonly CollisionBox[]}){
   const colliders=routes.map((_,i):CollisionBox=>{
     const p=patrol(i,0);
     return {center:[p.x,.87,p.z],half:[.23,.87,.208],dynamic:true};
@@ -41,6 +41,14 @@ export function createCrew(scene:THREE.Scene){
   const angles=CREW.map(()=>-Math.PI*.45);
   const waves=CREW.map(()=>0);
   const clocks=routes.map(()=>0);
+  const passing=routes.map(()=>({side:0,target:0,heading:0,steps:0}));
+  // A passing space lasts until the visitor has cleared the original line.
+  // Sweep the whole move so a robot can't step through furniture or a railing.
+  function available(i:number,x:number,z:number,dx:number,dz:number){
+    const clear=({center:[a,y,b],half:[w,h,d]}:CollisionBox)=>y-h>1.77||y+h<.04||
+      Math.abs(x+.5*dx-a)>w+.27+.5*Math.abs(dx)||Math.abs(z+.5*dz-b)>d+.27+.5*Math.abs(dz);
+    return (!environment||environment.colliders.every(clear))&&colliders.every((box,n)=>n===i||clear(box));
+  }
   const white=[0xeff6ed,0xaccbd4,0xe2d8c2,0x767e87];
   function animate(index:number,x:number,z:number,yaw:number,look:number,walk:number,phase:number,wave:number,time:number,paint:number,full:boolean,storm:number){
     const visitor=index>=CREW.length, ceramic=visitor?white[index%4]:shell;
@@ -133,16 +141,40 @@ export function createCrew(scene:THREE.Scene){
       if(d<(low?54:90))animate(i,x,z,angles[i],Math.sin(diff)*.48,0,0,waves[i],time,bot.paint,d<23,storm);
     }
     for(let i=0;i<routes.length;i++){
-      const {x,z,yaw,phase,walk}=patrol(i,clocks[i]);
+      const p=patrol(i,clocks[i]),pass=passing[i];
+      const horizontal=routes[i][0]!==routes[i][2];
+      const along=horizontal?visitor.x-p.x:visitor.z-p.z;
+      const across=horizontal?visitor.z-p.z:visitor.x-p.x;
+      const dist=Math.hypot(along,across);
+      if(pass.target&&dist>3.5)pass.target=0;
+      if(!pass.target&&!pass.side&&Math.abs(across)<.67&&Math.abs(along)>.41&&dist<2.95){
+        const away=across>0?-1:1;
+        for(const offset of [away*1.08,-away*1.08,away*.79]){
+          if(Math.abs(across-offset)<.78)continue;
+          if(!available(i,p.x,p.z,horizontal?0:offset,horizontal?offset:0))continue;
+          pass.target=offset;break;
+        }
+      }
+      const delta=THREE.MathUtils.clamp(pass.target-pass.side,-1.47*dt,1.47*dt);
+      const travel=Math.hypot(along,across-pass.side-delta);
+      const sidestep=travel<.64&&travel<Math.hypot(along,across-pass.side)?0:delta;
+      pass.side+=sidestep;
+      pass.steps+=Math.abs(sidestep)/1.28;
+      const x=p.x+(horizontal?0:pass.side),z=p.z+(horizontal?pass.side:0);
       const center=colliders[i].center;
       center[0]=x;center[2]=z;
       const d=Math.hypot(eye.x-x,eye.z-z,eye.y);
       const near=Math.hypot(x-visitor.x,z-visitor.z);
-      const pace=THREE.MathUtils.smoothstep(near,.75,1.95);
+      const pace=pass.side||pass.target||sidestep?0:THREE.MathUtils.smoothstep(near,.75,1.95);
       clocks[i]+=dt*pace;
+      const direction=sidestep?Math.atan2(horizontal?0:sidestep,horizontal?sidestep:0)-p.yaw:0;
+      const turn=Math.atan2(Math.sin(direction),Math.cos(direction));
+      pass.heading=THREE.MathUtils.damp(pass.heading,turn,10,dt);
+      const yaw=p.yaw+pass.heading,phase=p.phase+pass.steps;
+      const walk=sidestep?1:p.walk*pace;
       if(d>(low?43:84))continue;
       const look=near<5?Math.sin(Math.atan2(visitor.x-x,visitor.z-z)-yaw)*.6:0;
-      animate(i+3,x,z,yaw,look,walk*pace,phase,0,time,[0x65a3ab,0xfdb952,0x659de1][i%3],d<(low?10:21),storm);
+      animate(i+3,x,z,yaw,look,walk,phase,0,time,[0x65a3ab,0xfdb952,0x659de1][i%3],d<(low?10:21),storm);
     }
     // Shopkeepers turn toward the visitor from behind their counters.
     if(Math.abs(eye.x+130)<70)for(const [i,x] of [-110,-124,-136,-150].entries()){

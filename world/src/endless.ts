@@ -1,3 +1,4 @@
+import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 import type { CollisionBox } from './contracts.ts';
 import type { BuildingSpec } from './architecture.ts';
@@ -114,8 +115,8 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
   for(const part of parts){const key=part.shape+part.material.uuid;const list=grouped.get(key)??[];list.push(part);grouped.set(key,list);}
   const batches=[...grouped.values()].map(list=>{
     const mesh=new THREE.InstancedMesh(geometries[list[0].shape],list[0].material,list.length*CITY_POOL_SIZE);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.castShadow=list[0].material!==palette.windows;mesh.receiveShadow=true;
-    root.add(mesh);return {mesh,parts:list};
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.castShadow=list[0].material===palette.dark||list[0].material===palette.stone;mesh.receiveShadow=true;
+    reflectInRiver(mesh);root.add(mesh);return {mesh,parts:list};
   });
   const proxyMaterial=new THREE.MeshBasicMaterial({visible:false});
   const proxySlots=Array.from({length:CITY_POOL_SIZE},()=>cameraBoxes.map(box=>{

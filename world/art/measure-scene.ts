@@ -1,0 +1,46 @@
+// Inspect the geometric cost of the starting camera independently of GPU
+// speed. Count submitted geometry, including instances, before rasterization.
+import * as THREE from 'three';
+import {createWorld} from '../src/world.ts';
+import {createCrew} from '../src/crew.ts';
+import {createSurveyAircraft} from '../src/survey-flight.ts';
+import {Dispatch} from '../src/missions.ts';
+import {createDispatchScene} from '../src/dispatch-scene.ts';
+import {loadModel} from '../tests/load-model.ts';
+import type {WorldAssets} from '../src/assets.ts';
+const names=['nature','drone','train','cybercab','cybertruck','semi','starship','tower','architecture'] as const;
+const assets=Object.fromEntries(await Promise.all(names.map(async n=>[n,await loadModel(n)]))) as unknown as WorldAssets;
+const scene=new THREE.Scene();
+const world=createWorld(scene,assets);
+const crew=createCrew(scene),missions=new Dispatch(),dispatch=createDispatchScene(scene,missions);
+const {aircraft}=createSurveyAircraft();scene.add(aircraft);
+const camera=new THREE.PerspectiveCamera(61,390/844,.12,600);
+const origin=new THREE.Vector3(10.8,0,-7.74);
+const sun=new THREE.OrthographicCamera(-24,24,24,-24,1,180);
+for(const eye of [origin,new THREE.Vector3(-38,0,15.5),new THREE.Vector3(25,58,-31)]){
+  camera.position.set(eye.x-4.94,eye.y+2.33,eye.z+1.1);
+  camera.lookAt(eye.x,eye.y+1.45,eye.z);
+  sun.position.set(eye.x+94,eye.y+43,eye.z-44);sun.lookAt(eye);
+  world.setLowQuality(true);
+  world.update(0,0,origin,0,eye);crew(0,0,eye,origin,missions,0,false,true);
+  dispatch(0,0,0,eye,aircraft.position,eye.y>0,false);
+  scene.updateMatrixWorld(true);
+  sun.updateMatrixWorld();camera.updateMatrixWorld();
+  const volume=(c:THREE.Camera)=>new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
+  const primary=volume(camera),shadow=volume(sun);
+  type Load={name:string;items:number;direct:number;depth:number};
+  const rows:Record<string,Load>={};
+  scene.traverseVisible(m=>{
+    if(!(m instanceof THREE.Mesh)||Array.isArray(m.material)||!m.material.visible)return;
+    const faces=(m.geometry.index?.count??m.geometry.getAttribute('position').count)/3*(m instanceof THREE.InstancedMesh?m.count:1);
+    const name=m.name||m.parent?.name||m.material.name||'other';
+    const item=rows[name]??(rows[name]={name,items:0,direct:0,depth:0});
+    if(!m.frustumCulled||primary.intersectsObject(m)){item.direct+=faces;item.items++;}
+    if(m.castShadow&&(!m.frustumCulled||shadow.intersectsObject(m)))item.depth+=faces;
+  });
+  const sorted=Object.values(rows).sort((a,b)=>(b.direct+b.depth)-(a.direct+a.depth));
+  console.log('Eye',eye.toArray(),'calls, triangles in color and depth (excludes avatar, UI, reflection and sky)',
+    ['items','direct','depth'].map(k=>sorted.reduce((sum,v)=>sum+(v[k] as number),0)));
+  if(!process.argv.includes('--brief'))console.table(sorted.slice(0,16));
+}

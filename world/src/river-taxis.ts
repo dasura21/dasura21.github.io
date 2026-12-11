@@ -1,3 +1,4 @@
+import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 import { cluster } from './scenery.ts';
 import { railLength, sampleRail } from './transit.ts';
@@ -16,6 +17,7 @@ const navy=0x122734, windowTint=0x193f50, ivory=0xfffae6, gold=0xffb123, silver=
 
 export function createRiverTaxis(scene:THREE.Scene){
   const craft=cluster(scene,'Electric water taxis',{round:34,block:164,rod:32,light:54,glow:28},true);
+  reflectInRiver(craft.group);
   const {add,glow}=craft;
   const root=new THREE.Object3D(),ahead=new THREE.Vector3();
   const position=new THREE.Vector3(),dir=new THREE.Vector3(),tip=new THREE.Vector3();

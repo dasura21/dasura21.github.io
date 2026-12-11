@@ -202,7 +202,7 @@ export class Dispatch {
     // At transfer start the flight controller locks the airframe exactly over
     // the pad. Menus or returning to David suspend the physical transfer.
     if(planar(position,pad.point)>.28||Math.abs(position.y-pad.point.y)>.08||speed>.65)return false;
-    this.transfer+=Math.min(.05,seconds);
+    this.transfer+=Math.min(.1,seconds);
     if(this.transfer+1e-8<DOCK_TIME)return false;
     this.transfer=0;
     if(!this.freight){

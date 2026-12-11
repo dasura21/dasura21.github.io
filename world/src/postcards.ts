@@ -23,13 +23,7 @@ export function installPostcards(button: HTMLButtonElement, frame: HTMLCanvasEle
       ink.fillStyle = '#bed3c9';
       ink.font = Math.round(font * .76) + 'px sans-serif';
       ink.fillText(caption(), font, pictureHeight + font * 2.85);
-      const blob = await new Promise<Blob | null>(resolve => card.toBlob(resolve, 'image/jpeg', .9));
-      if (!blob) throw new Error('Image unavailable');
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.download = 'dasura-2047-postcard.jpg'; link.href = url;
-      document.body.append(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      await saveJPEG(card,'dasura-2047-postcard');
       button.textContent = 'Save another postcard';
     } catch {
       button.textContent = 'Postcard unavailable · try again';
@@ -37,4 +31,14 @@ export function installPostcards(button: HTMLButtonElement, frame: HTMLCanvasEle
       button.disabled = false;
     }
   });
+}
+
+export async function saveJPEG(canvas:HTMLCanvasElement,filename:string){
+  const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',.94));
+  if(!blob)throw new Error('Image unavailable');
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.download=filename+'.jpg';link.href=url;
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }

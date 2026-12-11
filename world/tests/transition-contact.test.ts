@@ -159,6 +159,31 @@ test('landings release tuck before contact and the skinned shoes clear the next 
     for(let i=0;i<75;i++)player.update(1/60,f++/60);
     assert.ok(Math.cos(player.facing)>.99,'turn toward a conversation partner');
     assert.ok(Math.hypot(player.position.x-x,player.position.z-z)<.02,'a wave must not displace the character');
+    const ankles=['Ankle_R','Ankle_L'].map(name=>root.getObjectByName(name)!);
+    for(const hz of [20,60,120])for(const angle of [.33,-1.72,Math.PI]){
+      player.reset({x:17,z:-6.86,yaw:-Math.PI*.5-angle});
+      for(let i=0;i<15;i++)player.update(1/hz,f++/hz);
+      const from=ankles.map(b=>b.getWorldPosition(new THREE.Vector3()));
+      const previous=from.map(v=>v.clone());
+      const highs=[0,0];
+      let sliding=0,last=0;
+      player.gesture({x:18.4,z:-6.86});
+      for(let i=0;i<1.5*hz;i++){
+        player.update(1/hz,f++/hz);
+        const speeds=ankles.map((bone,j)=>{
+          const p=bone.getWorldPosition(new THREE.Vector3());
+          highs[j]=Math.max(highs[j],p.y-from[j].y);
+          const speed=Math.hypot(p.x-previous[j].x,p.z-previous[j].z)*hz;
+          previous[j].copy(p);
+          return speed;
+        });
+        sliding=Math.max(sliding,Math.min(...speeds));
+        last=Math.max(...speeds);
+      }
+      assert.ok(highs.every(h=>h>.048),'both shoes must step in a turn '+highs);
+      assert.ok(sliding<.048,'a supporting foot must stay planted '+sliding);
+      assert.ok(last<.02&&Math.sin(player.facing)>.999,'finish and stick the turn');
+    }
   }finally{
     player.dispose();
     for(const [key,value] of originals)if(value)Object.defineProperty(globalThis,key,value);else Reflect.deleteProperty(globalThis,key);

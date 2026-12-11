@@ -69,10 +69,35 @@ test('river reflection caches matching projection, refreshes streamed positions,
     assert.equal(target.height, 256);
     draw();
     assert.equal(captures, 4, 'resized reflection was not invalidated');
+    assert.equal(river.mesh.getReflectionCamera(camera).layers.mask,2);
+    assert.equal(camera.layers.mask,1,'the primary camera must keep all street details');
     river.update(.08, 0, player);
     draw();
     assert.equal(captures, 4, 'low quality ignored its 15 Hz capture interval');
 
+    for(let i=1;i<=120;i++){
+      camera.position.x+=76/30;
+      camera.updateMatrixWorld();
+      river.update(.041+i/30,0,player);
+      draw();
+    }
+    assert.equal(captures,64,'a fast train bypassed the 15 Hz budget');
+    for(const zoom of [4,1]){
+      const previous=waterProjection();
+      camera.zoom=zoom;
+      camera.updateProjectionMatrix();
+      river.invalidate();
+      draw();
+      assert.notDeepEqual(previous,waterProjection(),'photo zoom retained stale projection');
+    }
+    function waterProjection(){return river.mesh.material.uniforms.textureMatrix.value.clone();}
+    assert.equal(captures,66);
+    camera.position.set(10.8,2,-7.74);
+    camera.lookAt(10.8,1,20);camera.updateMatrixWorld();
+    river.invalidate();draw();
+    assert.equal(captures,66,'computed an entire mirror scene with the river behind the observer');
+    camera.lookAt(10.8,1,-30);camera.updateMatrixWorld();draw();
+    assert.equal(captures,67,'mirror did not recover immediately on return');
     river.setReducedMotion(true);
     river.update(20, .5, player);
     assert.equal(river.mesh.material.uniforms.time.value, 0);
