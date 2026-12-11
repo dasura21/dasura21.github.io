@@ -1,3 +1,4 @@
+import {canvasDocument} from './canvas-fixture.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -60,7 +61,7 @@ import {createWorld} from '../src/world.ts';
 
 test('distinct clear-tunnel routes stay outside actual central and repeated building geometry',()=>{
   const oldDocument=Object.getOwnPropertyDescriptor(globalThis,'document');
-  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement(){return {width:0,height:0,getContext(){return {fillRect(){},fillText(){}};}};}}});
+  Object.defineProperty(globalThis,'document',{configurable:true,value:canvasDocument});
   try{
     const scene=new THREE.Scene();createWorld(scene);scene.updateMatrixWorld(true);
     const bounds:THREE.Box3[]=[],instance=new THREE.Matrix4(),matrix=new THREE.Matrix4();

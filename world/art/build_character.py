@@ -47,8 +47,8 @@ def material(name,color,roughness=.7,texture_kind=None,scale=1):
     return m
 skin=material('Skin warm natural',(.59,.38,.29),.66,'skin',3)
 hair=material('Sandy blonde hair',(.40,.29,.14),.88,'hair',2)
-eye=material('Eye ivory',(.314,.308,.266),.44)
-iris=material('Grey blue iris',(.027,.068,.079),.37)
+eye=material('Eye ivory',(.268,.248,.218),.48)
+iris=material('Grey blue iris',(.023,.052,.061),.305)
 dark=material('Deep detail',(.025,.026,.026),.75)
 trousers=material('Charcoal woven trousers',(.059,.071,.083),.8,'shell',12)
 shoe=material('Charcoal trail shoe',(.055,.065,.077),.67)
@@ -214,8 +214,11 @@ def anatomy(p):
     jaw=math.exp(-((z-1.608)/.024)**2)
     x*=1+.052*jaw+.036*math.exp(-((z-1.652)/.027)**2)
     # A relaxed upper lid over blue-grey eyes and wider cheekbones.
-    orbit=math.exp(-((abs(x)-.032)/.020)**4-((z-1.691)/.011)**2)*front
-    z+=orbit*(-(z-1.691)*.16+.00076*(abs(x)-.032)/.015+.0002)
+    orbit=math.exp(-((abs(x)-.032)/.020)**4-((z-1.692)/.013)**2)*min(1,front*1.85)
+    z+=orbit*(-(z-1.692)*.255+.00117*(abs(x)-.032)/.015-.00015)
+    # A shallow brow shelf casts a natural lid shadow, with slight asymmetry.
+    y-=.0024*math.exp(-((abs(x)-.031)/.026)**4-((z-1.707)/.008)**2)*front
+    z+=.00064*math.tanh(x*80)*math.exp(-((z-1.694)/.041)**2)*front
     y+=.002*jaw*front*min(1,abs(x)/.055)
     y-=.0017*math.exp(-((z-1.680)/.029)**2-(x/.011)**2)*front
     # Neutral, fuller lips and gently lifted corners replace the template frown.
@@ -259,15 +262,15 @@ for side in [-1,1]:
     centre_eye=joint_centre('joint-l-eye' if side>0 else 'joint-r-eye');ex,ey,ez=anatomy(centre_eye)
     ellipsoid('Anatomical eyeball',(ex,ey,ez-.0028),(.0139,.0119,.0123),eye,fixed('Head'),20,12)
     # Iris discs sit on the spherical corneal surface; lids cover their rim.
-    ex+=side*.00155
-    ellipsoid('Iris',(ex,ey-.01167,ez-.0024),(.00618,.00105,.00625),iris,fixed('Head'),20,8)
-    ellipsoid('Pupil',(ex,ey-.01265,ez-.0024),(.00285,.00045,.00285),dark,fixed('Head'),14,7)
+    ex+=side*.00092
+    ellipsoid('Iris',(ex,ey-.01167,ez-.0024),(.00642,.00105,.00656),iris,fixed('Head'),20,8)
+    ellipsoid('Pupil',(ex,ey-.01265,ez-.0024),(.00316,.00045,.00316),dark,fixed('Head'),14,7)
     ellipsoid('Small corneal catchlight',(ex-.00163,ey-.01293,ez-.00069),(.00063,.00029,.00061),eye,fixed('Head'),8,4)
     # Lower, mostly straight brows match the reference; individual short strokes
     # break up the edge without the former drawn-on raised eyebrow tube.
     for i in range(58):
-        u=i/57;x=side*(.015+u*.041);z=ez+.012+.0034*math.sin(u*math.pi*.89)-.0017*u+random.uniform(-.0007,.0007)
-        length=random.uniform(.0028,.0051)*(1-u*.50);y=surface(x,z)-.0006
+        u=i/57;x=side*(.015+u*.041);z=ez+.0113+.0041*math.sin(u*math.pi*.87)-.0029*u+random.uniform(-.00097,.00097)
+        length=random.uniform(.0027,.0056)*(1-u*.51);y=surface(x,z)-.0006
         sweep=side*(.0007+.0027*u)
         curve('Brow strand',[(x,y,z-.0012),(x+sweep*.45,y-.0004,z+length*.55),(x+sweep,y-.0002,z+length)],.00040,hair,fixed('Head'),3)
 
@@ -323,8 +326,8 @@ for j in range(512):
         alpha=max(alpha,min(1,2.4*max(0,1-abs(u-.5)/(.44*(1-t*.64)))*(1-t*.45)))
         alpha*=min(1,t*12+.65)
         shade=.88+.12*math.sin(i*1.7+j*.04)+.08*math.sin(i*.16)+.06*math.sin(i*.043+j*.009)
-        root_tone=.825+.337*t
-        pix.extend((.674*shade*root_tone,.551*shade*root_tone,.355*shade*root_tone,alpha))
+        root_tone=.673+.457*t
+        pix.extend((.685*shade*root_tone,.561*shade*root_tone,.389*shade*root_tone,alpha))
 image.pixels[:]=pix;image.update();image.pack();nodes=cardmat.node_tree.nodes;bsdf=nodes.get('Principled BSDF');tex=nodes.new('ShaderNodeTexImage');tex.image=image
 cardmat.node_tree.links.new(tex.outputs['Color'],bsdf.inputs['Base Color'])
 cut=nodes.new('ShaderNodeMath');cut.operation='GREATER_THAN';cut.inputs[1].default_value=.42
@@ -335,7 +338,7 @@ cardmat.alpha_threshold=.42
 # Textured crown strands break the silhouette above the opaque short-hair base.
 # Most point toward the back/crown, with a few irregular short front locks.
 rng=random.Random(2047)
-for i in range(403):
+for i in range(390):
     angle=rng.uniform(0,math.tau);rad=math.sqrt(rng.random())
     x=math.sin(angle)*.074*rad;y=-.01+math.cos(angle)*.091*rad
     hit,root_normal,_,_=bvh.ray_cast(Vector((x,y,2)),Vector((0,0,-1)),.6)
@@ -347,7 +350,7 @@ for i in range(403):
     front=max(0,min(1,(-y-.005)/.057))
     top=max(0,min(1,(hit.z-1.743)/.046))
     width=rng.uniform(.016,.029)*(1 if i<332 else .43)
-    length=rng.uniform(.034,.064)*(.73+.27*top)
+    length=rng.uniform(.036,.063)*(.73+.27*top)*(.98-.045*front)
     drift=-.16+.21*math.cos(71*y+64*x)+rng.uniform(-.42,.43)
     side_flow=max(0,min(1,(abs(x)-.04)/.023))
     back_flow=max(0,min(1,(y-.009)/.035))
@@ -356,7 +359,7 @@ for i in range(403):
     direction-=root_normal*direction.dot(root_normal);direction.normalize()
     across=direction.cross(root_normal).normalized()
     lift=(.003+.026*top**1.92)*rng.uniform(.68,1.1)*(.97-.47*max(side_flow,back_flow))
-    if i>=332:lift*=1.22
+    if i>=332:lift*=1.09
     skew=rng.uniform(-.009,.011)
     roll=rng.uniform(-.33,.33)
     bend=rng.uniform(.52,.90)
@@ -438,20 +441,8 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
     def on_back(x,z,offset=.0024):
         hit=jacket_surface.ray_cast(Vector((x,.3,z)),Vector((0,-1,0)),.6)[0]
         return (x,hit.y+offset if hit else .12,z)
-    # A stitched mountain label at the rear shoulder and a visible placket
-    # binding. The label conforms to the shoulder instead of hovering.
+    # Leave the fleece back unbranded. The woven patch sits on the chest.
     if not weather:
-        vx=[];faces=[]
-        for iz in range(3):
-            for ix in range(7):
-                vx.append(on_back(-.159+.012*ix,1.31+.016*iz))
-                if ix and iz:
-                    k=iz*7+ix
-                    faces.append((k-8,k-1,k,k-7))
-        mesh('Back shoulder woven label',vx,faces,dark,fixed('Spine'))
-        for n,ink in enumerate([teal,fleece]):
-            points=[on_back(-.157+i*.008,1.32+n*.010+h*.001,.0047) for i,h in enumerate([0,2,1,5,7,3,4,2,0])]
-            curve('Mountain stitching',points,.0014,ink,fixed('Spine'),3)
         curve('Collar binding',[(.068*math.sin(a/24*math.tau),-.061*math.cos(a/24*math.tau),1.528) for a in range(25)],.0023,mat,fixed('Spine'),4)
     else:
         for s in [-1,1]:
@@ -527,27 +518,37 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
         loft('Cuff',[(.92,.036+extra,.036+extra,0),(.926,.043+extra,.044+extra,0),(.956,.045+extra,.047+extra,0),(.961,.041+extra,.042+extra,0)],shell if weather else trim,fixed(f'Elbow_{side}'),20,centre_x=math.copysign(.275,x))
     if weather:
         # Open hood wraps behind the face and broadens into the shoulder yoke.
-        rows=[(1.385,.148,.105,.018,.78),(1.45,.118,.125,.012,.71),(1.53,.103,.134,-.003,.699),
-              (1.62,.102,.123,.003,.784),(1.67,.102,.124,.002,.803),(1.72,.101,.129,-.005,.762),
-              (1.76,.10,.143,-.011,.649),(1.78,.094,.136,-.016,.428),(1.79,.091,.143,-.016,0),
-              (1.82,.083,.116,-.006,0),(1.844,.059,.071,-.007,0),(1.854,.003,.005,-.005,0)]
+        rows=[(1.386,.155,.114,.016,.83),(1.415,.166,.133,.011,.76),
+              (1.453,.146,.134,.015,.74),(1.481,.134,.139,.007,.722),
+              (1.501,.141,.151,.001,.713),(1.528,.118,.135,.002,.698),
+              (1.545,.127,.148,-.003,.698),(1.583,.112,.129,.003,.725),
+              (1.604,.108,.131,.003,.781),(1.635,.105,.127,.001,.806),
+              (1.675,.108,.127,.002,.806),(1.72,.107,.133,-.005,.762),
+              (1.76,.104,.145,-.011,.649),(1.78,.098,.136,-.016,.428),(1.79,.094,.143,-.016,0),
+              (1.826,.086,.116,-.006,0),(1.846,.061,.077,-.007,0),(1.857,.003,.005,-.005,0)]
         vv=[];ff=[]
         for j,(z,w,d,y,opening) in enumerate(rows):
             for i in range(33):
                 a=opening+(math.tau-2*opening)*i/32
                 bunch=max(0,1-abs(z-1.49)/.13)
-                ripple=.008*math.sin(i*.69+j*2.3)*bunch
+                ripple=.0068*math.sin(i*.69+j*2.3)*bunch+.0031*math.sin(7*a+j*.48)
+                stack=math.sin(3*a+j*.64)*.0102*bunch
                 bag=bunch*(1-.65*math.sin(a)**2)
-                vv.append(((w+ripple+.021*bag)*math.sin(a),y-(d+ripple+.026*bag)*math.cos(a),z-.027*max(0,(math.cos(a)-.61)/.39)*max(0,1-abs(z-1.79)/.037)-.025*bag+.0026*math.sin(i*.8+j)))
+                vv.append(((w+ripple+.014*bag)*math.sin(a),y-(d+ripple+.02*bag)*math.cos(a),z-.027*max(0,(math.cos(a)-.61)/.39)*max(0,1-abs(z-1.79)/.037)-.019*bag+.0026*math.sin(i*.8+j)+stack))
         for j in range(len(rows)-1):
             for i in range(32):a=j*33+i;ff.append((a,a+1,a+34,a+33))
         mesh('Shoulder-connected hood',vv,ff,shell,blend('Head','Spine',1.6,.2))
         for side in [-1,1]:
             strip=[]
-            for j in [1,2,3,4,5,6,7,8]:
-                k=j*33+16+side*4
-                strip.append((vv[k][0]*1.027,vv[k][1]+.003,vv[k][2]))
-            curve('Taped hood panel',strip,.0025,shelltrim,blend('Head','Spine',1.6,.2))
+            for j in range(1,17):
+                k=j*33+16+side*(5 if j<8 else 4)
+                strip.append((vv[k][0]*1.022,vv[k][1]+.001,vv[k][2]))
+            curve('Taped hood panel',strip,.0022,shell,blend('Head','Spine',1.6,.2))
+        # Raised rear storm flap and a low-profile cinch across the crown.
+        curve('Hood collar welt',[(x*1.012,y*1.012,z) for x,y,z in vv[4*33:5*33]],.0022,shell,blend('Head','Spine',1.6,.2))
+        curve('Crown tension strap',[(x*1.02,y*1.023,z) for x,y,z in vv[10*33+10:10*33+23]],.0039,shell,fixed('Head'))
+        toggle=vv[10*33+16]
+        ellipsoid('Cord keeper',(0,toggle[1]+.004,toggle[2]),(.018,.006,.012),dark,fixed('Head'),8,4)
         # A shallow storm lip shades the brow and joins the two front seams.
         bill=[]
         for j in range(17):
@@ -556,12 +557,13 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
                          (.071*u,-.107-.056*(1-u*u),1.758+.005*u*u)])
         mesh('Rain visor',bill,[(i,i+1,i+3,i+2) for i in range(0,32,2)],shell,fixed('Head'))
         curve('Visor lip',bill[1::2],.0025,shell, fixed('Head'))
-        curve('Adjuster loop',[(-.028,.12,1.685),(.0,.131,1.683),(.026,.12,1.685)],.0032,shelltrim,fixed('Head'))
+        curve('Adjuster loop',[(-.008,toggle[1]+.007,toggle[2]),(-.006,.138,1.651),(.004,.136,1.646),(.009,toggle[1]+.006,toggle[2])],.00165,dark,fixed('Head'))
         shell.use_nodes=True;shell.node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.62
         for sign in [-1,1]:
-            pts=[vv[j*33+(0 if sign>0 else 32)] for j in range(1,9)]
+            pts=[vv[j*33+(0 if sign>0 else 32)] for j in range(1,15)]
             curve('Hood binding',pts,.004,shell,blend('Head','Spine',1.6,.2))
-            cord=[pts[1],garment_point(sign*.066,1.478,.01),garment_point(sign*.073,1.428,.004),garment_point(sign*.073,1.401,.004)]
+            p=pts[4]
+            cord=[p,(p[0]*.93,p[1]-.006,p[2]-.024),(sign*.073,-.139,1.431),(sign*.076,-.139,1.403)]
             curve('Hood drawcord',cord,.0021,dark,fixed('Spine'))
             ellipsoid('Cord lock',cord[-1],(.004,.004,.009),dark,fixed('Spine'),7,4)
     for o in meshes[start:]:o['outfit']=prefix
@@ -659,7 +661,14 @@ for j in range(size):
         color[0]+=.018*blush+.016*nose-.035*mouth-.026*stubble-.069*socket
         color[1]-=.037*blush+.031*nose+.147*mouth+.033*stubble+.086*socket
         color[2]-=.018*blush+.021*nose+.074*mouth+.021*stubble+.064*socket
-        if rng.random()<.012 and z<1.70:color=[c-.018*front for c in color]
+        brow_bone=math.exp(-((abs(x)-.035)/.022)**4-((z-1.705)/.005)**2)*front
+        under_eye=math.exp(-((abs(x)-.032)/.014)**2-((z-1.683)/.006)**2)*front
+        philtrum=math.exp(-(x/.003)**2-((z-1.628)/.007)**2)*front
+        crease=math.exp(-(x/.026)**6-((z-lip_z+.0006)/.0018)**2)*front
+        warm=.028*brow_bone+.024*under_eye+.046*philtrum+.095*crease
+        color=[c-warm for c in color]
+        if rng.random()<.015 and 1.592<z<1.696:color=[c-(.036+.031*blush)*front for c in color]
+        if rng.random()<.003 and abs(x)>.018 and 1.589<z<1.699:color=[c-.082*front for c in color]
         pixels.extend((*color,1))
 image.pixels[:]=pixels;image.update();image.pack()
 nodes=skin.node_tree.nodes;bsdf=nodes.get('Principled BSDF');tex=nodes.new('ShaderNodeTexImage');tex.image=image

@@ -48,6 +48,17 @@ function tailor(m:THREE.MeshStandardMaterial,storm:{value:number}){
       float jacket=step(.946,q.y);
       float armhole=jacket*smoothstep(1.,1.34,q.y)*(1.-smoothstep(.01,.057,abs(abs(q.x)-.192)));
       diffuseColor.rgb*=1.+wrinkle-.205*ao-.16*inseam-.28*armhole;
+      // Water beads sit in garment space. A derivative mask fades them out
+      // at normal gameplay distance before they can produce specular shimmer.
+      if(rainLight>.01){
+        vec2 surface=vec2(q.x+.46*q.z,q.y-.73*q.z)*vec2(93.,75.);
+        vec2 tile=floor(surface);
+        vec2 rand=fract(sin(vec2(dot(tile,vec2(73.,39.)),dot(tile,vec2(4.,86.))))*460.41);
+        vec2 p=(fract(surface)-.5-(rand-.5)*.62)*vec2(1.,.95);
+        float coverage=1.-smoothstep(.13,.67,max(fwidth(surface.x),fwidth(surface.y)));
+        float bead=coverage*step(.43,rand.y)*(1.-smoothstep(.077,.156,length(p)));
+        diffuseColor.rgb+=rainLight*bead*(vec3(.061,.086,.116)*smoothstep(-.02,.095,p.y)-.011);
+      }
     `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
       vec3 viewDir=normalize(vViewPosition);

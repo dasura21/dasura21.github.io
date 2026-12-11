@@ -17,6 +17,7 @@ import { CITY_TILE_WIDTH, createEndlessDistrict } from './endless.ts';
 import { createTraffic } from './traffic.ts';
 import { createTransit } from './transit.ts';
 import { createLaunchSite } from './launch.ts';
+import {createFrontages} from './frontages.ts';
 import {createResearchLab,RESEARCH_EXHIBIT} from './research.ts';
 
 import { createRiverwalk, STREET_TREES } from './riverwalk.ts';
@@ -432,7 +433,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     mesh.computeBoundingSphere(); reflectInRiver(mesh);root.add(mesh);
   }
 
-  const endless = createEndlessDistrict(scene, {stone:lightStone,shade:stoneShade,pavement,asphalt,glass,windows,steel,dark,leaves,trunk,warm},Boolean(architecture),Boolean(nature));
+  const endless = createEndlessDistrict(scene, {stone:lightStone,shade:stoneShade,pavement,asphalt,glass,windows,steel,dark,leaves,trunk,warm,truss:rivet},Boolean(architecture),Boolean(nature));
+  const shopLights=createFrontages(scene);
   const roofs=architecture&&createRoofscape(scene);
   function populateDistrict(){
     nature?.setPlants([...plantSpecs,...endless.plants]);
@@ -475,7 +477,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     get colliders(){return activeColliders;}, cameraObstacles,traffic:traffic?.vehicles??[],
     exhibits: [
       RESEARCH_EXHIBIT,
-      { id: 'vision', title: 'David Sura', subtitle: '03 / LASALLE · ABOUT ME', body: 'I study mechanical engineering at UIC. I built this stretch of Chicago to explore a question I keep coming back to. What would it feel like to live alongside the machines I’m designing? You’ll find my drone at Chicago and my freight simulation at Jackson. Away from the workbench, I play water polo, swim, golf and dance Polish folk dances.', position: [0, 0, -5], link: '../portfolio.html#about', linkLabel: 'More about David' },
+      { id: 'vision', title: 'David Sura', subtitle: '03 / LASALLE · ABOUT ME', body: 'I study mechanical engineering at UIC. I built this stretch of Chicago to explore a question I keep coming back to. What would it feel like to live alongside the machines I’m designing? You’ll find my drone at Chicago and my freight simulation at Jackson.', position: [0, 0, -5], link: '../portfolio.html#about', linkLabel: 'More about David' },
       { id: 'drone', title: 'Payload drone', subtitle: '01 / CHICAGO · BLUE LINE', body: 'The challenge was to retrieve a 1–2 kg bucket and fly it back within ten minutes. Rotate this simplified version of my CAD assembly to see how the landing skids leave room for the gripper. The full design review takes you inside all 932 meshes.', position: [-23, 0, 2], link: '../projects/drone/index.html', linkLabel: 'Open the full assembly' },
       { id: 'transit', title: 'DasuraGo', subtitle: '02 / JACKSON · RED LINE', body: 'Can an electric truck finish a route on time and still have charge to spare? I built DasuraGo to test how payload, terrain and charging stops change that answer. Watch a simulated run below, or rotate the vehicles I imagined for Chicago.', position: [43, 0, -.8], link: '../projects/dasurago/index.html', linkLabel: 'Explore DasuraGo' },
     ],
@@ -498,6 +500,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       leaves.color.copy(dayLeaves).lerp(stormLeaves, stormBlend);
     },
     update(time, dt, player, railTime=time, view=player) {
+      shopLights(view.x,stormBlend);
       updateOuterSkyline(view.x,stormBlend);
       updateLandmarks(time,view.x,stormBlend,reduced);
       updateRiverwalk(time,view.x,stormBlend,reduced,economical);

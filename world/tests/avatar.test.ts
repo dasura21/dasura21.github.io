@@ -143,13 +143,14 @@ test('exported fleece has a contrasting raised Patagonia chest patch and wordmar
     let points=0;
     for(let i=0;i<pos.count;i++){
       const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+      assert.ok(!(x>-.18&&x<-.07&&y>1.29&&y<1.36&&z<-.045),'the back shoulder must be free of branding');
       if(x<.045||x>.133||y<1.319||y>1.36||z<.065)continue;
       ray.ray.origin.set(x,y,z);
       const hit=ray.intersectObject(cloth,false)[0];
       assert.ok(hit&&hit.distance>.0004&&hit.distance<.004,'patch floats '+hit?.distance+' m from fleece');
       points++;
     }
-    assert.ok(points>=18,'rear and front labels cannot be flat floating quads');
+    assert.ok(points>=18,'the single chest label follows the shape of the fleece');
     const lettering=cloth.geometry.getAttribute('position');
     let count=0;
     for(let i=0;i<lettering.count;i++){

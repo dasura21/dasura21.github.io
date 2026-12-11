@@ -130,9 +130,53 @@ function createWheelBatch(source: THREE.Mesh, count: number) {
   return {geometry, material, travel};
 }
 
+// Window reflections project the view ray onto the two actual street walls
+// and a distant cross-wall. Translation changes the reflected building and
+// the window grid, without a cube camera or screen-space history buffer.
+function streetFinish(material:THREE.MeshStandardMaterial,wet:{value:number},glass:boolean){
+  const previous=material.onBeforeCompile;
+  const cache=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>cache+(glass?'·city-glass':'·clearcoat');
+  material.onBeforeCompile=(shader,renderer)=>{
+    previous.call(material,shader,renderer);
+    shader.uniforms.roadWet=wet;
+    shader.fragmentShader='uniform float roadWet;\n'+shader.fragmentShader
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        vec3 eyeRay=-normalize(vViewPosition);
+        vec3 worldDir=inverseTransformDirection(reflect(eyeRay,normal),viewMatrix);
+        vec3 carPos=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+        float wall=worldDir.z>0.?32.:-73.;
+        float path=min(86.,abs(wall-carPos.z)/max(.01,abs(worldDir.z)));
+        vec3 hit=carPos+path*worldDir;
+        float scaleX=smoothstep(64.,85.,path);
+        vec2 tiles=vec2(mix(hit.x,hit.z+carPos.x*.11,scaleX),hit.y)*vec2(.37,.33);
+        vec2 id=floor(tiles);
+        float tower=fract(sin(floor(tiles.x/9.1)*73.21)*234.27);
+        float sky=smoothstep(9.+tower*13.,9.5+tower*13.,tiles.y);
+        vec2 pane=abs(fract(tiles)-.5);
+        vec2 deriv=fwidth(tiles);
+        float aliasFade=1.-smoothstep(.28,.78,max(deriv.x,deriv.y));
+        float lights=(1.-smoothstep(.35,.44,pane.x))*(1.-smoothstep(.28,.42,pane.y))*aliasFade;
+        float lamp=fract(sin(dot(id,vec2(34.7,78.3)))*248.93);
+        vec3 sunGlass=mix(vec3(.026,.042,.06),vec3(.155,.24,.335),sky);
+        sunGlass+=vec3(.16,.154,.126)*(.4+.6*lamp)*lights*(1.-sky);
+        vec3 nightGlass=mix(vec3(.009,.016,.041),vec3(.075,.114,.204),sky);
+        nightGlass+=mix(vec3(.78,.33,.114),vec3(.18,.43,.76),step(.6,tower))*
+          lights*step(.63,lamp)*(1.-sky)*.5;
+        float signLine=(1.-smoothstep(.06,.215,abs(tiles.y-1.41)))*aliasFade;
+        nightGlass+=signLine*mix(vec3(.25,.87,1.),vec3(1.,.15,.42),step(.48,tower));
+        float glaze=pow(1.-abs(dot(eyeRay,normal)),3.);
+        vec3 image=mix(sunGlass,nightGlass,roadWet)*smoothstep(-.16,.09,worldDir.y);
+        totalEmissiveRadiance+=image*${glass?'(.66+.41*glaze)':'(.074+.275*glaze+.042*roadWet)'};
+      `);
+  };
+}
+
 /** Parked exhibits share the same mesh batches as road traffic. Only their hinges move. */
 export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
   const vehicles = createTrafficState();
+  const rain={value:0};
+  const finishesInUse=new Set<THREE.MeshStandardMaterial>();
   const root = new THREE.Group(); root.name = 'Electric road traffic'; scene.add(root);
   const actors=[...vehicles.map(vehicle=>({kind:vehicle.kind})),...VEHICLE_DISPLAYS.map(display=>({kind:display.kind}))];
   const poses=actors.map(()=>new THREE.Matrix4());
@@ -143,7 +187,15 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
     asset.traverse(object=>{
       if(!(object instanceof THREE.Mesh))return;
       const wheels=object.geometry.hasAttribute('_axle') ? createWheelBatch(object,indices.length) : undefined;
-      const mesh=new THREE.InstancedMesh(wheels?.geometry??object.geometry,wheels?.material??object.material,indices.length);
+      const body=/Champagne gold|Brushed stainless|Pearl white|Satin freight/.test(object.material.name);
+      const glass=/glazing|glass/i.test(object.material.name);
+      const finish=glass||body&&!object.material.name.includes('freight');
+      const material=wheels?.material??(finish?object.material.clone():object.material);
+      if(finish){
+        streetFinish(material,rain,glass);
+        if(!wheels)finishesInUse.add(material);
+      }
+      const mesh=new THREE.InstancedMesh(wheels?.geometry??object.geometry,material,indices.length);
       mesh.name=`${kind} shared traffic and display ${object.name}`;
       mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);root.add(mesh);
@@ -154,7 +206,6 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
         }
         ancestor=ancestor.parent;
       }
-      const body=/Champagne gold|Brushed stainless|Pearl white|Satin freight/.test(object.material.name);
       batches.push({mesh,local:object.matrixWorld.clone(),indices,hinge,wheels,body});
     });
   }
@@ -185,10 +236,25 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
   // Full bodywork, wheels and doors stay within the close view.
   const count=vehicles.length;
   const lights=cluster(root,'Wacker Drive light and shade',{
-    block:count*4,shadow:count+VEHICLE_DISPLAYS.length,light:count*2,glow:count*8
+    block:count*4,shadow:11*(count+VEHICLE_DISPLAYS.length),light:count*2,glow:count*8
   },true);
   const finishes=[0xffffff,0x947061,0xffffff,0x5c748a,0xc6b5a9,0xfcfaec];
   let storm=0,detail=FLEET_DETAIL_RADIUS;
+  // Wheel patches keep the vehicle grounded even outside the shadow cascade.
+  // Axle locations are in Blender's longitudinal coordinates, from the GLBs.
+  const axles={
+    cybercab:[-1.43,1.43],
+    cybertruck:[-1.9632,1.6718],
+    semi:[-6.92,-3.87,-2.55,6.54,7.78],
+  };
+  function contact(kind:RoadVehicle['kind'],x:number,z:number,direction:number){
+    for(const axle of axles[kind]){
+      const w=kind==='semi'?(axle>0?1.19:1.12):kind==='cybercab'?.96:.90;
+      const length=kind==='semi'?1.33:.96;
+      lights.shadow(x-direction*axle,z+w,length,.64,1,.031);
+      lights.shadow(x-direction*axle,z-w,length,.64,1,.031);
+    }
+  }
   function lightVehicle(v:RoadVehicle,detailed:boolean){
     const {x,lane:z,direction:d,kind,length}=v;
     const truck=kind==='semi',cab=kind==='cybercab';
@@ -207,7 +273,8 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
       }
       add('block',0x16191c,x,.36,z,length*.81,.46,w*.91);
     }
-    if(detailed)lights.shadow(x,z,length*1.58,w*1.82,.9,.028);
+    lights.shadow(x,z,length*1.58,w*1.82,.9,.028);
+    if(detailed)contact(kind,x,z,d);
     const brake=v.requestedStop||(v.velocity??v.speed)<v.speed*.82;
     const hi=truck?1.06:cab?.755:1.05;
     if(!detailed){
@@ -240,7 +307,10 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
       box.center[0]=vehicle.x+vehicle.direction*b.center.z;box.center[2]=vehicle.lane-vehicle.direction*b.center.x;
       roadCameraObstacles[index].position.fromArray(box.center);roadCameraObstacles[index].updateMatrixWorld();
     });
-    for(const display of VEHICLE_DISPLAYS)if(displayVisible(display.x,focus))lights.shadow(display.x,display.z,display.length*1.5,4.55,.8,.029);
+    for(const display of VEHICLE_DISPLAYS)if(displayVisible(display.x,focus)){
+      lights.shadow(display.x,display.z,display.length*1.5,4.55,.8,.029);
+      contact(display.kind,display.x,display.z,display.direction);
+    }
     lights.flush();
     VEHICLE_DISPLAYS.forEach((display,index)=>{pose.position.set(display.x,.025,display.z);pose.rotation.y=display.direction*Math.PI/2;pose.updateMatrix();poses[vehicles.length+index].copy(pose.matrix);});
     for(const batch of batches){
@@ -275,7 +345,7 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
   };
   present();
   return {vehicles,displayColliders,displayCameraObstacles,roadColliders,roadCameraObstacles,
-    setMood(value:number){storm=value;},
+    setMood(value:number){storm=rain.value=value;},
     setLowQuality(value:boolean){
       detail=value?64:FLEET_DETAIL_RADIUS;
       for(const batch of batches)batch.mesh.castShadow=!value||batch.body;
@@ -289,6 +359,6 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
         opening[index]=THREE.MathUtils.damp(angle,target,3,delta);
       });present(focusX);
     },
-    dispose(){scene.remove(root);lights.dispose();for(const batch of batches){batch.mesh.dispose();batch.wheels?.geometry.dispose();batch.wheels?.material.dispose();}proxyGeometry.dispose();proxyMaterial.dispose();},
+    dispose(){scene.remove(root);lights.dispose();finishesInUse.forEach(m=>m.dispose());for(const batch of batches){batch.mesh.dispose();batch.wheels?.geometry.dispose();batch.wheels?.material.dispose();}proxyGeometry.dispose();proxyMaterial.dispose();},
   };
 }

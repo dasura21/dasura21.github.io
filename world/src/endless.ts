@@ -9,8 +9,8 @@ export const CITY_TILE_WIDTH = 132;
 export const CITY_POOL_SIZE = 9;
 
 type V3 = [number, number, number];
-type Palette = Record<'stone'|'shade'|'pavement'|'asphalt'|'glass'|'windows'|'steel'|'dark'|'leaves'|'trunk'|'warm', THREE.Material>;
-type Part = { shape: 'box'|'cylinder'|'leaf'; material: THREE.Material; position: V3; scale: V3 };
+type Palette = Record<'stone'|'shade'|'pavement'|'asphalt'|'glass'|'windows'|'steel'|'dark'|'leaves'|'trunk'|'warm', THREE.Material>&{truss?:THREE.Material};
+type Part = { shape: 'box'|'cylinder'|'leaf'; material: THREE.Material; position: V3; scale: V3; pitch:number };
 
 /** Fixed-capacity east/west district. The bespoke tile at zero remains in world.ts. */
 export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, detailedArchitecture = false, detailedNature = false) {
@@ -27,7 +27,7 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
     cylinder: new THREE.CylinderGeometry(.5, .5, 1, 10),
     leaf: new THREE.IcosahedronGeometry(.5, 1),
   };
-  const add = (material: THREE.Material, position: V3, scale: V3, shape: Part['shape'] = 'box') => parts.push({material,position,scale,shape});
+  const add = (material: THREE.Material, position: V3, scale: V3, shape: Part['shape'] = 'box',pitch=0) => parts.push({material,position,scale,shape,pitch});
   const collider = (position: V3, size: V3, camera = false) => {
     const box: CollisionBox = { center: position, half: [size[0]/2,size[1]/2,size[2]/2] };
     localColliders.push(box); if(camera)cameraBoxes.push(box);
@@ -63,10 +63,25 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
       add(palette.steel,[x,.715,z],[.075,.97,.075]);
     }
   }
+  // Deep red Warren trusses with lit bearings, contrasted with the
+  // cross-braced Wabash bridge in the centre. Keep the deck level for walking.
+  const truss=palette.truss??palette.steel;
   for(const x of [25.1,36.9]){
-    solid(palette.dark,[x,.5,-30],[.32,1,41]);
-    add(palette.steel,[x,2,-30],[.18,.16,41]);
-    for(let z=-48;z<-10;z+=5)add(palette.steel,[x,1.2,z],[.18,2,.18]);
+    add(truss,[x,.315,-30],[.36,.72,41]);
+    collider([x,1.34,-30],[.37,2.68,41],true);
+    add(truss,[x,2.51,-30],[.21,.22,41]);
+    add(palette.warm,[x,2.37,-30],[.10,.052,40.8]);
+    const span=40.8/14;
+    for(let j=0;j<14;j++){
+      const mid=-50.4+(j+.5)*span;
+      add(truss,[x,1.55,mid],[.168,.171,Math.hypot(span,1.89)],'box',(j%2?1:-1)*Math.atan2(1.89,span));
+      add(truss,[x,j%2?2.44:.667,mid-span/2],[.245,.385,.44]);
+    }
+    for(const z of [-50.3,-30,-9.7]){
+      add(truss,[x,1.4,z],[.24,2.53,.26]);
+      add(palette.stone,[x,.12,z],[.81,.64,.96]);
+      add(palette.warm,[x,2.76,z],[.21,.218,.208]);
+    }
   }
   // Frontage windows and skyline are instanced across the entire pool, not per building.
   const blocks: [number,number,number,number,number][] = [
@@ -105,6 +120,34 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
     }
     collider([x,2,7],[.7,4,.7]);
   }
+  // A continuous north-bank promenade. Plantings stay behind the walking
+  // lane and clear of workers travelling alongside the railing.
+  for(const [i,x] of [-57,-35,-14,11,43,59].entries()){
+    const z=i%3===2?-66.4:-60.25;
+    const scale=.93+.094*(i%4);
+    solid(palette.shade,[x,.25,z],[4,.52,2.5]);
+    add(palette.stone,[x,.527,z],[4.1,.094,2.61]);
+    add(palette.trunk,[x,.581,z],[3.78,.023,2.35]);
+    add(palette.warm,[x,.29,z+1.26],[3.56,.05,.032]);
+    localPlants.push({x,z,scale,kind:i%2?'Elm':'Maple'});
+    if(!detailedNature){
+      add(palette.trunk,[x,2.1,z],[.31,4.21,.31],'cylinder');
+      add(palette.leaves,[x,4.7,z],[4.75,3.51,4.3],'leaf');
+    }
+    collider([x,1.9,z],[.68,3.8,.68]);
+    // Facing the river with a recessed metal plinth and a cantilevered back.
+    const seat=x-3.29;
+    add(palette.shade,[seat,.208,z],[1.86,.43,.497]);
+    add(palette.trunk,[seat,.48,z],[2.35,.12,.73]);
+    add(palette.trunk,[seat,.829,z-.386],[2.35,.592,.082],'box',-.142);
+    collider([seat,.547,z-.05],[2.35,1.12,.91],true);
+    const pole=x+2.49;
+    add(palette.steel,[pole,.135,z],[.312,.29,.31]);
+    add(palette.steel,[pole,2.224,z],[.097,4.02,.097]);
+    add(palette.dark,[pole,4.25,z],[.639,.119,.64]);
+    add(palette.warm,[pole,4.12,z],[.469,.165,.462]);
+    collider([pole,2,z],[.21,4,.21]);
+  }
   for(let x=-60;x<=60;x+=24){
     add(palette.steel,[x,.005,9.6],[.26,.03,.26]);
     add(palette.steel,[x,2.61,9.6],[.11,5.18,.11],'cylinder');
@@ -134,7 +177,7 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
       const tile=centre+slot-Math.floor(CITY_POOL_SIZE/2),offset=tile*CITY_TILE_WIDTH;
       for(const batch of batches)batch.parts.forEach((part,i)=>{
         temp.position.set(part.position[0]+offset,part.position[1],part.position[2]);
-        temp.rotation.set(0,0,0);
+        temp.rotation.set(part.pitch,0,0);
         temp.scale.set(...part.scale);if(tile===0)temp.scale.setScalar(0);
         temp.updateMatrix();batch.mesh.setMatrixAt(slot*batch.parts.length+i,temp.matrix);
       });

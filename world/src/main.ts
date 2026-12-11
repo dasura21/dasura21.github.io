@@ -285,6 +285,7 @@ async function start(){
     harbor.leave(camera);rail.leave(camera);cruise.leave(camera);
   }
   const setFlight=(on:boolean)=>{
+    status.classList.remove('show');
     leaveRides();
     if(!on)flight.disconnect(camera);
     else if(!flight.active){
@@ -303,6 +304,7 @@ async function start(){
   };
   function toggleRide(ride:RailRide|RiverTour|HarborCamera|CabRide){
     if(!playing||paused())return;
+    status.classList.remove('show');
     if(ride===cab&&cab.active){
       cab.request();
     }else{
@@ -387,6 +389,7 @@ async function start(){
   $('assignment').addEventListener('click',openBoard);
   const arrive=(place?:Place)=>{
     if(atlas.open)atlas.close();
+    status.classList.remove('show');
     leaveRides();flight.disconnect(camera);
     const interrupted=missions.cancelRace();
     controller.reset(place);nearest=undefined;updateControls();

@@ -1,3 +1,4 @@
+import {canvasDocument} from './canvas-fixture.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -8,11 +9,7 @@ import { createMotor } from '../src/player.ts';
 test('delivery canopy stops the camera ray but preserves walking clearance underneath', async () => {
   // Canvas is used only to make sign textures, not for this geometry regression.
   const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
-  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
-    createElement() {
-      return { width: 0, height: 0, getContext() { return { fillRect() {}, fillText() {} }; } };
-    },
-  } });
+  Object.defineProperty(globalThis,'document',{configurable:true,value:canvasDocument});
   try {
     const scene = new THREE.Scene();
     const world = createWorld(scene);
@@ -41,7 +38,7 @@ test('delivery canopy stops the camera ray but preserves walking clearance under
 
 test('actual central district permits every delivery drone to collect and drop a parcel',()=>{
   const oldDocument=Object.getOwnPropertyDescriptor(globalThis,'document');
-  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement(){return {width:0,height:0,getContext(){return {fillRect(){},fillText(){}};}};}}});
+  Object.defineProperty(globalThis,'document',{configurable:true,value:canvasDocument});
   try{
     const scene=new THREE.Scene(),world=createWorld(scene);
     const root=scene.getObjectByName('Obstacle-aware parcel delivery')!;

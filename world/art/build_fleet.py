@@ -288,7 +288,32 @@ if '--semi-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
     cube('Continuous front headlight',(0,-2.33,.688),(1.489,.01,.024),white,.005)
     cube('Rear lens housing',(0,2.292,.747),(1.665,.058,.09),black,.014)
     cube('Rear light signature',(0,2.323,.753),(1.619,.012,.035),red,.006)
-    cube('Rear undertray',(0,2.254,.416),(1.64,.117,.099),black,.02)
+    # The tailgate is the hero surface in the passenger chase view. Keep
+    # etched lettering, a recessed plate and tail sensors in the same batches.
+    cube('Dark plate pocket',(0,2.302,.581),(.385,.032,.178),black,.013)
+    cube('Metal Illinois plate',(0,2.32,.58),(.334,.011,.15),gold,.004)
+    cube('Plate inset',(0,2.327,.58),(.313,.008,.132),glass,.002)
+    label('DS   47',(0,2.332,.582),(math.pi/2,0,math.pi),.099,white)
+    cube('Registration lamp',(0,2.32,.675),(.16,.024,.009),white)
+    cube('Reverse camera',(0,2.327,.697),(.055,.016,.023),glass)
+    cube('Rear undertray',(0,2.254,.414),(1.64,.119,.135),black,.027)
+    cube('Trailing aero blade',(0,2.258,.344),(1.602,.158,.025),black,.011)
+    for side in [-1,1]:
+        cube('Reflector',(side*.672,2.316,.435),(.177,.012,.018),red)
+        for k in range(3):
+            cube('Underbody diffuser fin',(side*(.213+.16*k),2.18,.308),(.023,.266,.081),black)
+        seam('Liftgate cut line',[(side*.786,1.763,.935),(side*.804,2.15,.868),(side*.714,2.305,.796),
+             (side*.72,2.305,.659),(side*.659,2.305,.533),(side*.264,2.305,.512)],black,.005)
+        cube('Rear charging socket sensor',(side*.781,2.304,.61),(.037,.013,.037),glass,.006)
+        seam('Wraparound tail lamp',[(side*.813,2.316,.751),(side*.851,2.292,.76),
+             (side*.933,2.17,.797),(side*.953,2.092,.807)],red,.011)
+    # Thin trim and a central high stop light catch reflections at dusk.
+    cube('Decklid spoiler',(0,2.204,.86),(1.693,.088,.032),gold,.013)
+    cube('Centre stop strip',(0,.745,1.444),(.466,.016,.014),red)
+    cube('Rear glass seal',(0,1.76,.947),(1.607,.028,.015),black)
+    for i in range(6):
+        y=.884+i*.102
+        cube('Heating element',(0,y,1.46-(y-.7)*.488+.003),(1.422+.015*i,.007,.004),black)
     cube('Front intake shadow',(0,-2.302,.462),(1.12,.04,.11),black,.02)
     cube('Chin splitter',(0,-2.286,.364),(1.565,.081,.049),black,.015)
     cube('Nose camera',(0,-2.328,.577),(.097,.014,.04),glass,.005)
