@@ -6,12 +6,28 @@ import { movementVector, type MoveInput } from './input.ts';
 // The river corridor keeps the lens above the rail tubes and clear of both banks.
 export const SURVEY_LEVELS = [36, 58, 82] as const;
 const clamp = MathUtils.clamp;
+export type FlightAssist = {
+  target?: Readonly<{x:number;y:number;z:number}>;
+  locked?:boolean; // latch during the winch animation
+  storm?:number;
+  crosswind?:boolean;
+  mass?:number;
+  reduced?:boolean;
+};
 export class SurveyFlight {
   active = false;
   level = 0;
   readonly position = new Vector3();
   private readonly velocity = new Vector3();
   readonly attitude = new Vector3();
+  private clock=0;
+  private smoothYaw=0;
+  private smoothPitch=0;
+  private firstFrame=true;
+  private readonly acceleration=new Vector3();
+  get speed(){return Math.hypot(this.velocity.x,this.velocity.z);}
+  get verticalSpeed(){return this.velocity.y;}
+  get heading(){return this.smoothYaw;}
   private readonly boom = new Vector3();
   private readonly groundPosition = new Vector3();
   private readonly groundRotation = new Quaternion();
@@ -24,6 +40,8 @@ export class SurveyFlight {
     if (!this.position.y) this.position.set(0, SURVEY_LEVELS[0], -30);
     this.level = SURVEY_LEVELS.reduce<number>((closest, height, index) => Math.abs(height - this.position.y) < Math.abs(SURVEY_LEVELS[closest] - this.position.y) ? index : closest, 0);
     this.velocity.set(0, 0, 0);
+    this.firstFrame=true;
+    this.acceleration.set(0,0,0);
     this.active = true;
     return true;
   }
@@ -32,25 +50,74 @@ export class SurveyFlight {
     this.level = (this.level + 1) % SURVEY_LEVELS.length;
   }
 
-  update(camera: PerspectiveCamera, seconds: number, move: MoveInput, yaw: number, pitch: number) {
+  update(camera: PerspectiveCamera, seconds: number, move: MoveInput, yaw: number, pitch: number, assist:FlightAssist={}) {
     if (!this.active) return;
     const dt = clamp(seconds, 0, .05);
-    const aim = movementVector(move.x, move.forward, yaw, 16);
-    // Damped acceleration lets go of the stick without a sudden dead stop.
-    this.velocity.x = MathUtils.damp(this.velocity.x, aim.x, 4, dt);
-    this.velocity.z = MathUtils.damp(this.velocity.z, aim.z, 4, dt);
-    this.position.x = clamp(this.position.x + this.velocity.x * dt, -104, 104);
-    this.position.z = clamp(this.position.z + this.velocity.z * dt, -47, -14);
+    this.clock+=dt;
+    const load=clamp(assist.mass??0,0,1);
+    const target=assist.target;
+    const hover=target && (assist.locked||Math.hypot(move.x,move.forward)<.08);
+    const oldX=this.velocity.x,oldZ=this.velocity.z;
+    const speed=(move.run?25:14)*(1-.22*load);
+    const aim = movementVector(move.x, move.forward, yaw, speed);
+    if(hover){
+      // Critically damped approach. Once latched the input can't pull the cargo
+      // away while it is still sitting on the extended pallet.
+      const response=assist.locked?16:8;
+      const k=Math.exp(-response*dt);
+      for(const axis of ['x','z'] as const){
+        const offset=this.position[axis]-target[axis];
+        const rate=clamp(this.velocity[axis],-4,4)+response*offset;
+        this.position[axis]=target[axis]+(offset+rate*dt)*k;
+        this.velocity[axis]=(this.velocity[axis]-response*rate*dt)*k;
+      }
+    }else{
+      // A gyro stabilises a released stick. Wind changes the flight vector
+      // under power, but the drone can still hold a station in the storm.
+      const throttle=Math.min(1,Math.hypot(move.x,move.forward));
+      const gust=((assist.storm??0)*1.1+(assist.crosswind?2.25:0))*throttle;
+      const response=(throttle>0?3.9:5.4)/(1+.67*load);
+      aim.z+=gust*Math.sin(this.clock*.94+this.position.x*.043);
+      aim.x+=gust*.63*Math.cos(this.clock*1.3);
+      for(const axis of ['x','z'] as const){
+        const a=axis==='x'?aim.x:aim.z;
+        const prev=this.velocity[axis];
+        this.velocity[axis]=MathUtils.damp(prev,a,response,dt);
+        this.position[axis]+=a*dt+(prev-this.velocity[axis])/response;
+      }
+    }
+    if(this.position.x<=-104||this.position.x>=104)this.velocity.x=0;
+    if(this.position.z<=-47||this.position.z>=-14)this.velocity.z=0;
+    this.position.x=clamp(this.position.x,-104,104);
+    this.position.z=clamp(this.position.z,-47,-14);
     const climb = SURVEY_LEVELS[this.level] - this.position.y;
-    this.position.y += clamp(climb, -8 * dt, 8 * dt);
-    // Put the airframe low in the composition. The short boom stays within
-    // the clear airspace between the banks, even while orbiting at the edge.
-    camera.rotation.set(-clamp(pitch,-.65,.85), yaw, 0, 'YXZ');
-    this.boom.set(0,.72,camera.aspect<.75?7.1:5.7).applyQuaternion(camera.quaternion);
+    const maxClimb=8-load*2;
+    const dy=clamp(climb,-maxClimb*dt,maxClimb*dt);
+    this.position.y+=dy;
+    if(dt>0){
+      this.velocity.y=MathUtils.damp(this.velocity.y,dy/dt,8,dt);
+      this.acceleration.x=MathUtils.damp(this.acceleration.x,clamp((this.velocity.x-oldX)/dt,-35,35),7,dt);
+      this.acceleration.z=MathUtils.damp(this.acceleration.z,clamp((this.velocity.z-oldZ)/dt,-35,35),7,dt);
+    }
+    const k=this.firstFrame?1:1-Math.exp(-16*dt);
+    const angle=yaw-this.smoothYaw;
+    this.smoothYaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*k;
+    this.smoothPitch=MathUtils.lerp(this.smoothPitch,clamp(pitch,-.63,.85),k);
+    this.firstFrame=false;
+    const heading=this.smoothYaw,cos=Math.cos(heading),sin=Math.sin(heading);
+    const right=this.velocity.x*cos-this.velocity.z*sin;
+    const forward=-this.velocity.x*sin-this.velocity.z*cos;
+    const roll=-right*.009-(this.acceleration.x*cos-this.acceleration.z*sin)*.006;
+    const tilt=-forward*.008+(this.acceleration.x*sin+this.acceleration.z*cos)*.005;
+    this.attitude.x=MathUtils.damp(this.attitude.x,tilt,9,dt);
+    this.attitude.z=MathUtils.damp(this.attitude.z,roll,9,dt);
+    this.attitude.y=heading;
+    // Express the boom in camera space so the aircraft never leaves the
+    // frame when banking. Keep the near plane above the highest tube.
+    camera.rotation.set(-this.smoothPitch,heading,assist.reduced?0:this.attitude.z*.09,'YXZ');
+    const boomDistance=camera.aspect<.75?7.1:5.7;
+    this.boom.set(0,.78,boomDistance+(assist.reduced?0:Math.min(.55,this.speed*.025))).applyQuaternion(camera.quaternion);
     camera.position.copy(this.position).add(this.boom);
-    const right = this.velocity.x*Math.cos(yaw)-this.velocity.z*Math.sin(yaw);
-    const forward = -this.velocity.x*Math.sin(yaw)-this.velocity.z*Math.cos(yaw);
-    this.attitude.set(-forward*.011,yaw,-right*.014);
   }
 
   disconnect(camera: PerspectiveCamera) {

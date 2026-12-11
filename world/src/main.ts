@@ -5,18 +5,28 @@ import { createSurveyAircraft, SurveyFlight, SURVEY_LEVELS } from './survey-flig
 import { PlayerInput } from './input';
 import { createWorld } from './world';
 import { createPlayer } from './player';
+import { createLens } from './lens.ts';
 import { createAtmosphere } from './atmosphere';
 import { Ambience } from './audio';
 import { StormMusic } from './music.ts';
 import { loadWorldAssets } from './assets';
-import { createDiscovery, markerPosition, separateMarkers,PROJECT_IDS,createStationReminder } from './discovery';
+import { createDiscovery, PROJECT_IDS } from './discovery';
+import { Dispatch, JOBS, type JobId, type Point } from './missions.ts';
+import { createDispatchScene } from './dispatch-scene.ts';
+import { createCrew } from './crew.ts';
+import { createNavigation, location as districtName } from './navigation.ts';
+import { RiverTour, TAXI_ROUTES } from './river-taxis.ts';
+import { RailRide } from './rail-ride.ts';
+import {drawAtlas, PLACES, type Place} from './atlas.ts';
+import {HarborCamera} from './districts.ts';
+import {launchPose} from './launch.ts';
 import { createVideoPlayback } from './video-stand';
 import type { Exhibit } from './contracts';
 
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
-type Preferences={storm:boolean;quality:'auto'|'high'|'low';reduced:boolean;sensitivity:number};
+type Preferences={storm:boolean;quality:'auto'|'high'|'low';reduced:boolean;sensitivity:number;sound:boolean};
 const saved=(()=>{try{return JSON.parse(localStorage.getItem('dasura2047-settings-v1')||'{}');}catch{return {};}})();
-const prefs:Preferences={storm:saved?.storm===true,quality:['high','low'].includes(saved?.quality)?saved.quality:'auto',reduced:saved?.reduced??matchMedia('(prefers-reduced-motion: reduce)').matches,sensitivity:Number.isFinite(saved?.sensitivity)?Math.max(.4,Math.min(1.8,saved.sensitivity)):1};
+const prefs:Preferences={storm:saved?.storm===true,quality:['high','low'].includes(saved?.quality)?saved.quality:'auto',reduced:saved?.reduced??matchMedia('(prefers-reduced-motion: reduce)').matches,sensitivity:Number.isFinite(saved?.sensitivity)?Math.max(.4,Math.min(1.8,saved.sensitivity)):1,sound:saved?.sound!==false};
 const save=()=>{try{localStorage.setItem('dasura2047-settings-v1',JSON.stringify(prefs));}catch{/* Private browsing/storage denial must not prevent play. */}};
 const params=new URLSearchParams(location.search), debug=params.has('debug');
 const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0||params.has('touch');
@@ -28,14 +38,52 @@ $<HTMLInputElement>('sensitivity').value=String(prefs.sensitivity);
 $('diagnostics').hidden=!debug;
 const guide=$<HTMLDialogElement>('guide'),exhibitDialog=$<HTMLDialogElement>('exhibit');
 const canvas=$<HTMLCanvasElement>('world'), audio=new Ambience();
+const dispatch=$<HTMLDialogElement>('dispatch');
+const atlas=$<HTMLDialogElement>('atlas');
+const dialogs=[guide,dispatch,exhibitDialog,atlas];
+const paused=()=>dialogs.some(d=>d.open)||document.hidden||contextLost;
+const focusGame=()=>{if(playing&&!paused())canvas.focus({preventScroll:true});};
+const status=$('mode-status');
+let statusTimer:ReturnType<typeof setTimeout>;
+const announce=(text:string,delay=3000)=>{
+  status.textContent=text;status.classList.add('show');clearTimeout(statusTimer);
+  statusTimer=setTimeout(()=>status.classList.remove('show'),delay);
+};
+const label=(id:string,text:string)=>{const el=$(id);if(el.textContent!==text)el.textContent=text;};
+const pressed=(id:string,state:boolean)=>$(id).setAttribute('aria-pressed',String(state));
+const soundUI=()=>{
+  pressed('sound',prefs.sound);
+  $('sound').title=prefs.sound?'Mute ambient sound':'Enable ambient sound';
+  $('sound').setAttribute('aria-label',$('sound').title);
+  $('sound').querySelector('.sound-label')!.textContent=prefs.sound?'Sound on':'Sound off';
+};
+soundUI();
+async function syncSound(){
+  soundUI();
+  if(prefs.sound===audio.enabled)return;
+  try{await audio.toggle();}catch{prefs.sound=false;soundUI();announce('Audio is unavailable in this browser');}
+}
+$('sound').addEventListener('click',()=>{
+  prefs.sound=!prefs.sound;save();soundUI();
+  if(playing)void syncSound();
+  focusGame();
+});
 const music=new StormMusic(()=>$<HTMLAudioElement>('storm-music'),Math.random,()=>{
-  $('music').setAttribute('aria-pressed','false');
+  pressed('music',false);
   $('music').setAttribute('aria-label','Turn storm music on');$('music').title='Turn storm music on';
-  $('mode-status').textContent='Music could not play. Tap MUSIC to try again.';
-  $('mode-status').classList.add('show');setTimeout(()=>$('mode-status').classList.remove('show'),3000);
+  announce('Music could not play. Select the music note to try again.');
 },level=>audio.setMusicLevel(level));
-const stationReminder=createStationReminder();
-$('dismiss-station-reminder').addEventListener('click',()=>{stationReminder.dismiss();$('station-reminder').hidden=true;});
+function selectMood(storm:boolean){
+  for(const [id,value] of [['optimistic',!storm],['storm',storm]] as const){
+    $(id).classList.toggle('selected',value);pressed(id,value);
+  }
+  document.body.dataset.mood=storm?'storm':'optimistic';
+}
+selectMood(prefs.storm);
+document.body.classList.toggle('reduced',prefs.reduced);
+let applyMood=(storm:boolean)=>{prefs.storm=storm;save();selectMood(storm);};
+$('optimistic').addEventListener('click',()=>applyMood(false));
+$('storm').addEventListener('click',()=>applyMood(true));
 let ready=false,playing=false,running=false,contextLost=false;
 let controller:Awaited<ReturnType<typeof createPlayer>>;
 let nearest:Exhibit|undefined;
@@ -50,9 +98,10 @@ async function start(){
   const scene=new THREE.Scene();
   const camera=new THREE.PerspectiveCamera(56,innerWidth/innerHeight,.12,600);
   camera.position.set(0,3.8,10);camera.lookAt(0,1.2,0);
-  installPostcards($<HTMLButtonElement>('postcard'), canvas, () => renderer.render(scene, camera),
-    () => prefs.storm ? 'After dark · Storm edition' : 'By daylight · Optimistic edition');
+  const lens=createLens(renderer,scene,camera);
   const atmosphere=createAtmosphere(scene,renderer);
+  installPostcards($<HTMLButtonElement>('postcard'), canvas, () => lens.render(atmosphere.blend),
+    () => prefs.storm ? 'After dark · Storm edition' : 'By daylight · Optimistic edition');
   $('load-status').textContent='Loading the city fleet';
   const assets=await loadWorldAssets((loaded,total)=>$('load-status').textContent=`Loading Blender models · ${loaded} / ${total}`);
   const video=$<HTMLVideoElement>('trucking-video');
@@ -60,6 +109,18 @@ async function start(){
   const world=createWorld(scene,assets,video);
   let storage:Storage|undefined;try{storage=localStorage;}catch{}
   const discovery=createDiscovery(storage);
+  const missions=new Dispatch(storage);
+  const rail=new RailRide();
+  const cruise=new RiverTour();
+  const harbor=new HarborCamera();
+  const riding=()=>rail.active||cruise.active||harbor.active;
+  const updateCrew=createCrew(scene);
+  const showOrders=createDispatchScene(scene,missions);
+  const navigate=createNavigation($<HTMLCanvasElement>('map'),$('waypoint'),world.exhibits,id=>discovery.visible(id));
+  const titleButton=(id:string,message:string)=>{
+    const span=$(id).querySelector('span')!;
+    if(span.textContent!==message)span.textContent=message;
+  };
   let activeExhibit:string|undefined;
   $('reset-discovery').addEventListener('click',()=>{discovery.reset();guide.close();});
   $('stand-play').addEventListener('click',()=>{playback.toggle();canvas.focus({preventScroll:true});});
@@ -70,7 +131,7 @@ async function start(){
   scene.add(beacon.mesh);
   let surveying=false;
   const surveyInstruction=$('survey-instruction');
-  const altitudeLabel=$('flight-altitude'), levelButton=$('flight-height');
+
   function surveyControls(){
     const button=$('survey-route');
     button.textContent=surveying?'End survey':'Start survey';
@@ -80,6 +141,9 @@ async function start(){
   }
   $('survey-route').addEventListener('click',()=>{
     surveying=!surveying;
+    if(surveying&&missions.job?.kind==='air'&&!missions.select(null)){
+      surveying=false;announce(missions.nextMessage()!);return;
+    }
     if(surveying)survey.reset();
     surveyControls();
     canvas.focus({preventScroll:true});
@@ -90,64 +154,192 @@ async function start(){
   flightInput.setSensitivity(prefs.sensitivity);
   controller.setSensitivity(prefs.sensitivity);
   controller.setEnabled(false);
-  let actualDpr=1;
-  const resize=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(actualDpr);renderer.setSize(innerWidth,innerHeight,false);};
+  let actualDpr=1,lowDetail=false;
+  const resize=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(actualDpr);renderer.setSize(innerWidth,innerHeight,false);lens.setSize(lowDetail);};
   const quality=()=>{
     const low=prefs.quality==='low'||(prefs.quality==='auto'&&touch);
     // Keep resolution stable during play; transient slow frames must not leave
     // the world permanently soft after movement stops.
     actualDpr=Math.min(devicePixelRatio||1,low?1.2:1.7);
-    atmosphere.setLowQuality(low);world.setLowQuality(low);resize();
+    lowDetail=low;atmosphere.setLowQuality(low);world.setLowQuality(low);resize();
   };
   quality();addEventListener('resize',resize);
   atmosphere.setReducedMotion(prefs.reduced);world.setReducedMotion(prefs.reduced);
-  const status=$('mode-status');let statusTimer:ReturnType<typeof setTimeout>;
-  const setMood=(storm:boolean,announce=true)=>{
-    prefs.storm=storm;save();atmosphere.setStorm(storm);controller.setStorm(storm);
-    $('optimistic').classList.toggle('selected',!storm);$('optimistic').setAttribute('aria-pressed',String(!storm));
-    $('storm').classList.toggle('selected',storm);$('storm').setAttribute('aria-pressed',String(storm));
-    document.body.dataset.mood=storm?'storm':'optimistic';
+  const setMood=(storm:boolean,notify=true)=>{
+    prefs.storm=storm;save();selectMood(storm);
+    atmosphere.setStorm(storm);controller.setStorm(storm);
     music.setStorm(storm?1:0);
-    if(announce){status.textContent=storm?'THE CITY, AFTER THE STORM ROLLS IN':'A BRIGHTER TOMORROW';status.classList.add('show');clearTimeout(statusTimer);statusTimer=setTimeout(()=>status.classList.remove('show'),2400);if(playing&&!guide.open&&!exhibitDialog.open)canvas.focus({preventScroll:true});}
+    if(playing&&notify){announce(storm?'Storm · Chicago after dark':'Golden hour · Chicago Riverwalk',1800);focusGame();}
   };
-  setMood(prefs.storm,false);
-  $('optimistic').addEventListener('click',()=>setMood(false));$('storm').addEventListener('click',()=>setMood(true));
-  const clearRun=()=>{running=false;controller.setRunning(false);$('run').setAttribute('aria-pressed','false');};
-  const syncEnabled=()=>{const enabled=playing&&!guide.open&&!exhibitDialog.open&&!document.hidden&&!contextLost;controller.setEnabled(enabled && !flight.active);flightInput.setEnabled(enabled && flight.active);if(!enabled || flight.active)clearRun();};
-  const updateFlightControls = () => {
-    document.body.classList.toggle('flying', flight.active);
+  applyMood=setMood;setMood(prefs.storm,false);
+  const clearRun=()=>{running=false;controller.setRunning(false);flightInput.setRunning(false);pressed('run',false);};
+  const syncEnabled=()=>{
+    const enabled=playing&&!paused();
+    audio.setPaused(!enabled);
+    controller.setEnabled(enabled&&!flight.active&&!riding());
+    flightInput.setEnabled(enabled&&flight.active);
+    if(!enabled||riding())clearRun();
+  };
+  const updateControls=()=>{
+    document.body.classList.toggle('flying',flight.active);
+    document.body.classList.toggle('riding',riding());
+    document.body.classList.toggle('rail-ride',rail.active);
+    document.body.classList.toggle('boat-ride',cruise.active);
     if(!flight.active)surveyAircraft.rotation.set(0,surveyAircraft.rotation.y,0);
-    if (flight.position.y) surveyAircraft.position.copy(flight.position);
-    $('survey-toggle').textContent = flight.active ? 'End flight' : 'Fly drone';
-    $('survey-toggle').setAttribute('aria-pressed', String(flight.active));
-    $('flight-panel').hidden = !flight.active;
-    surveyControls();
-    syncEnabled();
-    canvas.focus({preventScroll:true});
+    if(flight.position.y)surveyAircraft.position.copy(flight.position);
+    titleButton('survey-toggle',flight.active?'End flight':'Fly drone');
+    titleButton('rail-toggle',rail.active?'Exit train':'Ride train');
+    titleButton('boat-toggle',cruise.active?'Leave taxi':'Water taxi');
+    pressed('boat-toggle',cruise.active);
+    pressed('survey-toggle',flight.active);pressed('rail-toggle',rail.active);
+    $('flight-panel').hidden=!flight.active;
+    $('rail-panel').hidden=!riding();
+    $('interaction').hidden=true;
+    label('run',flight.active?'Boost':'Run');label('run-hint',flight.active?'Boost':'Run');
+    label('move-hint',flight.active?'Fly':'Walk');
+    label('rail-name',harbor.active?'Starship':cruise.active?(cruise.index?'East basin':'West basin'):rail.line.name);
+    label('rail-switch',harbor.active?'Exit view':cruise.active?'Change basin':'Change line');
+    label('rail-camera',harbor.active?(harbor.wide?'Follow view':'Wide view'):cruise.active?(cruise.deck?'Chase view':'Deck view'):(rail.facingTrain?'Cab view':'Train view'));
+    clearRun();surveyControls();syncEnabled();focusGame();
   };
-  const toggleFlight = () => {
-    if (!playing || guide.open || exhibitDialog.open || contextLost) return;
-    if (flight.active) flight.disconnect(camera);
-    else {
-      if (!flight.connect(camera, controller.position.x)) return;
-      flightInput.yaw = -1.12;
-      flightInput.pitch = .38;
+  const setFlight=(on:boolean)=>{
+    if(on&&!flight.active&&Math.abs(controller.position.x)>115){announce('Return to the central Riverwalk to launch.');return;}
+    harbor.leave(camera);rail.leave(camera);
+    cruise.leave(camera);
+    if(!on)flight.disconnect(camera);
+    else if(!flight.active){
+      flight.connect(camera,controller.position.x);
+      flightInput.yaw=-1.16;flightInput.pitch=.28;
     }
-    updateFlightControls();
+    updateControls();
   };
-  const changeHeight = () => {
-    if (flight.active) flight.changeLevel();
-    canvas.focus({preventScroll:true});
+  const toggleFlight=()=>{
+    if(!playing||paused())return;
+    setFlight(!flight.active);
   };
-  $('survey-toggle').addEventListener('click', toggleFlight);
-  $('flight-height').addEventListener('click', changeHeight);
+  function toggleRail(){
+    if(!playing||paused())return;
+    harbor.leave(camera);flight.disconnect(camera);cruise.leave(camera);
+    if(rail.active)rail.leave(camera);else rail.board(camera);
+    updateControls();
+  }
+  function toggleBoat(){
+    if(!playing||paused())return;
+    harbor.leave(camera);flight.disconnect(camera);rail.leave(camera);
+    if(cruise.active)cruise.leave(camera);else cruise.board(camera,controller.position.x);
+    updateControls();
+  }
+  function toggleHarbor(){
+    flight.disconnect(camera);rail.leave(camera);cruise.leave(camera);
+    if(harbor.active)harbor.leave(camera);else harbor.board(camera);
+    updateControls();
+  }
+  function changeRoute(){
+    if(harbor.active)harbor.leave(camera);else if(cruise.active)cruise.index=1-cruise.index;else rail.next();
+    updateControls();
+  }
+  const changeHeight=()=>{
+    if(flight.active&&!missions.busy)flight.changeLevel();
+    focusGame();
+  };
+  $('survey-toggle').addEventListener('click',toggleFlight);
+  $('flight-height').addEventListener('click',changeHeight);
+  $('rail-toggle').addEventListener('click',toggleRail);
+  $('boat-toggle').addEventListener('click',toggleBoat);
+  $('rail-switch').addEventListener('click',changeRoute);
+  $('rail-camera').addEventListener('click',()=>{if(harbor.active)harbor.wide=!harbor.wide;else if(cruise.active)cruise.deck=!cruise.deck;else rail.facingTrain=!rail.facingTrain;updateControls();});
   addEventListener('blur',clearRun);
-  const openGuide=()=>{guide.showModal();syncEnabled();};
+  const openGuide=()=>{
+    label('guide-progress',discovery.completed+' of '+PROJECT_IDS.length+' projects visited · '+missions.completed+' of '+JOBS.length+' missions complete');
+    $('postcard').hidden=$('show-map').hidden=!playing;
+    label('resume',playing?'Back to the river →':'Back to the title →');
+    guide.showModal();syncEnabled();
+  };
   $('menu-button').addEventListener('click',openGuide);
+  $('controls').addEventListener('click',openGuide);
   $('resume').addEventListener('click',()=>guide.close());
   document.querySelectorAll<HTMLButtonElement>('dialog .close').forEach(button=>button.addEventListener('click',()=>button.closest('dialog')!.close()));
-  for(const dialog of [guide,exhibitDialog])dialog.addEventListener('close',()=>{syncEnabled();if(playing)canvas.focus({preventScroll:true});});
+  for(const dialog of dialogs)dialog.addEventListener('close',()=>{syncEnabled();focusGame();});
   $('exhibit-back').addEventListener('click',()=>exhibitDialog.close());
+  const choose=(id:JobId|null)=>{
+    if(!missions.select(id)){
+      label('board-intro',missions.nextMessage()!);return;
+    }
+    audio.cue('route');dispatch.close();
+    if(id){
+      const airborne=missions.job!.kind==='air';
+      if(airborne){
+        surveying=false;
+        if(Math.abs(controller.position.x)>115)controller.reset();
+      }
+      setFlight(airborne);
+      if(airborne){
+        const goal=missions.dock!.point;
+        flightInput.yaw=Math.atan2(flight.position.x-goal.x,flight.position.z-goal.z);
+        flightInput.pitch=.27;
+        announce('Release the controls over the pad to dock.',3400);
+      }
+    }
+    focusGame();
+  };
+  $('free-roam').addEventListener('click',()=>choose(null));
+  const openBoard=()=>{
+    const list=$('mission-list');list.replaceChildren();
+    label('mission-count',missions.completed+' / '+JOBS.length);
+    label('board-intro',missions.festival?'The skyline show is live. All routes can be replayed.':
+      missions.carrying?'Cargo secured. Finish the flight before collecting another parcel.':
+      'Help the river crew on foot or fly a delivery drone. Finish all six to light up the skyline.');
+    for(const [i,job] of JOBS.entries()){
+      const row=document.createElement('button');
+      row.dataset.kind=job.kind;row.setAttribute('aria-pressed',String(missions.job===job));
+      const copy=document.createElement('span');
+      const head=document.createElement('small'),title=document.createElement('strong'),desc=document.createElement('span'),action=document.createElement('b');
+      head.textContent=(job.kind==='foot'?'On foot':'Drone')+'  /  0'+(i+1)+(missions.done(job.id)?'  ·  Completed':'')+(missions.job===job?'  ·  Tracking':'');
+      title.textContent=job.title;
+      desc.className='description';
+      desc.textContent=job.kind==='air'&&missions.done(job.id)?'Return run · '+missions.port(job).name+' to '+missions.port(job,true).name:job.description;
+      if(job.id==='relay'&&missions.best!==null)desc.textContent+=' Best '+missions.best.toFixed(2)+' s.';
+      action.textContent=missions.done(job.id)?'↻':'→';action.setAttribute('aria-hidden','true');
+      copy.append(head,title,desc);row.append(copy,action);row.addEventListener('click',()=>choose(job.id));list.append(row);
+    }
+    dispatch.showModal();syncEnabled();
+  };
+  $('assignment').addEventListener('click',openBoard);
+  const arrive=(place?:Place)=>{
+    if(atlas.open)atlas.close();
+    rail.leave(camera);cruise.leave(camera);harbor.leave(camera);flight.disconnect(camera);
+    const interrupted=missions.cancelRace();
+    controller.reset(place);nearest=undefined;updateControls();
+    if(!prefs.reduced){
+      const cover=document.createElement('div');
+      cover.className='arrival';document.body.append(cover);
+      cover.addEventListener('animationend',()=>cover.remove(),{once:true});
+    }
+    if(interrupted)announce('Race reset · Return to Pip to start again.');
+    else if(place)announce(place.title+' · '+place.detail,1950);
+    audio.cue('route');
+  };
+  const openMap=()=>{
+    if(guide.open)guide.close();
+    const at=flight.active?flight.position:riding()?camera.position:controller.position;
+    drawAtlas($<HTMLCanvasElement>('river-map'),at,railTime);
+    label('map-info',missions.job?.id==='relay'&&missions.step?'Travelling to a stop restarts this race.':'Choose a stop to travel there on foot.');
+    const list=$('stops');list.replaceChildren();
+    for(const [n,place] of PLACES.entries()){
+      const button=document.createElement('button');
+      const stop=document.createElement('b'),description=document.createElement('span'),detail=document.createElement('small');
+      stop.textContent=String(n+1);description.textContent=place.title;
+      detail.textContent=place.detail;description.append(detail);
+      button.append(stop,description);button.addEventListener('click',()=>arrive(place));
+      list.append(button);
+    }
+    label('launch-view-label',harbor.active?'Exit launch camera':'Launch camera');
+    atlas.showModal();syncEnabled();
+  };
+  $('radar').addEventListener('click',openMap);
+  $('show-map').addEventListener('click',openMap);
+  $('launch-view').addEventListener('click',()=>{atlas.close();toggleHarbor();});
+  $('map-jobs').addEventListener('click',()=>{atlas.close();openBoard();});
   const openExhibit=(item:Exhibit)=>{
     if(guide.open)guide.close();
     activeExhibit=item.id;discovery.visit(item.id);$('trucking-player').hidden=item.id!=='transit';if(item.id==='transit')playback.prepare();
@@ -161,22 +353,47 @@ async function start(){
   document.querySelectorAll<HTMLButtonElement>('[data-exhibit]').forEach(button=>button.addEventListener('click',()=>{
     const item=world.exhibits.find(e=>e.id===button.dataset.exhibit);if(item)openExhibit(item);
   }));
-  $('interact').addEventListener('click',()=>{if(nearest)openExhibit(nearest);});
+  const interact=()=>{
+    if(!playing||paused()||riding()||flight.active)return;
+    if(missions.act(controller.position)){
+      audio.cue(missions.job?(missions.step===1?'robot':'link'):'complete');
+      controller.gesture();
+      focusGame();
+    }else if(nearest)openExhibit(nearest);
+  };
+  $('interact').addEventListener('click',interact);
   addEventListener('keydown',event=>{
     const focused=event.target as HTMLElement;
-    if(focused.closest('button,input,select,a,dialog'))return;
-    if(event.code==='Escape'&&playing&&!guide.open&&!exhibitDialog.open){event.preventDefault();openGuide();}
-    if (playing && !guide.open && !exhibitDialog.open && !event.repeat) {
-      if (event.code==='KeyF') { event.preventDefault(); toggleFlight(); }
-      if (event.code==='KeyR' && flight.active) { event.preventDefault(); changeHeight(); }
+    if(focused.closest('button,input,select,a,dialog')||event.repeat||event.altKey||event.ctrlKey||event.metaKey||paused())return;
+    if(!playing){
+      if(event.code==='Enter'&&ready)$('enter').click();
+      return;
     }
-    if(!flight.active&&event.code==='KeyE'&&!event.repeat&&playing&&!guide.open&&!exhibitDialog.open&&nearest){event.preventDefault();openExhibit(nearest);}
+    const keys:Record<string,()=>void>={
+      Escape:openGuide,KeyG:openMap,KeyV:toggleHarbor,KeyM:openBoard,KeyF:toggleFlight,KeyT:toggleRail,KeyB:toggleBoat,KeyE:interact,
+      KeyR:()=>{if(riding())changeRoute();else changeHeight();}
+    };
+    if(keys[event.code]){event.preventDefault();keys[event.code]();}
   });
-  $('enter').addEventListener('click',()=>{if(!ready)return;playing=true;$('welcome').hidden=true;$('hud').hidden=false;syncEnabled();canvas.focus({preventScroll:true});dispatchEvent(new CustomEvent('portfolio:interaction',{detail:{action:'world_enter'}}));});
-  $('reset').addEventListener('click',()=>{flight.disconnect(camera);updateFlightControls();controller.reset();running=false;controller.setRunning(false);$('run').setAttribute('aria-pressed','false');canvas.focus({preventScroll:true});});
-  $('run').addEventListener('click',()=>{running=!running;controller.setRunning(running);$('run').setAttribute('aria-pressed',String(running));canvas.focus({preventScroll:true});});
-  $('jump').addEventListener('click',()=>{controller.jump();canvas.focus({preventScroll:true});});
-  $('sound').addEventListener('click',async()=>{try{const enabled=await audio.toggle();$('sound').setAttribute('aria-pressed',String(enabled));$('sound').setAttribute('aria-label',enabled?'Mute ambient sound':'Turn ambient sound on');$('sound').title=enabled?'Mute ambient sound':'Turn ambient sound on';document.querySelector<HTMLElement>('.mute-slash')!.hidden=enabled;canvas.focus({preventScroll:true});}catch{status.textContent='Audio is unavailable in this browser';status.classList.add('show');setTimeout(()=>status.classList.remove('show'),3000);}});
+  $('enter').addEventListener('click',()=>{
+    if(!ready||playing)return;
+    playing=true;document.body.classList.add('playing');
+    $('welcome').hidden=true;$('hud').hidden=false;
+    if(missions.job?.kind==='air'){
+      setFlight(true);
+      const p=missions.dock!.point;
+      flightInput.yaw=Math.atan2(flight.position.x-p.x,flight.position.z-p.z);
+    }
+    syncEnabled();focusGame();void syncSound();
+    dispatchEvent(new CustomEvent('portfolio:interaction',{detail:{action:'world_enter'}}));
+  });
+  $('reset').addEventListener('click',()=>arrive());
+  $('run').addEventListener('click',()=>{
+    running=!running;
+    if(flight.active)flightInput.setRunning(running);else controller.setRunning(running);
+    pressed('run',running);focusGame();
+  });
+  $('jump').addEventListener('click',()=>{controller.jump();focusGame();});
   $('music').addEventListener('click',async()=>{
     try{const waking=audio.prepareMusic($<HTMLAudioElement>('storm-music'));const toggling=music.toggle();const [,enabled]=await Promise.all([waking,toggling]);$('music').setAttribute('aria-pressed',String(enabled));$('music').setAttribute('aria-label',enabled?'Turn storm music off':'Turn storm music on');$('music').title=enabled?'Storm music on · plays in storm mode':'Turn storm music on';canvas.focus({preventScroll:true});}
     catch{status.textContent='Music is unavailable in this browser';status.classList.add('show');setTimeout(()=>status.classList.remove('show'),3000);}
@@ -184,7 +401,7 @@ async function start(){
   $('touch-toggle').addEventListener('change',event=>document.body.classList.toggle('touch',(event.target as HTMLInputElement).checked));
   $('soundtrack').addEventListener('change',event=>music.selectSoundtrack((event.target as HTMLSelectElement).value==='game'));
   $('quality').addEventListener('change',event=>{prefs.quality=(event.target as HTMLSelectElement).value as Preferences['quality'];save();quality();});
-  $('motion').addEventListener('change',event=>{prefs.reduced=(event.target as HTMLInputElement).checked;save();atmosphere.setReducedMotion(prefs.reduced);world.setReducedMotion(prefs.reduced);});
+  $('motion').addEventListener('change',event=>{prefs.reduced=(event.target as HTMLInputElement).checked;document.body.classList.toggle('reduced',prefs.reduced);save();atmosphere.setReducedMotion(prefs.reduced);world.setReducedMotion(prefs.reduced);});
   $('sensitivity').addEventListener('input',event=>{prefs.sensitivity=Number((event.target as HTMLInputElement).value);controller.setSensitivity(prefs.sensitivity);flightInput.setSensitivity(prefs.sensitivity);save();});
   document.addEventListener('visibilitychange',()=>{syncEnabled();music.setAllowed(!document.hidden&&!contextLost);if(document.hidden){audio.suspend();playback.setAllowed(false);}else audio.resume();});
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();contextLost=true;syncEnabled();music.setAllowed(false);playback.setAllowed(false);showError('The graphics connection was interrupted. If it does not recover automatically, choose Try again.');});
@@ -192,65 +409,113 @@ async function start(){
 
   world.update(0,0,controller.position);controller.update(0,0);
   atmosphere.update(3,0,controller.position);world.setMood(atmosphere.blend);
-  renderer.render(scene,camera);
-  ready=true;$<HTMLButtonElement>('enter').disabled=false;$('enter').innerHTML='Enter the world <span aria-hidden="true">↗</span>';
-  $('load-status').textContent=touch?'Thumbstick to walk · drag the scene to look':'WASD to walk · drag to look · Shift to run';
-  let previous=performance.now(),time=0,sampleStart=previous,frames=0,totalFrame=0,displayFps=60;
+  lens.render(atmosphere.blend);
+  ready=true;$<HTMLButtonElement>('enter').disabled=false;titleButton('enter','Enter the world');
+  label('load-status','');
+  let previous=performance.now(),time=0,railTime=0,sampleStart=previous,frames=0,totalFrame=0,displayFps=60;
+  let nextNotice=0;
   const frameTimes:number[]=[];
+  const showObjective=(goal:Point|undefined)=>{
+    const job=missions.job;
+    const position=flight.active?flight.position:controller.position;
+    let task='Choose a mission';
+    if(job){
+      if(flight.active&&job.kind==='foot')task='End flight to continue on foot';
+      else if(!flight.active&&job.kind==='air')task='Fly drone to continue';
+      else if(flight.active&&goal){
+        const height=missions.dock!.point.y;
+        task=missions.target!.task;
+        if(missions.busy)task+=' · '+Math.floor(missions.fraction*100)+'%';
+        else if(SURVEY_LEVELS[flight.level]!==height)task+=' · Change level';
+        else if(Math.hypot(goal.x-position.x,goal.z-position.z)<4.8)task='Release controls to dock';
+      }else task=missions.target!.task;
+    }
+    label('job-category',job?(job.kind==='foot'?'Missions  ·  On foot':'Missions  ·  Drone'):'Missions  ·  '+missions.completed+' / '+JOBS.length);
+    label('job-title',job?.title??'River dispatch');
+    label('job-task',task);
+  };
   renderer.setAnimationLoop((now:number)=>{
     const raw=(now-previous)/1000;previous=now;
-    if(document.hidden||contextLost)return;
-    const dt=Math.min(Math.max(raw,0),.05);time+=dt;
-    world.update(time,dt,controller.position);controller.setColliders(world.colliders);
-    if (flight.active) {
-      const flightDt = guide.open || exhibitDialog.open ? 0 : dt;
-      flight.update(camera, flightDt, flightInput.getMove(), flightInput.yaw, flightInput.pitch);
+    if(!playing||paused()){
+      playback.setAllowed(exhibitDialog.open&&activeExhibit==='transit'&&!document.hidden&&!contextLost);
+      sampleStart=now;totalFrame=frames=0;
+      return;
+    }
+    const dt=Math.min(Math.max(raw,0),.075);
+    time+=dt;railTime+=dt*rail.timeScale(railTime,prefs.reduced);
+    world.update(time,dt,controller.position,railTime,riding()?camera.position:flight.active?flight.position:controller.position);controller.setColliders(world.colliders);
+    let goal:Point|undefined;
+    if(harbor.active){
+      harbor.update(camera,time,prefs.reduced);
+      label('rail-speed',launchPose(time).phase);
+    }else if(cruise.active){
+      cruise.update(camera,time);
+      label('rail-speed',Math.round(TAXI_ROUTES[cruise.index].speed*3.6)+' km/h · Electric');
+    }else if(rail.active){
+      rail.update(camera,railTime,prefs.reduced);
+      label('rail-speed',Math.round(rail.line.speed*3.6)+' km/h · Scenic replay');
+    }else if(flight.active){
+      flight.update(camera,dt,flightInput.getMove(),flightInput.yaw,flightInput.pitch,{
+        target:missions.assist(flight.position,flight.level),locked:missions.busy,
+        storm:atmosphere.blend,mass:missions.mass,crosswind:missions.job?.id==='garden',reduced:prefs.reduced
+      });
       surveyAircraft.position.copy(flight.position);
       surveyAircraft.rotation.set(flight.attitude.x,flight.attitude.y,flight.attitude.z,'YXZ');
       spin(prefs.reduced?0:time);
+      if(missions.job?.kind==='air'){
+        if(missions.fly(flight.position,flight.speed,dt))audio.cue(missions.job?'link':'arrival');
+        goal=missions.target?.point;
+      }
       if(surveying){
-        survey.sample(flight.position,flightDt);
-        const instruction=survey.guidance(flight.position,flightInput.yaw);
-        if(surveyInstruction.textContent!==instruction)surveyInstruction.textContent=instruction;
+        const count=survey.progress;
+        survey.sample(flight.position,dt);
+        if(count!==survey.progress)audio.cue(survey.target?'checkpoint':'complete');
+        label('survey-instruction',survey.guidance(flight.position,flight.heading));
         beacon.update(survey,camera,true);
+        goal=survey.target?.point;
       }
-      const altitude=Math.round(flight.position.y)+' m', level='Level '+SURVEY_LEVELS[flight.level]+' m ↕';
-      if (altitudeLabel.textContent!==altitude) altitudeLabel.textContent=altitude;
-      if (levelButton.textContent!==level) levelButton.textContent=level;
-    } else controller.update(dt,time);
-    atmosphere.update(dt,time,flight.active?flight.position:controller.position);world.setMood(atmosphere.blend);audio.setStorm(atmosphere.blend);
-    audio.update(dt);
-    $('station-reminder').hidden=!stationReminder.update(raw,playing&&!flight.active&&!guide.open&&!exhibitDialog.open);
-    renderer.render(scene,camera);
-    if(playing){
-      $('survey-toggle').hidden = !flight.active && Math.abs(controller.position.x) > 115;
-      nearest=flight.active ? undefined : world.exhibits.find(item=>Math.hypot(item.position[0]-controller.position.x,item.position[2]-controller.position.z)<4.2);
-      $('interaction').hidden=!nearest;
-      if(nearest)$('interaction-name').textContent=nearest.title;
-      $('stand-play').hidden=nearest?.id!=='transit';
-      $('quest-progress').hidden=discovery.completed===PROJECT_IDS.length;
-      $('quest-progress').querySelector('span')!.textContent=`${discovery.completed} / ${PROJECT_IDS.length}`;
-      const projected:Array<{marker:HTMLElement;place:{x:number;y:number;offscreen:boolean}}>=[];
-      for(const id of PROJECT_IDS){
-        const marker=$('marker-'+id),item=world.exhibits.find(e=>e.id===id)!;
-        marker.hidden=!discovery.visible(id);
-        if(!marker.hidden && !flight.active){
-          const point=new THREE.Vector3(item.position[0],3,item.position[2]);
-          const place=markerPosition(point,camera,innerWidth,innerHeight);
-          projected.push({marker,place});
-          marker.classList.toggle('offscreen',place.offscreen);
-          marker.querySelector('small')!.textContent=`${Math.round(Math.hypot(point.x-controller.position.x,point.z-controller.position.z))} m`;
-        }
-      }
-      separateMarkers(projected.map(entry=>entry.place),innerHeight);
-      for(const {marker,place} of projected)marker.style.transform=`translate(${place.x}px,${place.y}px) translate(-50%,-50%)`;
-      $('compass-arrow').style.transform=`rotate(${-(flight.active?flightInput.yaw:controller.heading)*180/Math.PI}deg)`;
+      label('flight-altitude',Math.round(flight.position.y)+' m');
+      label('speed',Math.round(flight.speed*3.6)+' km/h');
+      label('flight-height','Level '+SURVEY_LEVELS[flight.level]+' m ↕');
+    }else{
+      controller.update(dt,time);
+      if(missions.walk(controller.position,controller.grounded,dt))audio.cue(missions.job?'checkpoint':'complete');
+      if(missions.job?.kind==='foot')goal=missions.target?.point;
     }
-    playback.setAllowed(!document.hidden&&!contextLost&&!guide.open&&((exhibitDialog.open&&activeExhibit==='transit')||(playing&&!exhibitDialog.open&&Math.hypot(controller.position.x-43,controller.position.z+3.8)<35)));
+    const eye=flight.active?flight.position:riding()?camera.position:controller.position;
+    const fov=(camera.aspect<.8?61:55)+(prefs.reduced?0:rail.active?8:flight.active?flight.speed*.34:Math.max(0,controller.speed-1.7)*1.7);
+    const next=THREE.MathUtils.damp(camera.fov,fov,5.2,dt);
+    if(Math.abs(camera.fov-next)>.001){camera.fov=next;camera.updateProjectionMatrix();}
+    atmosphere.update(dt,time,eye,audio.lightning);world.setMood(atmosphere.blend);
+    audio.setStorm(atmosphere.blend);audio.update(dt);
+    audio.listen({time,railTime,camera,player:controller.position,speed:controller.speed,
+      phase:controller.phase,grounded:controller.grounded,mode:harbor.active?'harbor':flight.active?'drone':rail.active?'train':cruise.active?'taxi':'walk',
+      thrust:flight.active?(flight.speed+Math.abs(flight.verticalSpeed)*1.5)*.042:0,
+      traffic:world.traffic,storm:atmosphere.blend,transmitting:missions.busy&&flight.active});
+    showOrders(time,dt,atmosphere.blend,eye,surveyAircraft.position,flight.active,prefs.reduced);
+    updateCrew(time,dt,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
+    lens.render(atmosphere.blend);
+    $('survey-toggle').hidden=!flight.active&&Math.abs(controller.position.x)>115;
+    nearest=flight.active||riding()?undefined:world.exhibits.find(item=>Math.hypot(item.position[0]-controller.position.x,item.position[2]-controller.position.z)<4.2);
+    const action=goal&&!flight.active&&missions.canAct(controller.position)?missions.target?.action:undefined;
+    $('interaction').hidden=!nearest&&!action;
+    if(action||nearest){
+      label('interaction-name',action?missions.job!.title:nearest!.title);
+      titleButton('interact',action||'Explore');
+    }
+    $('stand-play').hidden=nearest?.id!=='transit'||!!action;
+    label('place-name',harbor.active?'Launch Harbor':cruise.active?'Water taxi':rail.active?rail.line.name:flight.active?'Sky corridor':districtName(eye));
+    showObjective(goal);
+    navigate(time,railTime,camera,eye,goal,flight.active?'air':rail.active?'rail':'foot');
+    if(time>nextNotice){
+      const note=missions.nextMessage();
+      if(note){announce(note,3200);nextNotice=time+3.3;}
+    }
+    playback.setAllowed(!flight.active&&!riding()&&Math.hypot(controller.position.x-43,controller.position.z+3.8)<35);
     frames++;totalFrame+=raw;frameTimes.push(raw*1000);if(frameTimes.length>600)frameTimes.shift();
     if(now-sampleStart>1500){
       displayFps=Math.round(frames/Math.max(.001,totalFrame));
-      if(debug){const sorted=[...frameTimes].sort((a,b)=>a-b);$('diagnostics').textContent=`${prefs.storm?'STORM':'OPTIMISTIC'} | ${displayFps} fps | p95 ${(sorted[Math.floor(sorted.length*.95)]||0).toFixed(1)} ms\nPosition ${controller.position.x.toFixed(2)}, ${controller.position.y.toFixed(2)}, ${controller.position.z.toFixed(2)}\nDraws ${renderer.info.render.calls} | Triangles ${renderer.info.render.triangles}\nTextures ${renderer.info.memory.textures} | Geometry ${renderer.info.memory.geometries} | DPR ${actualDpr.toFixed(2)}`;}
+      if(debug){const sorted=[...frameTimes].sort((a,b)=>a-b);$('diagnostics').textContent=`${prefs.storm?'STORM':'OPTIMISTIC'} | ${displayFps} fps | p95 ${(sorted[Math.floor(sorted.length*.95)]||0).toFixed(1)} ms\nPosition ${controller.position.x.toFixed(2)}, ${controller.position.y.toFixed(2)}, ${controller.position.z.toFixed(2)}\nDraws ${renderer.info.render.calls} | Triangles ${renderer.info.render.triangles}\nTextures ${renderer.info.memory.textures} | Geometry ${renderer.info.memory.geometries} | DPR ${actualDpr.toFixed(2)} · ${lens.active?"HDR":"direct"}`;}
       frames=0;totalFrame=0;sampleStart=now;
     }
   });

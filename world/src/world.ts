@@ -16,6 +16,9 @@ import { createTransit } from './transit.ts';
 import { createLaunchSite } from './launch.ts';
 import {createResearchLab,RESEARCH_EXHIBIT} from './research.ts';
 
+import { createDestinations } from './districts.ts';
+import { BRIDGE_NODES, CREW } from './missions.ts';
+
 type V3 = [number, number, number];
 type Part = { shape: 'box' | 'cylinder' | 'leaf'; material: THREE.Material; p: V3; s: V3; r?: V3 };
 
@@ -40,6 +43,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   const stone = mat(0xcac4af), lightStone = mat(0xe9dec5), stoneShade = mat(0xa29e8f);
   const glass = mat(0x34545c, 0.28, 0.55), glassLight = mat(0x719393, 0.32, 0.55);
   const dark = mat(0x24363b, 0.54, 0.4), steel = mat(0x4e6667, 0.38, 0.7);
+  const rivet=mat(0x8c3527,.5,.4);
   const pavement = createPavement(assets?.nature), asphalt = mat(0x3c4d4f, 0.9);
   const wood = mat(0x956745, 0.88), leaves = mat(0x526e46, 0.98), leavesLight = mat(0x7a8c56, 1);
   const leavesDark = mat(0x314c3c, 1), trunk = mat(0x514936, 0.95);
@@ -166,19 +170,55 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   // Wabash-inspired steel bridge: a continuous deck with side trusses.
   box(pavement, [31, -0.04, -30], [12, 0.15, 42]);
   for (const x of [25.1, 36.9]) {
-    box(dark, [x, 0.5, -30], [0.32, 1, 41]);
-    box(steel, [x, 2.8, -30], [0.2, 0.22, 41]);
+    box(rivet, [x, 0.5, -30], [0.32, 1, 41]);
+    box(rivet, [x, 2.8, -30], [0.2, 0.22, 41]);
     collider([x, 1.5, -30], [0.4, 3, 41]);
     for (let z = -49; z < -12; z += 5) {
-      beam(steel, [x, 0.9, z], [x, 2.8, z + 5], 0.16);
-      beam(steel, [x, 2.8, z], [x, 0.9, z + 5], 0.16);
-      box(steel, [x, 1.8, z], [0.2, 2.4, 0.2]);
+      beam(rivet, [x, 0.9, z], [x, 2.8, z + 5], 0.24);
+      beam(rivet, [x, 2.8, z], [x, 0.9, z + 5], 0.16);
+      box(rivet, [x, 1.8, z], [0.2, 2.4, 0.2]);
     }
   }
-  for (const x of [23.8, 38.2]) {
-    solid(stone, [x, 2, -9], [1.7, 4, 2.1]);
-    box(warm, [x, 4.1, -9], [1.3, 0.15, 1.8]);
+  for (const x of [23.8,38.2]) {
+    solid(stone,[x,2,-9],[1.7,4,2.1]);
+    // Bascule bridge tender houses with a setback lantern gallery.
+    for(const side of [-1,1]){
+      box(lightStone,[x+.73*side,2,-9],[.24,4.2,2.29]);
+      for(const end of [-1,1])box(lightStone,[x+.86*side,4.83,-9+end*1.06],[.14,1.44,.14]);
+    }
+    for(const h of [.23,.46,3.57,3.8,4.11,5.69])box(lightStone,[x,h,-9],[2.08,.13,2.5]);
+    for(const h of [1.25,2,2.75,3.5])box(stoneShade,[x,h,-9],[1.74,.04,2.17]);
+    box(glass,[x,4.86,-9],[1.64,1.32,2.05]);
+    for(const side of [-1,1]){
+      box(warm,[x,5.39,-9+side*1.04],[1.6,.12,.06]);
+      box(warm,[x+side*.84,5.39,-9],[.06,.12,2.05]);
+      for(const offset of [-.52,0,.52]){
+        box(steel,[x+side*.84,4.86,-9+offset],[.064,1.34,.06]);
+        box(steel,[x+offset,4.86,-9+side*1.04],[.045,1.34,.04]);
+      }
+    }
+    for(let k=0;k<6;k++)box(steel,[x,5.86+k*.12,-9],[2.39-.31*k,.14,2.76-.32*k]);
+    cylinder(gold,[x,6.79,-9],[.082,.81,.082]);
   }
+  for(const x of [25.1,36.9]){
+    for(let j=0;j<39;j++){
+      const h=(i:number)=>3.03+.20*(1-Math.cos(i*Math.PI/5));
+      beam(steel,[x,h(j),-49.5+j],[x,h(j+1),-48.5+j],.018);
+      if(j%5===0)box(rivet,[x,3.07,-49.5+j],[.074,.62,.074]);
+    }
+    box(rivet,[x,3.8,-10],[.28,2.3,.34]);
+    beam(rivet,[x,3.25,-10],[31,4.66,-10],.18);
+    box(rivet,[x,3.8,-50],[.28,2.3,.34]);
+    for(const z of [-10,-50]){
+      beam(rivet,[x,3,z],[x+(x<30?1.65:-1.65),4.45,z],.27);
+      box(warm,[x,4.98,z],[.36,.24,.38]);
+    }
+  }
+  for(const z of [-10,-50]){
+    box(rivet,[31,4.5,z],[12,.31,.6]);
+    for(const x of [28.85,33.15])box(steel,[x,3.94,z],[.08,.94,.09]);
+  }
+  sign('RIVERWALK','WABASH / SOUTH BANK',[31,3.15,-50],4.8,'#b0e6de',Math.PI);
   sign('WABASH', 'CHICAGO RIVER / 2047', [31, 3.15, -10], 4.8);
 
   function facade(x: number, z: number, w: number, d: number, h: number, material: THREE.Material, spacing = 3.2) {
@@ -313,10 +353,10 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   for (const x of [-54, -37, -17, 4, 22, 44, 60]) tree(x, -65, 1.2);
   // Low planted islands give the riverside a generous, optimistic public realm.
   for (const x of [-48, 17, 53]) {
-    solid(stone, [x, 0.3, -5.2], [6, 0.6, 3]);
+    solid(stone, [x, 0.3, -4.77], [6, 0.6, 3]);
     for (let i = 0; i < 6; i++){
-      plantSpecs.push({x:x-2.5+i,z:-5.2,scale:1.1,kind:'Shrub',y:.6});
-      if(!nature)part('leaf', i % 2 ? leavesLight : leaves, [x - 2.5 + i, 0.9, -5.2], [1.4, 1, 2.4]);
+      plantSpecs.push({x:x-2.5+i,z:-4.77,scale:1.1,kind:'Shrub',y:.6});
+      if(!nature)part('leaf', i % 2 ? leavesLight : leaves, [x - 2.5 + i, 0.9, -4.77], [1.4, 1, 2.4]);
     }
   }
   for (let x = -60; x <= 60; x += 12) {
@@ -383,6 +423,12 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   const research=createResearchLab(scene);
   for(const item of research.colliders)collider(item.center,[item.half[0]*2,item.half[1]*2,item.half[2]*2]);
 
+  collider([11,1.1,-57],[2.24,2.2,2.24]);
+  for(const bot of CREW)collider([bot.point.x,.85,bot.point.z],[.55,1.7,.49],false);
+  for(const post of BRIDGE_NODES)collider([post.x,.65,post.z],[.43,1.3,.43],false);
+
+  const updateDestinations=createDestinations(scene,collider);
+  let economical=false,reduced=false;
   // Bake the static instance batches once.
   for (const { shape, material, matrices } of batches.values()) {
     const mesh = new THREE.InstancedMesh(unit[shape], material, matrices.length);
@@ -426,15 +472,15 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   let stormBlend = 0;
   const dayLeaves = new THREE.Color(0x526e46), stormLeaves = new THREE.Color(0x304d47);
   return {
-    get colliders(){return activeColliders;}, cameraObstacles,
+    get colliders(){return activeColliders;}, cameraObstacles,traffic:traffic?.vehicles??[],
     exhibits: [
       RESEARCH_EXHIBIT,
       { id: 'vision', title: 'About David.', subtitle: '03 / LASALLE · THE PERSON BEHIND THE PROJECTS', body: 'I’m David Sura, a mechanical engineering student at UIC focused on autonomous systems, structural design and the software that makes complex machines understandable. I’m drawn to puzzles, physics and turning ideas into things that work. Outside engineering: golf, swimming, water polo and Polish cultural dance. Dasura 2047 is my personal vision of a city shaped by ambitious, useful engineering.', position: [0, 0, -5], link: '../index.html#about', linkLabel: 'More about David' },
       { id: 'drone', title: 'Autonomous Payload Drone.', subtitle: '01 / BLUE LINE · DAVID’S DRONE PROJECT', body: 'This station is dedicated to David’s autonomous payload drone. Inspect the actual project assembly on the display, then open its case study to explore the mechanical design, structural choices, payload requirements and iterative engineering behind the aircraft. The small delivery drones overhead are future-city scenery; the displayed assembly is the project itself.', position: [-23, 0, 2], link: '../projects/drone/index.html', linkLabel: 'Explore the drone project' },
       { id: 'transit', title: 'DasuraGo.', subtitle: '02 / RED LINE · THE FUTURE OF TRANSPORT', body: 'A connected transport system spans the last mile, city rail and regional freight. Shinkansen-inspired Blue, Pink and Red trains circle the river while Cybercab-inspired vehicles and Tesla Semi-inspired trucks share the road. David’s DasuraGo truck simulation explores the freight side: routing, energy, charging, costs and the handoff between human and autonomous operations.', position: [43, 0, -.8], link: '../projects/dasurago/index.html', linkLabel: 'Explore DasuraGo truck simulation' },
     ],
-    setLowQuality(value) { river.setLowQuality(value); architecture?.setLowQuality(value); nature?.setLowQuality(value); },
-    setReducedMotion(value) { river.setReducedMotion(value); nature?.setReducedMotion(value); transit?.setReducedMotion(value); },
+    setLowQuality(value) { economical=value;river.setLowQuality(value); architecture?.setLowQuality(value); nature?.setLowQuality(value); },
+    setReducedMotion(value) { reduced=value;river.setReducedMotion(value); nature?.setReducedMotion(value); transit?.setReducedMotion(value); },
     setMood(storm) {
       architecture?.setMood(storm);
       transit?.setMood(storm);traffic?.setMood(storm);
@@ -450,24 +496,25 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       asphalt.metalness = stormBlend * 0.3;
       leaves.color.copy(dayLeaves).lerp(stormLeaves, stormBlend);
     },
-    update(time, dt, player) {
-      updateOuterSkyline(player.x,stormBlend);
-      river.update(time,stormBlend,player);
+    update(time, dt, player, railTime=time, view=player) {
+      updateOuterSkyline(view.x,stormBlend);
+      updateDestinations(time,view.x,economical,reduced);
+      river.update(time,stormBlend,view);
       for(const bank of groundBanks)bank.position.x=river.mesh.position.x;
       videoStand.update();
       research.update(time);
-      if(endless.update(player)){
+      if(endless.update(view)){
         architecture?.setBuildings([...buildingSpecs,...endless.buildings]);
         nature?.setPlants([...plantSpecs,...endless.plants]);
         activeColliders = [...colliders,...endless.colliders];
         cameraObstacles.length = centralCameraCount;
         cameraObstacles.push(...endless.cameraObstacles);
       }
-      architecture?.update(player);
+      architecture?.update(view);
       nature?.setWind(time,stormBlend);
-      nature?.update(player);
+      nature?.update(view);
       deliveries.update(dt,player);
-      traffic?.update(time,dt,player);transit?.update(time,dt,player);launch?.update(time,dt,player);
+      traffic?.update(time,dt,player,view.x);transit?.update(railTime,dt,view);launch?.update(time,dt,view);
     },
   };
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
-  renderer.toneMappingExposure=.98;
+  renderer.toneMappingExposure=1.08;
   const skyMaterial = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: { storm: { value: 0 }, time: { value: 0 } },
@@ -13,17 +13,17 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
       float fbm(vec2 p){float a=.5,v=0.;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+13.7;a*=.5;}return v;}
       void main(){
         vec3 d=normalize(vDirection);float h=max(0.,d.y);
-        vec3 day=mix(vec3(.88,.83,.68),vec3(.23,.49,.64),pow(h,.48));
-        vec3 night=mix(vec3(.14,.075,.22),vec3(.016,.032,.068),pow(h,.55));
-        night+=vec3(.015,.11,.15)*pow(max(0.,d.x*.5+.5),3.)*pow(1.-h,4.);
+        vec3 day=mix(vec3(1.75,1.04,.58),vec3(.085,.30,.64),smoothstep(.005,.59,pow(h,.78)));
+        vec3 night=mix(vec3(.165,.16,.39),vec3(.004,.011,.045),smoothstep(.0,.47,h));
+        night+=vec3(.004,.16,.24)*pow(max(0.,d.x*.5+.5),3.)*pow(1.-h,4.);
         night+=vec3(.13,.015,.075)*pow(max(0.,-d.x*.5+.5),3.)*pow(1.-h,4.);
         vec3 color=mix(day,night,storm);
         vec2 uv=d.xz/(max(.13,d.y)+.28)*1.8+vec2(time*.002,0.);
-        float cloud=smoothstep(mix(.54,.29,storm),.82,fbm(uv));
+        float cloud=smoothstep(mix(.435,.27,storm),.775,fbm(uv));
         cloud*=smoothstep(-.01,.16,d.y);
-        color=mix(color,mix(vec3(1.,.96,.86),vec3(.12,.14,.23),storm),cloud*.78);
-        float sun=max(0.,dot(d,normalize(vec3(-.45,.8,.25))));
-        color+=vec3(1.,.75,.36)*(pow(sun,500.)*3.+pow(sun,16.)*.15)*(1.-storm);
+        color=mix(color,mix(vec3(1.9,1.53,1.1),vec3(.035,.047,.098),storm),cloud*.88);
+        float sun=max(0.,dot(d,normalize(vec3(1.,.22,-.46))));
+        color+=vec3(1.,.57,.23)*(pow(sun,6600.)*64.+pow(sun,500.)*7.+pow(sun,16.)*.76)*(1.-storm);
         gl_FragColor=vec4(color,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -74,10 +74,10 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
   const geometry=new THREE.BufferGeometry(); geometry.setAttribute('position',new THREE.BufferAttribute(coords,3).setUsage(THREE.DynamicDrawUsage));
   const rainMaterial=new THREE.LineBasicMaterial({color:0xa8c2da,transparent:true,opacity:0,depthWrite:false});
   const rain=new THREE.LineSegments(geometry,rainMaterial);rain.frustumCulled=false;scene.add(rain);
-  const dayFog=new THREE.Color(0xc1d1cf),stormFog=new THREE.Color(0x151b31);
-  const daySky=new THREE.Color(0xc9e7ef),stormSky=new THREE.Color(0x65b7d4);
-  const daySun=new THREE.Color(0xffe4bd),stormSun=new THREE.Color(0x91a6d0);
-  const dayFill=new THREE.Color(0x81beca),stormFill=new THREE.Color(0xec478b);
+  const dayFog=new THREE.Color(0xf5cda3),stormFog=new THREE.Color(0x223366);
+  const daySky=new THREE.Color(0xb0d6ff),stormSky=new THREE.Color(0x649bea);
+  const daySun=new THREE.Color(0xffc077),stormSun=new THREE.Color(0x55dcff);
+  const dayFill=new THREE.Color(0xb1cfff),stormFill=new THREE.Color(0xff418a);
   let blend=0,target=0,reduced=false,low=false;
   return {
     setStorm(value:boolean){target=value?1:0;},
@@ -89,28 +89,30 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
       sun.shadow.map?.dispose();sun.shadow.map=null;
     },
     get blend(){return blend;},
-    update(dt:number,time:number,position:THREE.Vector3){
+    update(dt:number,time:number,position:THREE.Vector3,lightning=0){
       blend=THREE.MathUtils.damp(blend,target,reduced?14:2.5,dt);
       if(Math.abs(blend-target)<.001)blend=target;
       // Keep the finite shadow cascade around the player as city chunks recycle.
-      sun.position.set(position.x-58,100,position.z+40);sun.target.position.set(position.x,0,position.z);
-      fill.position.set(position.x+35,20,position.z+30);fill.target.position.set(position.x,0,position.z);
+      sun.position.set(position.x+94,position.y+43,position.z-44);sun.target.position.copy(position);
+      fill.position.set(position.x-40,position.y+29,position.z+20);fill.target.position.copy(position);
       sky.position.copy(position);skyMaterial.uniforms.storm.value=blend;skyMaterial.uniforms.time.value=reduced?0:time;
-      hemi.color.copy(daySky).lerp(stormSky,blend);hemi.intensity=THREE.MathUtils.lerp(1.15,.46,blend);
-      sun.color.copy(daySun).lerp(stormSun,blend);sun.intensity=THREE.MathUtils.lerp(3.2,.12,blend);
+      const flash=reduced?0:lightning*blend;
+      hemi.color.copy(daySky).lerp(stormSky,blend);hemi.intensity=THREE.MathUtils.lerp(1.08,.98,blend)+flash*.92;
+      sun.color.copy(daySun).lerp(stormSun,blend);sun.intensity=THREE.MathUtils.lerp(4.6,1.85,blend)+flash*2;
       fill.color.copy(dayFill).lerp(stormFill,blend);
-      fill.intensity=THREE.MathUtils.lerp(.35,.52,blend);
-      const fog=scene.fog as THREE.FogExp2;fog.color.copy(dayFog).lerp(stormFog,blend);fog.density=THREE.MathUtils.lerp(.0032,.0095,blend);
+      fill.intensity=THREE.MathUtils.lerp(.68,1.04,blend);
+      const fog=scene.fog as THREE.FogExp2;fog.color.copy(dayFog).lerp(stormFog,blend);fog.density=THREE.MathUtils.lerp(.0048,.0064,blend);
       scene.environment=blend<.5?dayProbe.texture:stormProbe.texture;
       // Fade the probe contribution around the swap so weather changes do not flash.
-      scene.environmentIntensity=THREE.MathUtils.lerp(.65,.60,blend)*(1-.6*Math.sin(blend*Math.PI));
+      scene.environmentIntensity=THREE.MathUtils.lerp(.55,.82,blend)*(1-.6*Math.sin(blend*Math.PI));
       const count=low?550:maxRain;geometry.setDrawRange(0,count*2);
-      rain.visible=blend>.02&&!reduced;rainMaterial.opacity=blend*.30;
+      rain.visible=blend>.02&&!reduced;rainMaterial.opacity=blend*.39;
       if(rain.visible){for(let i=0;i<count;i++){
         const b=i*6,s=i*3;const y=((seeds[s+1]-time*15)%22+22)%22;
         const x=position.x+seeds[s]+y*.16,z=position.z+seeds[s+2];
-        coords[b]=x;coords[b+1]=y;coords[b+2]=z;
-        coords[b+3]=x-.12;coords[b+4]=y-.7;coords[b+5]=z;
+        const base=Math.max(0,position.y-10);
+        coords[b]=x;coords[b+1]=base+y;coords[b+2]=z;
+        coords[b+3]=x-.12;coords[b+4]=base+y-.7;coords[b+5]=z;
       }geometry.attributes.position.needsUpdate=true;}
     },
   };

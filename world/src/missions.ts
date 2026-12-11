@@ -1,0 +1,234 @@
+import { Vector3, MathUtils } from 'three';
+import { SURVEY_LEVELS } from './survey-flight.ts';
+
+export type Point = Readonly<{x:number;y:number;z:number}>;
+function site(x:number, z:number, y=0){return {x,y,z};}
+export const CREW = [
+  {name:'Ada', point:site(18.4,-6.86), paint:0xff9c3b},
+  {name:'Sol', point:site(28,-54), paint:0x72d7ea},
+  {name:'Pip', point:site(-33,1), paint:0x9ece66},
+] as const;
+export const BRIDGE_NODES = [site(26.8,-9.36),site(35,-50.82)];
+export const TERRACES = [site(23.8,-57,.4),site(21.3,-57,.8),site(18.8,-57,1.2),site(16.3,-57,1.6)];
+export const RELAY = [site(-42,-1),site(-52,2),site(-64,-4),site(-78,0),site(-91,-4),site(-102,1),site(-117,-3),site(-131,1.5)];
+const pad = (name:string, x:number, side:'north'|'south', level:number) =>
+  ({name,point:site(x,side==='north'?-45:-16,SURVEY_LEVELS[level]),side,level});
+export const PORTS = [
+  pad('Wabash Pier',20,'south',0),pad('Marina Pier',-35,'north',0),
+  pad('West Works',-88,'north',0),pad('Jackson',49,'south',1),
+  pad('Launch Pier',85,'south',1),pad('Sky Garden',-19,'north',2)
+];
+export const JOBS = [
+  {id:'bridge',kind:'foot',title:'Light the river',description:'Meet Ada and bring both ends of Wabash Bridge back online.'},
+  {id:'steps',kind:'foot',title:'A higher calling',description:'Climb the River Steps for Sol and wake the kinetic sculpture.'},
+  {id:'relay',kind:'foot',title:'West bank sprint',description:'Race Pip’s eight gates to the night market. Beat your best time.'},
+  {id:'mail',kind:'air',title:'First class',description:'Carry a parcel across the river at 36 m. A gentle first flight.'},
+  {id:'power',kind:'air',title:'Power transfer',description:'Lift a heavy battery between the West Works and Jackson at 58 m.'},
+  {id:'garden',kind:'air',title:'The rooftop orchard',description:'Fly seedlings to the Sky Garden at 82 m through a crosswind.'}
+] as const;
+export type JobId = typeof JOBS[number]['id'];
+export type Job = typeof JOBS[number];
+export interface Target {
+  point: Point;
+  task:string;
+  action?:string;
+  radius:number;
+}
+type Save = Pick<Storage,'getItem'|'setItem'>;
+const STORAGE_KEY = 'dasura-river-dispatch-v1';
+export const DOCK_TIME = 2.4;
+const planar = (a:Point,b:Point)=> Math.hypot(a.x-b.x,a.z-b.z);
+const interpolate = (a:number,b:number,t:number)=>MathUtils.lerp(a,b,MathUtils.smoothstep(t,0,1));
+
+/** All six jobs use world-space targets and the same clock as the game.
+ * Only a completed leg changes the permanent location of a parcel. Replay
+ * carries it in the opposite direction. Switching views never teleports it. */
+export class Dispatch {
+  private readonly storage?:Save;
+  private readonly cleared = new Set<JobId>();
+  private readonly reversed = new Set<JobId>();
+  private readonly checkpoints = new Map<JobId,number>();
+  private readonly messages:string[]=[];
+  private focus:Job|null=JOBS[0];
+  private elapsed=0;
+  private transfer=0;
+  private freight:Job|null=null;
+  best:number|null=null;
+  constructor(storage?:Save){
+    this.storage=storage;
+    try{
+      const record=JSON.parse(storage?.getItem(STORAGE_KEY) || '{}');
+      for(const job of JOBS){
+        if(Array.isArray(record?.done)&&record.done.includes(job.id))this.cleared.add(job.id);
+        if(job.kind==='air'&&Array.isArray(record?.flipped)&&record.flipped.includes(job.id))this.reversed.add(job.id);
+      }
+      if(Number.isFinite(record?.best)&&record.best>0)this.best=record.best;
+      if(record?.free)this.focus=null;
+      else this.focus=JOBS.find(j=>j.id===record?.active)??JOBS.find(j=>!this.done(j.id))??null;
+    }catch{/* In-memory play remains available when storage is denied. */}
+  }
+  private save(){
+    try{this.storage?.setItem(STORAGE_KEY,JSON.stringify({done:[...this.cleared],flipped:[...this.reversed],best:this.best,
+      free:!this.focus,active:this.focus?.id}));}catch{}
+  }
+  get job(){return this.focus;}
+  get completed(){return this.cleared.size;}
+  get festival(){return this.completed===JOBS.length;}
+  done(id:JobId){return this.cleared.has(id);}
+  progress(id:JobId){return this.checkpoints.get(id)??0;}
+  get step(){return this.focus?this.progress(this.focus.id):0;}
+  get clock(){return this.elapsed;}
+  cancelRace(){
+    if(this.focus?.id!=='relay'||this.step===0)return false;
+    this.elapsed=0;
+    this.checkpoints.delete('relay');
+    return true;
+  }
+  get fraction(){return this.transfer/DOCK_TIME;}
+  get busy(){return this.transfer>0;}
+  get carrying(){return this.freight?.id;}
+  get mass(){return this.freight?.id==='power'?1:this.freight?.id==='garden'?.48:this.freight?.id==='mail'?.24:0;}
+  get celebration(){return this.done('bridge')||this.progress('bridge')>1;}
+  nextMessage(){return this.messages.shift();}
+  /** While loaded, peeking at the ground or another job is fine. Loading a
+   * second box is not. A winch in motion must complete its short cycle. */
+  select(id:JobId|null){
+    const job=JOBS.find(j=>j.id===id)??null;
+    if(this.busy&&job!==this.focus){this.messages.unshift('Finish docking before changing jobs.');return false;}
+    if(this.freight&&job?.kind==='air'&&job!==this.freight){
+      this.messages.unshift('Deliver the parcel for “'+this.freight.title+'” first.');return false;
+    }
+    if(this.focus!==job)this.cancelRace();
+    this.focus=job;
+    this.save();
+    return true;
+  }
+  /** Returns the side holding the package before departure, or its destination. */
+  port(job:Job,drop=false){
+    const pair=(JOBS.indexOf(job)-3)*2;
+    return PORTS[pair+Number(this.reversed.has(job.id)!==drop)];
+  }
+  get dock(){
+    return this.focus?.kind==='air'?this.port(this.focus,Boolean(this.freight)):undefined;
+  }
+  get target():Target|undefined{
+    const job=this.focus;
+    if(!job)return;
+    const step=this.step;
+    if(job.kind==='air'){
+      const dock=this.dock!;
+      const task=(this.busy?(step?'Lowering cargo':'Hoisting cargo'):(step?'Deliver to ':'Collect at ')+dock.name)+' · '+dock.point.y+' m';
+      return {point:dock.point,task,radius:4.8};
+    }
+    if(step===0){
+      const bot=CREW[JOBS.indexOf(job)];
+      return {point:bot.point,task:'Meet '+bot.name+' on the Riverwalk',action:job.id==='relay'?'Start race':'Talk to '+bot.name,radius:3.1};
+    }
+    switch(job.id){
+      case 'bridge':return {point:BRIDGE_NODES[step-1],task:step===1?'Connect the south relay':'Cross the bridge to the north relay',action:'Connect',radius:2.7};
+      case 'steps':return {point:TERRACES[step-1],task:'Jump to terrace '+step+' of 4',radius:2.5};
+      case 'relay':return {point:RELAY[step-1],task:'Gate '+step+' of '+RELAY.length+' · '+this.elapsed.toFixed(1)+' s',radius:1.8};
+    }
+  }
+  canAct(position:Point){
+    const dest=this.target;
+    return !!(dest?.action&&planar(position,dest.point)<=dest.radius&&Math.abs(position.y-dest.point.y)<1.9);
+  }
+  private finish(){
+    const job=this.focus!;
+    const first=!this.done(job.id);
+    let note=job.title+' complete';
+    if(job.id==='relay'){
+      const record=this.best===null||this.elapsed<this.best;
+      if(record)this.best=this.elapsed;
+      note=(record?'Personal best':'Finish')+' · '+this.elapsed.toFixed(2)+' s';
+      this.elapsed=0;
+    }
+    if(job.id==='bridge')note='Wabash Bridge is lit. Look back across the river.';
+    if(job.id==='steps')note='River Steps online · The garden is in bloom.';
+    this.cleared.add(job.id);this.checkpoints.delete(job.id);
+    this.focus=null;this.save();
+    this.messages.push(note);
+    if(first&&this.festival)this.messages.push('All six missions complete · Look up over the river.');
+    return true;
+  }
+  act(position:Point){
+    if(!this.canAct(position)||!this.focus)return false;
+    const id=this.focus.id;
+    if(this.step===0){
+      const greeting={
+        bridge:'Ada · Connect the two gold relays at Wabash Bridge.',
+        steps:'Sol · Land on each glowing step to start the garden.',
+        relay:'Pip · Run through the gold gates. Go!'
+      };
+      this.messages.push(greeting[id as keyof typeof greeting]);
+    }else if(id==='bridge'){
+      if(this.step===2)return this.finish();
+      this.messages.push('South relay linked · Cross Wabash Bridge.');
+    }
+    this.checkpoints.set(id,this.step+1);
+    return true;
+  }
+  walk(position:Point,grounded:boolean,seconds:number){
+    if(!this.focus||this.focus.kind==='air'||this.step===0||seconds<=0)return false;
+    const id=this.focus.id;
+    if(id==='bridge')return false;
+    if(id==='relay')this.elapsed+=Math.min(.1,seconds);
+    const target=this.target!;
+    if(planar(position,target.point)>target.radius)return false;
+    if(id==='steps'&&(!grounded||Math.abs(position.y-target.point.y)>.12))return false;
+    if(this.step===(id==='relay'?RELAY.length:TERRACES.length))return this.finish();
+    this.checkpoints.set(id,this.step+1);
+    return true;
+  }
+  /** Returns the magnet target only at the proper flight level. */
+  assist(position:Point,level:number){
+    const port=this.dock;
+    return port&&port.level===level&&Math.abs(position.y-port.point.y)<1.5&&planar(position,port.point)<4.8 ? port.point : undefined;
+  }
+  fly(position:Point,speed:number,seconds:number){
+    const pad=this.dock;
+    if(!this.focus||!pad||seconds<=0)return false;
+    // At transfer start the flight controller locks the airframe exactly over
+    // the pad. Menus or returning to David suspend the physical transfer.
+    if(planar(position,pad.point)>.28||Math.abs(position.y-pad.point.y)>.08||speed>.65)return false;
+    this.transfer+=Math.min(.05,seconds);
+    if(this.transfer+1e-8<DOCK_TIME)return false;
+    this.transfer=0;
+    if(!this.freight){
+      this.freight=this.focus;
+      this.checkpoints.set(this.focus.id,1);
+      this.messages.push('Parcel secured · '+this.dock!.name+' at '+this.dock!.point.y+' m');
+      return true;
+    }
+    const id=this.freight.id;
+    if(this.reversed.has(id))this.reversed.delete(id);else this.reversed.add(id);
+    this.freight=null;
+    return this.finish();
+  }
+  /** x/z telescoping tray, then y winch. Travel is reversed at delivery. */
+  parcel(job:Job,aircraft:Point,out:Vector3){
+    const moving=this.focus===job&&this.busy;
+    const airborne=this.freight===job;
+    if(airborne&&!moving)return out.set(aircraft.x,aircraft.y-1.14,aircraft.z);
+    const dock=this.port(job,airborne);
+    const point=dock.point;
+    const blend=moving?(airborne?1-this.fraction:this.fraction):0;
+    const parkedZ=point.z+(dock.side==='north'?-3.9:3.9);
+    return out.set(interpolate(point.x,aircraft.x,blend),interpolate(point.y-2.72,aircraft.y-1.14,(blend-.46)/.54),
+      interpolate(parkedZ,aircraft.z,blend/.46));
+  }
+}
+
+/** Route walkers around the river instead of sending them through the railing.
+ * Each 132 m section has a bridge centred at x = 31. */
+export function footRoute(p:Point,d:Point):Point{
+  const toNorth=d.z< -50&&p.z> -50;
+  const toSouth=d.z> -10&&p.z< -10;
+  if(!toNorth&&!toSouth)return d;
+  const inChannel=p.z< -10&&p.z> -50;
+  const ideal=inChannel?p.x:(p.x+d.x)*.5;
+  const x=31+132*Math.round((ideal-31)/132);
+  if(!inChannel&&Math.abs(p.x-x)>4.6)return site(x,toNorth?-6:-54);
+  return site(x,toNorth?-53:-7);
+}

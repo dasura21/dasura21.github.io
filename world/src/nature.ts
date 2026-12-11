@@ -22,6 +22,7 @@ export function createNature(scene:THREE.Scene,template:THREE.Group){
       if(!ownedMaterials.has(original)){
         const material=original.clone();material.side=THREE.DoubleSide;material.transparent=false;material.alphaTest=original.name.includes('Leaf')?.5:0;
         if(material.alphaTest){
+          material.color.multiplyScalar(1.32);material.roughness=.79;
           material.onBeforeCompile=shader=>{
             shader.uniforms.windTime=windTime;shader.uniforms.windStrength=windStrength;
             shader.vertexShader='uniform float windTime;\nuniform float windStrength;\n'+shader.vertexShader;
@@ -31,6 +32,9 @@ export function createNature(scene:THREE.Scene,template:THREE.Group){
               float flutter=sin(windTime*3.5+position.x*3.0+position.z*2.0);
               float tip=1.0-uv.y;
               transformed.x+=windStrength*(gust+.20*flutter)*tip*tip;`);
+            shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+              float leafEdge=1.-abs(dot(normalize(vViewPosition),normal));
+              totalEmissiveRadiance+=diffuseColor.rgb*(.31+leafEdge*.62)*vec3(1.5,1.15,.7);`);
           };
         }
         ownedMaterials.set(original,material);

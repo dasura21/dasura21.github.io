@@ -36,13 +36,26 @@ export function createTransit(scene:THREE.Scene,assets:WorldAssets){
   const transform=new THREE.Object3D(),position=new THREE.Vector3(),tangent=new THREE.Vector3();
   const tubeMaterial=new THREE.MeshStandardMaterial({color:0xb5dae0,roughness:.12,metalness:.12,transparent:true,opacity:.085,depthWrite:false,side:THREE.DoubleSide});
   const hoopGeometry=new THREE.TorusGeometry(TUNNEL_RADIUS+.05,.04,4,20),zAxis=new THREE.Vector3(0,0,1);
+  // Fresnel wrap makes the cylindrical shell visible from the banks. The
+  // clear centre stays transparent enough to read the passing trains.
+  const weather={value:0};
+  tubeMaterial.forceSinglePass=true;
+  tubeMaterial.onBeforeCompile=shader=>{
+    shader.uniforms.tubeNight=weather;
+    shader.fragmentShader='uniform float tubeNight;\n'+shader.fragmentShader;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float silhouette=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.2);
+      diffuseColor.a=.105+.44*silhouette;
+      outgoingLight+=mix(vec3(.24,.51,.63),vec3(.018,.23,.45),tubeNight)*silhouette;
+      #include <opaque_fragment>`);
+  };
   const guideLights:THREE.MeshStandardMaterial[]=[];
   const tracks=RAIL_LINES.map(line=>{
     const route:RailRoute=line;
     const lineMaterial=new THREE.MeshStandardMaterial({color:line.color,emissive:line.color,emissiveIntensity:.55,roughness:.45});
     guideLights.push(lineMaterial);
     const count=Math.ceil(railLength(route)/2.4),length=railLength(route)/count;
-    const deck=new THREE.InstancedMesh(box,deckMaterial,count),rails=new THREE.InstancedMesh(box,railMaterial,count*2),edge=new THREE.InstancedMesh(box,lineMaterial,count);
+    const deck=new THREE.InstancedMesh(box,deckMaterial,count),rails=new THREE.InstancedMesh(box,railMaterial,count*2),edge=new THREE.InstancedMesh(box,lineMaterial,count*2);
     deck.name=`${line.name} continuous guideway`;deck.receiveShadow=true;
     for(let i=0;i<count;i++){
       sampleRail(route,(i+.5)*length,position,tangent);
@@ -51,8 +64,11 @@ export function createTransit(scene:THREE.Scene,assets:WorldAssets){
         transform.position.copy(position);transform.position.addScaledVector(new THREE.Vector3(tangent.z,0,-tangent.x),(side?1:-1)*1.04);
         transform.position.y-=.1;transform.scale.set(.09,.14,length+.08);transform.updateMatrix();rails.setMatrixAt(i*2+side,transform.matrix);
       }
-      transform.position.copy(position);transform.position.addScaledVector(new THREE.Vector3(tangent.z,0,-tangent.x),1.68);transform.position.y-=.29;
-      transform.scale.set(.055,.09,length+.08);transform.updateMatrix();edge.setMatrixAt(i,transform.matrix);
+      for(let side=0;side<2;side++){
+        transform.position.copy(position);transform.position.addScaledVector(new THREE.Vector3(tangent.z,0,-tangent.x),(side?1:-1)*1.772);
+        transform.position.y-=.38;
+        transform.scale.set(.094,.139,length+.11);transform.updateMatrix();edge.setMatrixAt(i*2+side,transform.matrix);
+      }
     }
     for(const mesh of [deck,rails,edge]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();root.add(mesh);}
     // One clear tube per route, sharing material; thin instanced hoops make the
@@ -153,11 +169,11 @@ export function createTransit(scene:THREE.Scene,assets:WorldAssets){
   return {
     setReducedMotion(value:boolean){reduced=value;trailVisibility();},
     setMood(storm:number){
-      const blend=THREE.MathUtils.clamp(storm,0,1);stormLevel=blend;trailVisibility();
+      const blend=THREE.MathUtils.clamp(storm,0,1);stormLevel=blend;weather.value=blend;trailVisibility();
       for(const led of leds)led.color.setScalar(1.2+blend*2.8);
       for(const halo of halos){halo.visible=blend>.02;const material=halo.material as THREE.MeshBasicMaterial;material.opacity=blend*.20;material.color.setScalar(2.3);}
       for(const light of runningLights)light.emissiveIntensity=3+blend*4;
-      for(const light of guideLights)light.emissiveIntensity=.55+blend*2.6;
+      for(const light of guideLights)light.emissiveIntensity=.43+blend*3.91;
     },
     update(time:number,_dt:number,_player:THREE.Vector3){
     for(let lineIndex=0;lineIndex<tracks.length;lineIndex++){

@@ -1,0 +1,139 @@
+import * as THREE from 'three';
+import { CREW, type Dispatch, type Point, JOBS } from './missions.ts';
+import { cluster, TAU } from './scenery.ts';
+
+const dark=0x18232e, joint=0x374758, shell=0xe3e5de, silver=0xacbfca, teal=0x5cfbfa;
+const routes=[
+  [-6,5.12,32,5.12], [29.2,-12,29.2,-47], [-75,-53,12,-53],
+  [57,-55,139,-55], [-118,3.2,-67,3.2],[-43,4.98,-12,4.98],
+  [72,-6.8,145,-6.8], [32.7,-48,32.7,-13]
+];
+
+/** Curved velocity at route ends leaves time to swivel, with a distance
+ * driven stride. The toe stays planted through the support half-cycle. */
+export function patrol(route:number,time:number){
+  const [x,z,x1,z1]=routes[route],length=Math.hypot(x1-x,z1-z);
+  const angle=(time+Math.abs(route-4)*12.1)*(2.6/length);
+  const travel=length*(.5-.5*Math.cos(angle));
+  const yaw=Math.atan2(x1-x,z1-z)+Math.PI*(1-Math.tanh(8*Math.sin(angle)))*.5;
+  return {x:x+(x1-x)*travel/length,z:z+(z1-z)*travel/length,yaw,
+    walk:Math.abs(Math.sin(angle)),phase:travel/1.28+.5*Number(Math.sin(angle)<0)};
+}
+const matrix=(shape:THREE.Object3D,x:number,y:number,z:number,yaw:number,pitch=0,roll=0,base?:THREE.Matrix4)=>{
+  shape.position.set(x,y,z);shape.rotation.set(pitch,yaw,roll,'YXZ');shape.updateMatrix();
+  if(base)shape.matrix.premultiply(base);
+  return shape.matrix;
+};
+export function createCrew(scene:THREE.Scene){
+  const robot=cluster(scene,'River crew · articulated service robots',
+    {round:228,rod:320,ball:148,block:224,light:120,shadow:46,glow:32},true);
+  const {add,shadow,glow,strut}=robot;
+  const root=new THREE.Object3D(),torch=new THREE.Object3D(),visor=new THREE.Object3D(),arm=new THREE.Object3D(),forearm=new THREE.Object3D();
+  const pos=new THREE.Vector3();
+  const angles=CREW.map(()=>-Math.PI*.45);
+  const waves=CREW.map(()=>0);
+  const clocks=routes.map(()=>0);
+  const white=[0xeff6ed,0xaccbd4,0xe2d8c2,0x767e87];
+  function animate(index:number,x:number,z:number,yaw:number,look:number,walk:number,phase:number,wave:number,time:number,paint:number,full:boolean,storm:number){
+    const visitor=index>=CREW.length, ceramic=visitor?white[index%4]:shell;
+    const cycle=TAU*phase;
+    const base=matrix(root,x,0,z,yaw);
+    const bob=-Math.cos(cycle*2)*.021*walk+.004*Math.sin(time*2+index);
+    const hips=.899+bob;
+    const body=matrix(torch,0,hips,0,Math.sin(cycle)*.11*walk,.065*walk,Math.sin(cycle)*.028*walk,base);
+    const head=matrix(visor,0,.739,.027,look,Math.sin(time*1.53+index)*.039,.05*wave,body);
+    const chest=full?'round':'block';
+    add(chest,joint,0,.035,0,.30,.174,.213,0,0,0,body);
+    add(chest,dark,0,.195,-.025,.223,.27,.156,0,0,0,body);
+    add(chest,ceramic,0,.396,0,.386,.365,.237,-.09,0,0,body);
+    add(chest,paint,0,.516,0,.411,.111,.248,-.1,0,0,body);
+    add('rod',joint,0,.6,0,.108,.11,.108,0,0,0,body);
+    add(chest,ceramic,0,0,0,.237,.237,.228,0,0,0,head);
+    add(chest,0x0b1924,0,.005,.067,.239,.142,.136,0,0,0,head);
+    add('light',teal,0,.012,.136,.152,.012,.008,0,0,0,head,1.55);
+    if(full){
+      for(const side of [-1,1]){
+        add('rod',joint,side*.119,0,-.008,.081,.026,.081,0,0,Math.PI*.5,head);
+        add('rod',paint,side*.135,0,-.008,.048,.01,.048,0,0,Math.PI*.5,head);
+        add('light',0xbffff9,side*.042,.013,.139,.025,.023,.005,0,0,0,head);
+      }
+      add('block',joint,0,-.089,.106,.076,.029,.025,.14,0,0,head);
+      glow(teal,0,0,.16,.48,.139,.65+storm*.65,head);
+      add('round',joint,0,.382,-.15,.28,.322,.118,0,0,0,body);
+      for(let i=0;i<3;i++){
+        add('block',silver,0,.31+i*.048,-.214,.177,.017,.012,0,0,0,body);
+        add('block',silver,0,.119+i*.037,.061,.172,.012,.023,0,0,0,body);
+      }
+      add('round',dark,0,.42,.115,.236,.099,.033,0,0,0,body);
+      add('light',teal,-.044,.428,.134,.092,.014,.006,0,0,0,body);
+      for(const side of [-1,1])add('block',paint,side*.143,.277,.108,.033,.103,.03,0,0,side*-.42,body);
+    }
+    const onBridge=x>25&&x<37&&z>-50&&z<-10;
+    shadow(x,z,1.23,.94,.49,onBridge?.044:.006,yaw);
+    for(const side of [-1,1]){
+      const t=((phase+(side===1?.5:0))%1+1)%1;
+      const u=Math.min(1,Math.max(0,(t-.54)/.46));
+      const support=(.27-t)*1.28;
+      const footZ=walk*(support+1.28*THREE.MathUtils.smootherstep(u,0,1));
+      const footY=.104+.134*Math.sin(u*Math.PI)**2*walk;
+      const px=side*.107,dy=hips-footY;
+      const length=Math.max(.01,Math.hypot(dy,footZ));
+      const flex=Math.sqrt(Math.max(.0009,.422**2-length**2*.25));
+      const kz=footZ*.5+flex*dy/length,ky=hips-dy*.5+flex*footZ/length;
+      strut(dark,[px,hips,0],[px,ky,kz],.103,'rod',base);
+      strut(ceramic,[px,hips-.042,.011],[px,ky+.05,kz-.013],.138,chest,base);
+      strut(joint,[px,ky,kz],[px,footY,footZ],.072,'rod',base);
+      strut(ceramic,[px,ky-.04,kz],[px,footY+.058,footZ],.104,chest,base);
+      add('rod',dark,px,ky,kz,.116,.132,.116,0,0,Math.PI/2,base);
+      add(chest,dark,px,.05+footY-.104,footZ+.041,.131,.088,.266,0,0,0,base);
+      if(full){
+        add('round',ceramic,px,footY-.01,footZ+.076,.14,.071,.18,0,0,0,base);
+        add('rod',paint,px+side*.071,ky,kz,.064,.016,.064,0,0,Math.PI/2,base);
+        strut(silver,[px,ky-.018,kz-.047],[px,footY+.015,footZ-.036],.037,'rod',base);
+        pos.set(px,.007,footZ+.05).applyMatrix4(base);
+        shadow(pos.x,pos.z,.34,.5,.77-.62*u,onBridge?.045:.007,yaw);
+      }
+      const greet=side<0?wave:0;
+      const swing=Math.cos(t*TAU-.19)*.42*walk;
+      const a=matrix(arm,side*.243,.471,0,0,swing-.12-greet*1.16,side*(.1+.21*greet),body);
+      const b=matrix(forearm,0,-.29,0,.04,-.33-greet*1.65-.18*walk,greet*.38*Math.sin(9*time),a);
+      add('ball',joint,0,0,0,.135,.14,.14,0,0,0,a);
+      add(chest,ceramic,0,-.125,0,.111,.211,.132,0,0,0,a);
+      add('rod',dark,0,-.29,0,.099,.104,.099,0,0,Math.PI/2,a);
+      add(chest,ceramic,0,-.136,0,.097,.235,.101,0,0,0,b);
+      add(chest,joint,0,-.315,0,.075,.141,.091,0,0,0,b);
+      if(full){
+        add('rod',paint,0,-.196,0,.115,.034,.115,0,0,0,b);
+        add('block',silver,0,-.26,0,.055,.042,.055,0,0,0,b);
+        add('round',paint,0,-.028,.016,.153,.087,.132,0,0,0,a);
+        for(let finger=0;finger<4;finger++)add('block',joint,0,-.4,finger*.021-.031,.028,.064,.015,-.18,0,side*.11,b);
+        add('block',dark,side*-.029,-.351,.052,.036,.066,.027,-.33,0,0,b);
+      }
+    }
+  }
+  return (time:number,dt:number,eye:Point,visitor:Point,dispatch:Dispatch,storm:number,reduced:boolean,low:boolean)=>{
+    robot.clear();
+    for(const [i,bot] of CREW.entries()){
+      const {x,z}=bot.point;
+      const distance=Math.hypot(x-visitor.x,z-visitor.z);
+      const aim=distance<14?Math.atan2(visitor.x-x,visitor.z-z):i===0?-1.2:i===1?.8:1.29;
+      const diff=aim-angles[i];
+      angles[i]+=Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-dt*3.6));
+      const greeting=dispatch.job===JOBS[i]&&dispatch.step===0&&distance<12;
+      waves[i]=THREE.MathUtils.damp(waves[i],greeting&&time%5<2.4&&!reduced?1:0,6,dt);
+      const d=Math.hypot(eye.x-x,eye.z-z,eye.y);
+      if(d<(low?54:90))animate(i,x,z,angles[i],Math.sin(diff)*.48,0,0,waves[i],time,bot.paint,d<23,storm);
+    }
+    for(let i=0;i<routes.length;i++){
+      const {x,z,yaw,phase,walk}=patrol(i,clocks[i]);
+      const d=Math.hypot(eye.x-x,eye.z-z,eye.y);
+      const near=Math.hypot(x-visitor.x,z-visitor.z);
+      const pace=THREE.MathUtils.smoothstep(near,.75,1.95);
+      clocks[i]+=dt*pace;
+      if(d>(low?43:84))continue;
+      const look=near<5?Math.sin(Math.atan2(visitor.x-x,visitor.z-z)-yaw)*.6:0;
+      animate(i+3,x,z,yaw,look,walk*pace,phase,0,time,[0x65a3ab,0xfdb952,0x659de1][i%3],d<(low?10:21),storm);
+    }
+    robot.flush();
+  };
+}

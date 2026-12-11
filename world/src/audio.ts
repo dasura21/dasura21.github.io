@@ -1,3 +1,5 @@
+import {Soundscape,type ListeningFrame,type Cue} from './soundscape.ts';
+
 /** Small distant-rumble waveform, generated once; no recordings or timers. */
 export function renderThunder(sampleRate:number,random:()=>number=Math.random){
   const data=new Float32Array(Math.round(sampleRate*8));let brown=0;
@@ -23,6 +25,8 @@ export class Ambience {
   private musicSource:MediaElementAudioSourceNode|null=null;
   private thunder:AudioBuffer|null=null;
   private rumble:AudioBufferSourceNode|null=null;
+  private score?:Soundscape;
+  private field?:AudioBuffer;
   private storm=0;
   private musicLevel=0;
   private allowed=true;
@@ -44,12 +48,12 @@ export class Ambience {
     const city=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate),data=city.getChannelData(0);let last=0;
     for(let i=0;i<data.length;i++){last=(last+(this.random()*2-1)*.02)/1.018;data[i]=last;}
     const citySource=ctx.createBufferSource(),cityFilter=ctx.createBiquadFilter(),cityGain=ctx.createGain();
-    citySource.buffer=city;citySource.loop=true;cityFilter.type='lowpass';cityFilter.frequency.value=480;cityGain.gain.value=.75;
+    citySource.buffer=city;citySource.loop=true;cityFilter.type='lowpass';cityFilter.frequency.value=480;cityGain.gain.value=.47;
     citySource.connect(cityFilter);cityFilter.connect(cityGain);cityGain.connect(this.environment);citySource.start();
     const rainBuffer=ctx.createBuffer(2,ctx.sampleRate*4,ctx.sampleRate);
     for(let ch=0;ch<2;ch++){const channel=rainBuffer.getChannelData(ch);for(let i=0;i<channel.length;i++)channel[i]=this.random()*2-1;}
     const rainSource=ctx.createBufferSource(),high=ctx.createBiquadFilter(),low=ctx.createBiquadFilter();
-    rainSource.buffer=rainBuffer;rainSource.loop=true;high.type='highpass';high.frequency.value=650;low.type='lowpass';low.frequency.value=5200;
+    this.field=rainBuffer;rainSource.buffer=rainBuffer;rainSource.loop=true;high.type='highpass';high.frequency.value=650;low.type='lowpass';low.frequency.value=5200;
     this.rain=ctx.createGain();this.rain.gain.value=0;
     rainSource.connect(high);high.connect(low);low.connect(this.rain);this.rain.connect(this.environment);rainSource.start();
     const samples=renderThunder(ctx.sampleRate,this.random);this.thunder=ctx.createBuffer(1,samples.length,ctx.sampleRate);this.thunder.getChannelData(0).set(samples);
@@ -75,6 +79,19 @@ export class Ambience {
     this.mix();return this.enabled;
   }
   setStorm(value:number){const next=Math.max(0,Math.min(1,Number.isFinite(value)?value:0));if(Math.abs(next-this.storm)<.002&&next!==0&&next!==1)return;if(next===this.storm)return;this.storm=next;if(this.storm<.2){this.rumble?.stop();this.rumble=null;this.duckSeconds=0;}this.mix();}
+  get lightning(){
+    // One low-contrast illumination pulse before the delayed thunder.
+    return this.storm>.7&&this.allowed&&this.enabled?Math.exp(-(((this.untilThunder-1.8)/.137)**2)):0;
+  }
+  listen(frame:ListeningFrame){
+    if(!this.enabled||!this.allowed||!this.context||this.context.state!=='running'||!this.field)return;
+    if(!this.score)this.score=new Soundscape(this.context,this.environment!,this.field,this.random);
+    this.score.sample(frame);
+  }
+  setPaused(value:boolean){this.score?.pause(value);}
+  cue(event:Cue){
+    if(this.allowed&&this.enabled)this.score?.cue(event);
+  }
   update(dt:number){
     if(!this.context||!this.allowed||!this.enabled||this.storm<.65||this.context.state!=='running')return;
     const step=Math.min(.1,Math.max(0,dt));

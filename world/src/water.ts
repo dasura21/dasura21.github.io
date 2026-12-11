@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createRiverTaxis } from './river-taxis.ts';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
 // Planar reflection follows Three's Reflector/Water examples; flow is evaluated
@@ -7,7 +8,7 @@ const shader={
   name:'Chicago flowing river',
   uniforms:{...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
     color:{value:new THREE.Color()},tDiffuse:{value:null},textureMatrix:{value:new THREE.Matrix4()},
-    time:{value:0},storm:{value:0},
+    time:{value:0},storm:{value:0}, wakes:{value:[new THREE.Vector4(),new THREE.Vector4()]},
   },
   vertexShader:`
     #include <common>
@@ -30,6 +31,33 @@ const shader={
     uniform float storm;
     varying vec4 reflectionUV;
     varying vec3 riverWorld;
+    uniform vec4 wakes[2];
+    float random2d(vec2 p){
+      vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));
+      p3+=dot(p3,p3.yzx+19.19);
+      return fract((p3.x+p3.y)*p3.z);
+    }
+    float seaNoise(vec2 p){
+      vec2 f=fract(p),i=floor(p);
+      f=f*f*(3.-2.*f);
+      return mix(mix(random2d(i),random2d(i+vec2(1,0)),f.x),
+                 mix(random2d(i+vec2(0,1)),random2d(i+vec2(1,1)),f.x),f.y);
+    }
+    // Position, tangent and propagation of a short V wake in boat space.
+    float wake(vec4 boat,vec2 world,inout vec2 slope){
+      vec2 q=world-boat.xy;
+      float behind=dot(q,-boat.zw);
+      vec2 lat=vec2(-boat.w,boat.z);
+      float side=dot(q,lat);
+      float along=behind+3.4;
+      float falloff=smoothstep(.0,2.6,along)*(1.-smoothstep(4.,19.,along));
+      float offset=abs(side)-.84-along*.255;
+      float crest=exp(-abs(offset)*2.1)*falloff;
+      float churn=smoothstep(3.6,4.8,behind)*(1.-smoothstep(4.7,15.,behind))*exp(-abs(side)*.72);
+      float turbulence=seaNoise(vec2(side*6.,along*3.-time*5.));
+      slope+=lat*sign(side)*crest*(.25+.18*sin(offset*9.-time*3.2));
+      return (crest*.95+churn*.67)*(.3+1.12*turbulence);
+    }
     vec2 gradient(vec2 p){
       // Intersecting long swells and short capillary ripples drift westward.
       vec2 g=vec2(0.0);
@@ -39,7 +67,9 @@ const shader={
       g+=vec2(-1.1,3.7)*cos(dot(p,vec2(-1.1,3.7))-time*1.8)*.012;
       float detail=1.0-smoothstep(.09,.34,max(fwidth(p.x),fwidth(p.y)));
       g+=vec2(6.8,2.6)*cos(dot(p,vec2(6.8,2.6))+time*2.5)*.003*detail;
-      return g*mix(1.0,2.2,storm);
+      vec2 chop=vec2(seaNoise(p*vec2(3.,5.)+time*.6),seaNoise(p.yx*vec2(3.,7.)+time*.43));
+      g+=(chop-.5)*.104*detail;
+      return g*mix(1.14,1.88,storm);
     }
     void main(){
       vec2 p=riverWorld.xz+vec2(time*.38,0.0);
@@ -63,24 +93,34 @@ const shader={
         float lod=1.0-smoothstep(.012,.09,max(fwidth(cell.x),fwidth(cell.y)));
         slope+=delta/max(r,.025)*rings*.13*storm*lod*(1.0-smoothstep(.27,.33,r));
       }
+      float spray=wake(wakes[0],riverWorld.xz,slope);
+      spray+=wake(wakes[1],riverWorld.xz,slope);
       vec3 n=normalize(vec3(-slope.x,1.0,-slope.y));
       vec3 eye=normalize(cameraPosition-riverWorld);
       float distanceToEye=length(cameraPosition-riverWorld);
       float fresnel=.035+.965*pow(1.0-max(dot(n,eye),0.0),5.0);
       vec2 uv=reflectionUV.xy/reflectionUV.w;
-      vec2 distortion=slope*min(.045,.6/max(distanceToEye,1.0));
+      vec2 distortion=slope*min(.109,2.25/max(distanceToEye,1.0));
       vec3 reflected=texture2D(tDiffuse,clamp(uv+distortion,vec2(.002),vec2(.998))).rgb;
       float shore=20.0-abs(riverWorld.z+30.0);
-      vec3 shallow=mix(vec3(.095,.23,.18),vec3(.025,.075,.08),storm);
-      vec3 deep=mix(vec3(.028,.105,.09),vec3(.009,.032,.045),storm);
+      vec3 shallow=mix(vec3(.038,.205,.202),vec3(.01,.066,.093),storm);
+      vec3 deep=mix(vec3(.008,.085,.119),vec3(.003,.021,.055),storm);
       vec3 body=mix(shallow,deep,smoothstep(0.0,6.0,shore));
-      vec3 sun=normalize(vec3(-.58,1.0,.4));
-      float glint=pow(max(dot(reflect(-sun,n),eye),0.0),mix(160.0,70.0,storm));
+      vec3 sun=normalize(vec3(1.,.22,-.46));
+      float glint=pow(max(dot(reflect(-sun,n),eye),0.0),mix(260.0,96.0,storm));
       float eddy=.5+.5*sin(p.x*.69+2.1*sin(p.x*.17+shore*2.2));
       float bankFoam=(1.0-smoothstep(.10,.76,shore))*smoothstep(.45,.94,eddy);
       body*=.98+.035*crossflow;
-      vec3 surface=mix(body,reflected,clamp(.30+fresnel*.65,0.0,.95));
-      surface+=vec3(1.0,.85,.60)*glint*mix(1.3,.08,storm);
+      body*=.68+.33*smoothstep(-.035,.112,slope.x+.56*slope.y);
+      vec3 surface=mix(body,reflected*vec3(.68,.85,.96),clamp(.22+fresnel*.57,0.0,.85));
+      surface+=mix(vec3(1.,.72,.4),vec3(.13,.66,1.),storm)*glint*mix(7.,.72,storm);
+      // Broken columns of light below the rails; use the perturbed view ray
+      // instead of sliding a screen-space pattern on top of the reflection.
+      float pulse=seaNoise(riverWorld.xz*vec2(2.1,6.)+time*.62);
+      float column=pow(1.-abs(sin(riverWorld.x*.27+.4+7.*slope.y)),3.);
+      vec3 lamp=mix(vec3(.06,.55,.83),vec3(.82,.072,.22),smoothstep(-32.,-22.,riverWorld.z));
+      surface+=lamp*storm*(.055+.24*fresnel)*column*pulse;
+      surface=mix(surface,mix(vec3(.81,.95,1.),vec3(.22,.54,.73),storm),clamp(spray,0.,.95));
       surface=mix(surface,vec3(.4,.52,.46),bankFoam*.18);
       gl_FragColor=vec4(surface,1.0);
       #include <tonemapping_fragment>
@@ -90,9 +130,11 @@ const shader={
 };
 
 export function createRiver(scene:THREE.Scene){
+  const taxis=createRiverTaxis(scene);
   const geometry=new THREE.PlaneGeometry(1584,40);
   const river=new Reflector(geometry,{shader,textureWidth:512,textureHeight:512,multisample:0,clipBias:.003});
   const waterMaterial=river.material as THREE.ShaderMaterial;
+  waterMaterial.uniforms.wakes.value=taxis.wakes;
   river.name='Flowing Chicago River — shared planar reflection';
   river.rotation.x=-Math.PI/2;river.position.set(0,-.55,-30);waterMaterial.fog=true;
   scene.add(river);
@@ -115,11 +157,12 @@ export function createRiver(scene:THREE.Scene){
     setReducedMotion(value:boolean){reduced=value;},
     update(elapsed:number,storm:number,player:THREE.Vector3){
       time=elapsed;
+      taxis.update(elapsed,storm,reduced);
       const x=Math.round(player.x/132)*132;
       if(river.position.x!==x){river.position.x=x;dirty=true;}
       waterMaterial.uniforms.time.value=reduced?0:time;
       waterMaterial.uniforms.storm.value=storm;
     },
-    dispose(){scene.remove(river);geometry.dispose();river.dispose();},
+    dispose(){taxis.dispose();scene.remove(river);geometry.dispose();river.dispose();},
   };
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WorldAssets } from './assets.ts';
+import { cluster } from './scenery.ts';
 import type { CollisionBox } from './contracts.ts';
 
 export interface RoadVehicle {
@@ -21,7 +22,7 @@ const gap = 3;
 
 // Chicago right-hand traffic: eastbound uses the southern lane (+Z).
 export function createTrafficState(): RoadVehicle[] {
-  return [
+  const block:RoadVehicle[]=[
     { kind: 'cybercab', x: -65, lane: 22, direction: 1, speed: 6.7, length: 4.7 },
     { kind: 'cybercab', x: 4, lane: 22, direction: 1, speed: 6.4, length: 4.7 },
     { kind: 'semi', x: 65, lane: 22, direction: 1, speed: 5.2, length: 17.7 },
@@ -30,7 +31,17 @@ export function createTrafficState(): RoadVehicle[] {
     { kind: 'semi', x: -40, lane: 15.5, direction: -1, speed: 5.2, length: 17.7 },
     { kind: 'cybercab', x: 45, lane: 15.5, direction: -1, speed: 6.7, length: 4.7 },
   ];
+  // Keep traffic arriving after the first convoy leaves the Riverwalk.
+  // The unbroken 1,440 m circuit recycles only past the camera's far plane.
+  const crews=[0,1,-1,2,-2,-3];
+  return crews.flatMap((district,k)=>block.map((v,i)=>{
+    const phase=v.x+district*trafficSpan/crews.length+(k?11*Math.sin(i+k*32):0);
+    const x=phase< -trafficRadius?phase+trafficSpan:phase;
+    return {...v,x};
+  }));
 }
+
+export const FLEET_DETAIL_RADIUS=126;
 
 const trafficClocks = new WeakMap<RoadVehicle[], number>();
 /** Fixed-step longitudinal following: full vehicle bounds, time gaps and smooth queues. */
@@ -115,7 +126,7 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
   const root = new THREE.Group(); root.name = 'Electric road traffic'; scene.add(root);
   const actors=[...vehicles.map(vehicle=>({kind:vehicle.kind})),...VEHICLE_DISPLAYS.map(display=>({kind:display.kind}))];
   const poses=actors.map(()=>new THREE.Matrix4());
-  const batches: {mesh:THREE.InstancedMesh;local:THREE.Matrix4;indices:number[];wheels?:ReturnType<typeof createWheelBatch>;hinge?:{pivot:THREE.Vector3;side:number}}[]=[];
+  const batches: {mesh:THREE.InstancedMesh;local:THREE.Matrix4;indices:number[];body:boolean;wheels?:ReturnType<typeof createWheelBatch>;hinge?:{pivot:THREE.Vector3;side:number}}[]=[];
   for(const kind of ['cybercab','semi','cybertruck'] as const){
     const indices=actors.flatMap((actor,index)=>actor.kind===kind?[index]:[]);
     const asset=assets[kind];asset.updateMatrixWorld(true);
@@ -133,7 +144,8 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
         }
         ancestor=ancestor.parent;
       }
-      batches.push({mesh,local:object.matrixWorld.clone(),indices,hinge,wheels});
+      const body=/Champagne gold|Brushed stainless|Pearl white|Satin freight/.test(object.material.name);
+      batches.push({mesh,local:object.matrixWorld.clone(),indices,hinge,wheels,body});
     });
   }
   const displayColliders:CollisionBox[]=VEHICLE_DISPLAYS.map(display=>({center:[display.x,display.height/2,display.z],half:[display.length/2+.08,display.height/2,display.kind==='semi'?1.41:1.22]}));
@@ -158,48 +170,74 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
     const proxy=new THREE.Mesh(proxyGeometry,proxyMaterial);proxy.name=`Road vehicle collision ${index}`;
     proxy.scale.set(box.half[0]*2,box.half[1]*2,box.half[2]*2);root.add(proxy);return proxy;
   });
-  // Baked radial falloff on a single additive batch. No projected shadows,
-  // dynamic lights, textures or separate draw per headlamp on mobile.
-  const groundGlow=new THREE.CircleGeometry(1,20).rotateX(-Math.PI/2);
-  const gradient=new Float32Array(groundGlow.attributes.position.count*3);
-  gradient.fill(1,0,3);
-  groundGlow.setAttribute('color',new THREE.BufferAttribute(gradient,3));
-  const lampMaterial=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false});
-  const lamps=new THREE.InstancedMesh(groundGlow,lampMaterial,vehicles.length*4);
-  lamps.name='Wet road lamp reflections';lamps.frustumCulled=false;lamps.visible=false;
-  lamps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);root.add(lamps);
-  const lampPose=new THREE.Object3D(),lampColor=new THREE.Color();
-  function updateLamps(){
-    if(!lamps.visible)return;
-    vehicles.forEach((v,index)=>{
-      for(let pair=0;pair<4;pair++){
-        const head=pair<2;
-        const radius=head?3.4:1.55;
-        const side=pair%2?1:-1;
-        lampPose.position.set(v.x+v.direction*(head?1:-1)*(v.length/2+radius*.5),.012,v.lane+side*(v.kind==='semi'?.94:.65));
-        lampPose.scale.set(radius,1,head?.67:.4);lampPose.updateMatrix();
-        lamps.setMatrixAt(index*4+pair,lampPose.matrix);
-        lampColor.set(head?0xc2eaff:0xff3325);
-        if(!head)lampColor.multiplyScalar((v.velocity??v.speed)<v.speed*.8?1:.45);
-        lamps.setColorAt(index*4+pair,lampColor);
+  // Distant cars have just a body, glass silhouette and running lights.
+  // Full bodywork, wheels and doors stay within the close view.
+  const lights=cluster(root,'Wacker Drive light and shade',{block:220,shadow:48,light:230,glow:180},true);
+  const finishes=[0xffffff,0x947061,0xffffff,0x5c748a,0xc6b5a9,0xfcfaec];
+  let storm=0;
+  function lightVehicle(v:RoadVehicle,detailed:boolean){
+    const {x,lane:z,direction:d,kind,length}=v;
+    const truck=kind==='semi',cab=kind==='cybercab';
+    const {add,glow}=lights;
+    const b=roadBounds.get(kind)!;
+    const front=x+d*(b.center.z+b.half.z),back=x+d*(b.center.z-b.half.z);
+    const w=truck?2.56:cab?1.91:2.05;
+    if(!detailed){
+      if(truck){
+        add('block',0xb4c5c9,x-d*2.22,2.48,z,13,3.32,w);
+        add('block',0xe3e4d7,x+d*6.15,1.98,z,3.81,3.3,w*.95);
+        add('block',0x162f3c,x+d*7.07,2.38,z,2.04,1.29,w*.96);
+      }else{
+        add('block',cab?0xb79552:0x95a1a7,x,.63,z,length,.68,w);
+        add('block',0x284250,x-.18*d,cab?1.12:1.31,z,length*.55,cab?.56:.88,w*.82);
       }
-    });
-    lamps.instanceMatrix.needsUpdate=true;
-    lamps.instanceColor!.needsUpdate=true;
+      add('block',0x16191c,x,.36,z,length*.81,.46,w*.91);
+    }
+    if(detailed)lights.shadow(x,z,length*1.58,w*1.82,.9,.028);
+    const brake=(v.velocity??v.speed)<v.speed*.82;
+    const hi=truck?1.06:cab?.755:1.05;
+    if(!detailed){
+      add('light',0xbefaff,front+d*.018,hi,z,.084,.095,w*.8);
+      add('light',0xf32c18,back-d*.018,hi,z,.085,.1,w*.82,0,0,0,undefined,brake?2.3:.94);
+    }
+    if(storm<.025&&!brake)return;
+    for(const side of [-1,1]){
+      const l=z+side*w*.39;
+      const hot=brake?1.42:.43;
+      if(storm>.025){
+        glow(0xc8edff,front+.06*d,hi,l,1.6,1.21,storm*.52);
+        if(detailed)glow(0x94dafa,front+d*2.04,.08,l,6.8,.9,storm*.38);
+      }
+      glow(0xff2210,back-.07*d,hi,l,1.45,1.13,hot*(storm+.28));
+      if(detailed&&storm>.025)glow(0xff381a,back-d*1.19,.09,l,4.4,.65,storm*hot*.65);
+    }
   }
+  const paint=new THREE.Color();
   const pose=new THREE.Object3D(),matrix=new THREE.Matrix4(),hingeMatrix=new THREE.Matrix4(),translation=new THREE.Matrix4();
   const opening=VEHICLE_DISPLAYS.map(()=>0);
   const entryPoints=[new THREE.Vector3(38.05,0,3),new THREE.Vector3(48.05,0,2.7)];
-  const present=()=>{
+  const present=(focus=0)=>{
+    lights.clear();
     vehicles.forEach((vehicle,index)=>{
+      const range=Math.abs(vehicle.x-focus);
+      if(range<410)lightVehicle(vehicle,range<=FLEET_DETAIL_RADIUS);
       pose.position.set(vehicle.x,.025,vehicle.lane);pose.rotation.y=vehicle.direction*Math.PI/2;pose.updateMatrix();poses[index].copy(pose.matrix);
       const box=roadColliders[index],b=roadBounds.get(vehicle.kind)!;
       box.center[0]=vehicle.x+vehicle.direction*b.center.z;box.center[2]=vehicle.lane-vehicle.direction*b.center.x;
       roadCameraObstacles[index].position.fromArray(box.center);roadCameraObstacles[index].updateMatrixWorld();
     });
+    for(const display of VEHICLE_DISPLAYS)lights.shadow(display.x,display.z,display.length*1.5,4.55,.8,.029);
+    lights.flush();
     VEHICLE_DISPLAYS.forEach((display,index)=>{pose.position.set(display.x,.025,display.z);pose.rotation.y=display.direction*Math.PI/2;pose.updateMatrix();poses[vehicles.length+index].copy(pose.matrix);});
     for(const batch of batches){
-      batch.indices.forEach((actorIndex,instanceIndex)=>{
+      let instanceIndex=0;
+      for(const actorIndex of batch.indices){
+        const actor=vehicles[actorIndex];
+        if(actor&&Math.abs(actor.x-focus)>FLEET_DETAIL_RADIUS)continue;
+        if(batch.body){
+          const tint=actor?finishes[actorIndex%finishes.length]:0xffffff;
+          batch.mesh.setColorAt(instanceIndex,paint.set(tint));
+        }
         batch.wheels?.travel.setX(instanceIndex,vehicles[actorIndex]?.odometer??0);
         matrix.copy(batch.local);
         if(batch.hinge&&actorIndex>=vehicles.length){
@@ -211,22 +249,26 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
           matrix.premultiply(hingeMatrix);
         }
         matrix.premultiply(poses[actorIndex]);batch.mesh.setMatrixAt(instanceIndex,matrix);
-      });batch.mesh.instanceMatrix.needsUpdate=true;
+        instanceIndex++;
+      }
+      batch.mesh.count=instanceIndex;
+      if(batch.mesh.instanceColor)batch.mesh.instanceColor.needsUpdate=true;
+      batch.mesh.instanceMatrix.needsUpdate=true;
       if(batch.wheels)batch.wheels.travel.needsUpdate=true;
     }
   };
   present();
-  return {displayColliders,displayCameraObstacles,roadColliders,roadCameraObstacles,
-    setMood(storm:number){lamps.visible=storm>.02;lampMaterial.opacity=storm*.36;},
-    update(_time:number,dt:number,player:THREE.Vector3){
+  return {vehicles,displayColliders,displayCameraObstacles,roadColliders,roadCameraObstacles,
+    setMood(value:number){storm=value;},
+    update(_time:number,dt:number,player:THREE.Vector3,focusX=player.x){
       stepTraffic(vehicles,dt,player);
       const delta=THREE.MathUtils.clamp(dt,0,.05);
       opening.forEach((angle,index)=>{
         const distance=Math.hypot(player.x-entryPoints[index].x,player.z-entryPoints[index].z);
         const target=distance<6?Math.PI*.35:0;
         opening[index]=THREE.MathUtils.damp(angle,target,3,delta);
-      });present();updateLamps();
+      });present(focusX);
     },
-    dispose(){scene.remove(root);lamps.dispose();groundGlow.dispose();lampMaterial.dispose();for(const batch of batches){batch.mesh.dispose();batch.wheels?.geometry.dispose();batch.wheels?.material.dispose();}proxyGeometry.dispose();proxyMaterial.dispose();},
+    dispose(){scene.remove(root);lights.dispose();for(const batch of batches){batch.mesh.dispose();batch.wheels?.geometry.dispose();batch.wheels?.material.dispose();}proxyGeometry.dispose();proxyMaterial.dispose();},
   };
 }

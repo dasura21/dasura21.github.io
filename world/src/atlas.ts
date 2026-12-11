@@ -1,0 +1,69 @@
+import {RAIL_LINES,sampleRail} from './transit.ts';
+import {Vector3} from 'three';
+import type {Point} from './missions.ts';
+
+export type Place={title:string;detail:string;x:number;z:number;yaw:number;pitch?:number;exhibit?:string};
+export const PLACES:Place[]=[
+  {title:'West Market',detail:'Night market',x:-116,z:-.14,yaw:1.55},
+  {title:'Chicago',detail:'Payload drone',exhibit:'drone',x:-23.42,z:4.21,yaw:0,pitch:.04},
+  {title:'LaSalle',detail:'About David',exhibit:'vision',x:0,z:-1.71,yaw:0},
+  {title:'River Steps',detail:'Kinetic garden',x:28,z:-57.4,yaw:1.57},
+  {title:'Jackson',detail:'DasuraGo',exhibit:'transit',x:42.779,z:.12,yaw:0},
+  {title:'State–Lake',detail:'Research lab',exhibit:'research',x:58,z:.44,yaw:0},
+  {title:'Launch Harbor',detail:'Starship lookout',x:158.1,z:-7.02,yaw:-1.26,pitch:-.24},
+];
+
+/** The overview uses the same world coordinates as the street radar. Render
+ * only on open. Road crossings line up with their real 132 m spacing. */
+export function drawAtlas(canvas:HTMLCanvasElement,at:Point,railTime:number){
+  const g=canvas.getContext('2d');
+  if(!g)return;
+  const w=canvas.width,h=canvas.height;
+  const paint=(color:string,x:number,z:number,width:number,depth:number)=>{
+    g.fillStyle=color;g.fillRect(x,z,width,depth);
+  };
+  g.setTransform(w/376,0,0,h/124,w*174/376,h*93/124);
+  paint('#142531',-174,-93,376,124);
+  for(let i=-6;i<8;i++){
+    for(let j=0;j<6;j++){
+      const left=i*33+1,top=j*22-107;
+      paint('#253944',left,top,17,20);paint('#2a3d48',left+18,top,13,12);
+      paint('#253944',left+18,top+13,13,7);
+    }
+  }
+  paint('#415058',-174,-71,376,83);
+  paint('#276880',-174,-50,376,40);
+  paint('#1b2e36',-174,12,376,14);
+  paint('#96d2d5',-174,-50,376,.54);paint('#96d2d5',-174,-10,376,.54);
+  for(const x of [-101,31,163]){
+    paint('#a1aca8',x-6,-51,12,42);
+    paint('#5e696c',x-5,-50,10,40);
+  }
+  for(const x of [-157,-130,-83,-56,-43,-30,-15,15,46,59,80,107,134,181]){
+    paint('#75977d',x-2,5,4,3);
+  }
+  const p=new Vector3(),dir=new Vector3();
+  for(const line of RAIL_LINES){
+    g.strokeStyle='#'+line.color.toString(16).padStart(6,'0');g.lineWidth=1.42;
+    g.beginPath();g.roundRect(line.centerX-line.halfStraight-line.radius,line.centerZ-line.radius,
+      (line.halfStraight+line.radius)*2,2*line.radius,line.radius);g.stroke();
+    sampleRail(line,railTime*line.speed+line.offset,p,dir);
+    g.lineCap='round';g.beginPath();g.moveTo(p.x,p.z);g.lineTo(p.x-dir.x*6,p.z-dir.z*6);
+    g.lineWidth=2.04;g.strokeStyle='#ecf7ff';g.stroke();
+  }
+  g.fillStyle='#ddf5f7';g.font='bold 5px sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.fillText('C H I C A G O   R I V E R',-29,-29);
+  g.fillText('N ↑',182,-82);
+  if(at.x> -174&&at.x<202){
+    g.fillStyle='#fff';g.strokeStyle='#041b28';g.lineWidth=1.24;
+    g.beginPath();g.arc(at.x,at.z,2.6,0,Math.PI*2);g.fill();g.stroke();
+  }
+  const stops=[-131,-56,-13,11,48,90,159];
+  PLACES.forEach((place,i)=>{
+    const x=stops[i],z=place.z< -50?-78:16;
+    g.strokeStyle='#ffc56a';g.lineWidth=.83;
+    g.beginPath();g.moveTo(place.x,place.z);g.lineTo(x,z);g.stroke();
+    g.beginPath();g.arc(x,z,7,0,Math.PI*2);g.fillStyle='#ffce80';g.fill();
+    g.fillStyle='#162533';g.font='bold 8px sans-serif';g.fillText(String(i+1),x,z+.45);
+  });
+}

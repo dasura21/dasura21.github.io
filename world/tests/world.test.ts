@@ -75,12 +75,12 @@ test('actual central district permits every delivery drone to collect and drop a
 import {loadModel} from './load-model.ts';
 import type {WorldAssets} from '../src/assets.ts';
 
-test('assembled world registers seven road colliders and keeps them synchronized with streamed camera obstacles',async()=>{
+test('assembled world registers the road fleet’s colliders and keeps them synchronized with streamed camera obstacles',async()=>{
   const names=['cybercab','cybertruck','semi','train','starship','tower','drone','architecture','nature'] as const;
   const assets=Object.fromEntries(await Promise.all(names.map(async name=>[name,await loadModel(name)]))) as unknown as WorldAssets;
   const scene=new THREE.Scene(),world=createWorld(scene,assets);
   const road=world.colliders.filter(box=>box.dynamic);
-  assert.equal(road.length,7,'moving vehicles are not registered in the walkable world');
+  assert.equal(road.length,42,'moving vehicles are not registered in the walkable world');
   const initial=road.map(box=>box.center[0]);
   for(let i=0;i<60;i++)world.update(i/60,1/60,new THREE.Vector3(0,0,4));
   assert.ok(road.some((box,i)=>box.center[0]!==initial[i]),'world left road collision boxes at spawn');

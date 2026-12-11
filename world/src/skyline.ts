@@ -19,7 +19,8 @@ export function createOuterSkyline(parent:THREE.Object3D){
       float wall=step(.001,fwidth(districtWorld.y));
       float lit=step(.81,fract(sin(dot(floor(frontage),vec2(12.3,45.7)))*4375.1));
       diffuseColor.rgb*=mix(vec3(1.),vec3(.33,.43,.48),wall*pane);
-      diffuseColor.rgb+=vec3(.72,.46,.20)*lit*pane*wall*cityNight;`);
+      diffuseColor.rgb+=vec3(.12,.15,.18)*lit*pane*wall*cityNight;
+      totalEmissiveRadiance+=mix(vec3(.64,.35,.14),vec3(.04,.34,.56),step(.68,fract(frontage.x*.037)))*lit*pane*wall*cityNight;`);
   };
   const blocks=new THREE.InstancedMesh(new THREE.BoxGeometry(),material,columns*rows);
   blocks.name='Distant Chicago blocks';blocks.receiveShadow=false;parent.add(blocks);

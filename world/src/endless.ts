@@ -141,7 +141,13 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
         if(tile!==0)cameraObstacles.push(proxy);
       });
       if(tile!==0)for(const plant of localPlants)plants.push({...plant,x:plant.x+offset});
-      if(tile!==0)for(const building of localBuildings)buildings.push({...building,x:building.x+offset});
+      if(tile!==0)for(const building of localBuildings){
+        // Leave a recess for Marina City's twin corncobs. Vary the occupied
+        // heights deterministically so consecutive districts differ in profile.
+        const marina=tile===-1&&building.z===-88&&building.x===51;
+        const phase=tile*4.831+building.x*1.769+building.z*.67;
+        buildings.push({...building,x:building.x+offset,z:marina?-116:building.z,h:building.h*(.96+.25*Math.cos(phase))});
+      }
       if(tile!==0)for(const box of localColliders)colliders.push({center:[box.center[0]+offset,box.center[1],box.center[2]],half:box.half});
     }
     for(const {mesh} of batches){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingBox();mesh.computeBoundingSphere();}

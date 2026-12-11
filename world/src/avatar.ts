@@ -61,7 +61,9 @@ export function createAvatar(template: THREE.Group) {
   const resumeLocal=new THREE.Vector3();let resumeAge=1,poseReady=false;
   let needsSettle=false,settling=false,settleTime=0,stopTime=0,firstSettleLeg=0;
   let wasGrounded=true,fallSpeed=0,landingTime=1,landingImpact=0;
+  let gestureTime=2;
   const reset=()=>{
+    gestureTime=2;
     correctiveLift.fill(0);releaseAge.fill(1);earlyRelease.fill(false);locked.fill(false);phase=gait=lean=turnLean=gaze=runBlend=0;previousTime=undefined;
     stepScale=1;needsSettle=settling=false;settleTime=stopTime=0;wasGrounded=true;fallSpeed=0;landingTime=1;
     previousRoot.copy(root.position);travelHeading.set(0,0);
@@ -69,6 +71,8 @@ export function createAvatar(template: THREE.Group) {
   };
   return {
     root, setStorm,reset,
+    gesture(){gestureTime=0;},
+    get phase(){return phase;},
     animate(time: number, speed: number, traveledDistance?: number, motion?: AvatarMotion) {
       const dt = previousTime === undefined ? 0 : Math.min(.1, Math.max(0, time - previousTime));
       previousTime = time;
@@ -285,7 +289,29 @@ export function createAvatar(template: THREE.Group) {
       spine.rotation.set(gait*THREE.MathUtils.lerp(.075,.29,running)+lean+landing*.7,Math.sin(phase*Math.PI*2)*gait*(.065+running*.035)-turnLean*.35+gaze*.22,Math.sin(phase*Math.PI*2)*gait*.012-turnLean);
       // Share the look between the chest and upper neck so the rig can
       // acknowledge a side street ahead of the feet without twisting the hips.
-      head.rotation.y = gaze * .55;
+      // Keep the gaze at the horizon as the trunk leans into a sprint.
+      // The hands trail the trunk on a turn, with a small inward sweep.
+      const idle=1-gait;
+      const breathe=Math.sin(time*2.05)*idle;
+      head.rotation.y=gaze*.55;
+      head.rotation.x=-spine.rotation.x*.74+.017*breathe+landing*.28;
+      head.rotation.z=turnLean*.45-spine.rotation.z*.22;
+      for(let side=0;side<2;side++){
+        const sign=side===0?-1:1;
+        const swing=Math.sin((phase+side*.5)*Math.PI*2+Math.PI/2-.16);
+        shoulders[side].rotation.y=sign*gait*(.045+.12*running)*(1-swing)*.5-turnLean*.75;
+        shoulders[side].rotation.z+=sign*(.025*idle+.007*breathe+.05*air);
+        elbows[side].rotation.x-=.07*idle+.09*air;
+      }
+      gestureTime+=dt;
+      if(gestureTime<1.05){
+        const reach=ease(gestureTime/.32)*ease((1.05-gestureTime)/.39)*(1-.85*gait);
+        shoulders[0].rotation.x-=reach*1.00;
+        shoulders[0].rotation.z-=reach*.22;
+        elbows[0].rotation.x-=reach*(.75+.13*Math.sin(gestureTime*12));
+        head.rotation.x+=reach*.12;
+        spine.rotation.y+=reach*.14;
+      }
       poseReady=true;
     },
     dispose() {

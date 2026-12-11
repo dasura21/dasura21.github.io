@@ -21,7 +21,7 @@ test('traffic state stays bounded while the player explores repeated districts',
     stepTraffic(state,1/60,{x,z:4});
     assert.ok(state.every(v=>Math.abs(v.x-x)<=TRAFFIC_RADIUS+.001));
   }
-  assert.equal(state.length,7);
+  assert.equal(state.length,42);
   state.forEach((vehicle,i)=>assert.equal(vehicle,originals[i]));
 });
 test('traffic headway integration does not depend on vehicle array order', () => {
@@ -36,7 +36,7 @@ test('traffic headway integration does not depend on vehicle array order', () =>
 
 import * as THREE from 'three';
 import {loadModel} from './load-model.ts';
-import {createTraffic,VEHICLE_DISPLAYS} from '../src/traffic.ts';
+import {createTraffic,FLEET_DETAIL_RADIUS,VEHICLE_DISPLAYS} from '../src/traffic.ts';
 import type {WorldAssets} from '../src/assets.ts';
 
 test('exported vehicle proportions and hinged doors fit the bounded shared fleet',async()=>{
@@ -50,18 +50,25 @@ test('exported vehicle proportions and hinged doors fit the bounded shared fleet
   }
   const scene=new THREE.Scene(),traffic=createTraffic(scene,models);
   const batches:THREE.InstancedMesh[]=[];scene.traverse(o=>{if(o instanceof THREE.InstancedMesh)batches.push(o);});
-  assert.ok(batches.length<=36,'parked cars must share moving traffic batches');
+  assert.ok(batches.length<=37,'one shared draw per material plus four light and distance batches');
   const resources=batches.map(mesh=>[mesh.geometry,mesh.material,mesh.instanceMatrix]);
   const matrix=new THREE.Matrix4(),point=new THREE.Vector3();
-  const initial=new Map(batches.map(mesh=>{mesh.getMatrixAt(0,matrix);return[mesh,matrix.clone()];}));
+  const extents=new Map(batches.map(mesh=>{mesh.getMatrixAt(0,matrix);return [mesh,new THREE.Vector3().setFromMatrixScale(matrix)];}));
   let opened=false;
   for(const position of [new THREE.Vector3(38,0,5.55),new THREE.Vector3(48,0,5.6),new THREE.Vector3(100,0,5)]){
     for(let i=0;i<120;i++)traffic.update(i/60,1/60,position);
     for(const mesh of batches){
-      mesh.getMatrixAt(0,matrix);
-      // Moving actors translate only: no display door rotation may leak to them.
-      const original=initial.get(mesh)!;
-      for(const offset of [0,1,2,4,5,6,8,9,10])assert.ok(Math.abs(matrix.elements[offset]-original.elements[offset])<1e-6);
+      if(mesh.name.startsWith('Wacker Drive'))continue;
+      const visible=traffic.vehicles.filter(v=>mesh.name.startsWith(v.kind)&&Math.abs(v.x-position.x)<=FLEET_DETAIL_RADIUS);
+      const parked=VEHICLE_DISPLAYS.filter(v=>mesh.name.startsWith(v.kind)).length;
+      assert.equal(mesh.count,visible.length+parked);
+      for(let k=0;k<visible.length;k++){
+        mesh.getMatrixAt(k,matrix);
+        const v=visible[k];
+        assert.ok(Math.abs(matrix.elements[12]-v.x)<.03,'rendered car drifted from simulated position');
+        assert.ok(new THREE.Vector3().setFromMatrixScale(matrix).distanceTo(extents.get(mesh)!)<1e-5);
+        assert.ok(Math.abs(matrix.elements[0])<1e-5,'a live traffic door swung open');
+      }
       for(let d=0;d<VEHICLE_DISPLAYS.length;d++){
         const display=VEHICLE_DISPLAYS[d];if(!mesh.name.startsWith(display.kind))continue;
         mesh.getMatrixAt(mesh.count-1,matrix);
@@ -127,7 +134,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 test('road vehicles block front and side approaches and move their existing physics/camera proxies',async()=>{
   const models=Object.fromEntries(await Promise.all(['cybercab','semi','cybertruck'].map(async kind=>[kind,await loadModel(kind)]))) as unknown as WorldAssets;
   const traffic=createTraffic(new THREE.Scene(),models),boxes=traffic.roadColliders;
-  assert.equal(boxes.length,7);assert.ok(boxes.every(box=>box.dynamic));
+  assert.equal(boxes.length,42);assert.ok(boxes.every(box=>box.dynamic));
   const references=boxes.map(box=>box.center),proxies=[...traffic.roadCameraObstacles];
   const motor=await createMotor(boxes);
   try{
@@ -198,7 +205,7 @@ test('road wheel details stay on their axle and track actual travel in both lane
         }
         const travel=object.geometry.getAttribute('wheelTravel');
         assert.ok(travel instanceof THREE.InstancedBufferAttribute);
-        const moving=actors.filter(v=>v.kind===kind);
+        const moving=actors.filter(v=>v.kind===kind&&Math.abs(v.x+v.speed*v.direction/30)<=FLEET_DETAIL_RADIUS);
         moving.forEach((v,index)=>assert.ok(Math.abs(travel.getX(index)-v.speed/30)<1e-6));
         if(kind!=='cybercab')assert.equal(travel.getX(object.count-1),0,'parked wheel rotated');
       });

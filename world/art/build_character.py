@@ -50,13 +50,13 @@ hair=material('Sandy blonde hair',(.40,.29,.14),.88,'hair',2)
 eye=material('Eye ivory',(.53,.53,.49),.30)
 iris=material('Grey blue iris',(.042,.064,.075),.30)
 dark=material('Deep detail',(.025,.026,.026),.75)
-trousers=material('Charcoal woven trousers',(.038,.044,.049),.86,'shell',12)
-shoe=material('Charcoal trail shoe',(.029,.033,.035),.72)
+trousers=material('Charcoal woven trousers',(.059,.071,.083),.8,'shell',12)
+shoe=material('Charcoal trail shoe',(.055,.065,.077),.67)
 sole=material('Rubber sole',(.075,.078,.077),.95)
 fleece=material('Fleece warm cream',(.58,.53,.44),.95,'fleece',16)
 teal=material('Patagonia muted teal trim',(.035,.145,.15),.85)
-shell=material('Rain shell graphite',(.045,.06,.068),.55,'shell',14)
-shelltrim=material('Shell taped seams',(.078,.093,.10),.62)
+shell=material('Rain shell graphite',(.076,.102,.129),.48,'shell',14)
+shelltrim=material('Shell taped seams',(.144,.177,.192),.55)
 embroidery=material('Arcteryx white embroidery',(.86,.88,.86),.87)
 
 # Tangent-space micro normals survive glTF directly; no Cycles-only bump node.
@@ -229,7 +229,9 @@ def anatomy(p):
 converted=[anatomy(p) for p in raw]
 selected=[f for f in groups['body'] if all(converted[i][2]>1.485 for i in f)]
 ids=sorted(set(i for f in selected for i in f));index={v:i for i,v in enumerate(ids)}
-head=mesh('Reference-shaped anatomical head',[converted[i] for i in ids],[[index[i] for i in f] for f in selected],skin,blend('Head','Spine',1.555,.08))
+# Anchor the part under the collar to the spine. Blend only the exposed
+# neck so counter-rotation at a sprint cannot open a gap below the head.
+head=mesh('Reference-shaped anatomical head',[converted[i] for i in ids],[[index[i] for i in f] for f in selected],skin,blend('Head','Spine',1.574,.056))
 # Ear lobes, eye sockets, nasolabial planes, nostrils, philtrum and lips are all
 # connected in this mesh instead of assembled from floating primitive pieces.
 from mathutils.bvhtree import BVHTree
@@ -347,6 +349,15 @@ torso=[(.94,.164,.091,0),(.956,.176,.10,0),(.982,.179,.105,0),(1.02,.177,.103,0)
 for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(True,shell,shelltrim,'Outfit_Shell',.006)]:
     start=len(meshes)
     jacket=loft('Tailored jacket',[(z,w+extra,d+extra,y) for z,w,d,y in torso],mat,blend('Spine','Pelvis',1.14,.28),32,fold=.0025 if not weather else .0035)
+    # Short tension folds at the waist and shoulder blades catch the rim key.
+    for v in jacket.data.vertices:
+        x,y,z=v.co
+        if y>0:
+            side=abs(x)
+            waist=math.exp(-((z-1.02)/.10)**2)
+            tension=math.exp(-((z-1.30)/.16)**2)
+            v.co.y+=.011*waist*math.sin(81*z+25*x)+.006*tension*math.sin(59*x+z*13)
+            v.co.z+=.008*waist*math.sin(55*x+11*z)
     if weather:
         # Match the surface sampled for embroidery to the exact GLB triangles.
         import bmesh
@@ -413,8 +424,8 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
         curve('Pocket flap',[(-.146,-.124,1.355),(-.11,-.126,1.344),(-.075,-.124,1.355)],.004,teal,fixed('Spine'))
     for side,x in [('R',-.205),('L',.205)]:
         # Arm centres vary continuously down the jacket sleeve.
-        sleeve=[(.93,.038,.039,0),(.958,.043,.043,0),(1.00,.046,.046,0),(1.07,.052,.049,0),(1.13,.055,.051,-.003),(1.16,.059,.052,-.005),(1.20,.061,.055,0),(1.28,.067,.059,0),(1.37,.064,.060,0),(1.42,.062,.057,0),(1.45,.042,.042,0),(1.47,.006,.008,0)]
-        o=loft('Sleeve',[(z,w+extra,d+extra,y) for z,w,d,y in sleeve],mat,limb_weights(side,True),24,centre_x=x,fold=.0027)
+        sleeve=[(.93,.038,.039,0),(.958,.049,.051,0),(.982,.046,.048,0),(1.00,.053,.054,0),(1.07,.058,.057,0),(1.13,.059,.055,-.003),(1.16,.066,.06,.006),(1.19,.059,.053,0),(1.215,.064,.058,0),(1.28,.067,.063,0),(1.37,.064,.060,0),(1.42,.062,.057,0),(1.45,.042,.042,0),(1.47,.006,.008,0)]
+        o=loft('Sleeve',[(z,w+extra,d+extra,y) for z,w,d,y in sleeve],mat,limb_weights(side,True),22,centre_x=x,fold=.0036)
         for v in o.data.vertices:v.co.x+=math.copysign((1.46-v.co.z)*.132,x)
         loft('Cuff',[(.927,.039+extra,.041+extra,0),(.949,.041+extra,.043+extra,0)],trim,fixed(f'Elbow_{side}'),20,centre_x=math.copysign(.275,x))
     if weather:
@@ -436,9 +447,9 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
     for o in meshes[start:]:o['outfit']=prefix
 
 # Shared trousers/boots, connected at the pelvis and deforming through knees.
-loft('Trouser pelvis',[(.87,.149,.089,0),(.94,.163,.09,0),(.983,.16,.087,0)],trousers,fixed('Pelvis'),28,fold=.002)
+loft('Trouser pelvis',[(.872,.153,.094,.005),(.919,.177,.109,.006),(.983,.161,.091,0)],trousers,fixed('Pelvis'),28,fold=.002)
 for side,x in [('R',-.103),('L',.103)]:
-    loft('Trouser leg',[(.10,.050,.05,.003),(.145,.052,.054,0),(.20,.052,.056,0),(.29,.053,.057,0),(.39,.057,.060,0),(.48,.062,.065,0),(.53,.064,.066,-.003),(.58,.067,.069,-.003),(.68,.074,.074,0),(.80,.082,.081,0),(.90,.086,.085,0),(.955,.081,.08,0)],trousers,limb_weights(side),24,centre_x=x,fold=.002)
+    loft('Trouser leg',[(.095,.054,.062,.008),(.117,.059,.065,.005),(.15,.065,.070,0),(.19,.059,.065,0),(.22,.068,.072,0),(.33,.073,.079,.006),(.41,.072,.082,.009),(.46,.068,.075,0),(.49,.073,.078,0),(.516,.067,.074,-.004),(.545,.073,.085,-.006),(.59,.075,.083,-.004),(.68,.085,.086,0),(.79,.091,.094,.004),(.87,.092,.100,.008),(.93,.086,.098,.004),(.96,.08,.093,0)],trousers,limb_weights(side),20,centre_x=x,fold=.0037)
     # Compression folds around the back of the knee and boot opening break
     # up the cylindrical trouser silhouette when the leg flexes.
     leg=meshes[-1]
@@ -449,9 +460,15 @@ for side,x in [('R',-.103),('L',.103)]:
         ripple=strength*math.sin(height*102+(v.co.x-x)*43)
         v.co.y+=ripple
         v.co.x+=(v.co.x-x)*ripple*4
+        # Narrow the stance at the inseam as fabric joins the seat.
+        if height>.69:v.co.x-=x*.18*min(1,(height-.69)/.21)
+    curve('Outer trouser seam',[(x+math.copysign(w,x),.01,z) for w,z in [(.062,.14),(.069,.24),(.075,.34),(.069,.49),(.076,.57),(.088,.71),(.081,.83),(.076,.93)]],.0018,shoe,limb_weights(side),3)
     # Shoe extends toward -Y, low toe box and heel collar, separate matte sole.
     ellipsoid('Trail shoe',(x,-.045,.068),(.059,.122,.059),shoe,fixed(f'Ankle_{side}'),20,10)
     ellipsoid('Rubber outsole',(x,-.048,.026),(.061,.124,.020),sole,fixed(f'Ankle_{side}'),20,8)
+    # Stacked trail midsole and heel counter above the rolling outsole.
+    loft('Cushioned midsole',[(.027,.059,.112,-.049),(.042,.063,.122,-.049),(.055,.061,.118,-.048)],shoe,fixed(f'Ankle_{side}'),16,centre_x=x)
+    curve('Heel pull',[(x-.014,.066,.059),(x,.082,.106),(x+.014,.066,.059)],.004,sole,fixed(f'Ankle_{side}'),4)
     curve('Shoe welt',[(x-.05,-.13,.039),(x,-.169,.037),(x+.05,-.13,.039)],.002,sole,fixed(f'Ankle_{side}'))
     for y in [-.04,-.06,-.08,-.10]:curve('Lace',[(x-.025,y,.112),(x+.025,y-.008,.112)],.0018,dark,fixed(f'Ankle_{side}'))
     # Hands have separate thumb and subtle finger separations, at human scale.
@@ -570,6 +587,11 @@ for outfit in ['Outfit_Fleece','Outfit_Shell']:
     report[outfit]={'meshes':len(active),'triangles':sum(sum(len(p.vertices)-2 for p in o.data.polygons) for o in active)}
 report['bytes']=(OUT/'character.glb').stat().st_size
 print('CHARACTER_BUDGET '+json.dumps(report))
+
+import sys
+if '--export-only' in sys.argv:
+    print('Character export complete')
+    sys.exit(0)
 
 # Cycles proof views; the exported artifact, not these studio lights, is runtime.
 for o in final:o.hide_render=o.name.startswith('Outfit_Shell__')

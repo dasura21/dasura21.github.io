@@ -1,3 +1,4 @@
+import type { RoadVehicle } from './traffic.ts';
 import type { Object3D, Vector3 } from 'three';
 
 // First block: a single ground level. Metres, +Y up, +X east, -Z north.
@@ -7,9 +8,10 @@ export interface WorldView {
   colliders: CollisionBox[];
   cameraObstacles: Object3D[];
   exhibits: Exhibit[];
+  traffic: readonly RoadVehicle[];
   setLowQuality: (low: boolean) => void;
   setReducedMotion: (reduced: boolean) => void;
   setMood: (storm: number) => void;
-  update: (time: number, dt: number, player: Vector3) => void;
+  update: (time: number, dt: number, player: Vector3, railTime?:number, view?:Vector3) => void;
 }
 export const SPAWN: [number, number, number] = [0, 0, 4];

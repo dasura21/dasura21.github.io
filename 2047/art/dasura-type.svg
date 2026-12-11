@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 218" fill-rule="evenodd">
+  <title>Dasura 2047</title>
+  <defs>
+    <linearGradient id="light" x2="0" y2="1">
+      <stop stop-color="#fffef3"/><stop offset="1" stop-color="#ffeccd"/>
+    </linearGradient>
+    <linearGradient id="sun" x2=".05" y2="1">
+      <stop stop-color="#ffdf95"/><stop offset=".42" stop-color="#ffc264"/><stop offset="1" stop-color="#ff9146"/>
+    </linearGradient>
+    <path id="a" d="M0 70 37 0h29l36 70H78L51 16 35 48h29l8 15H28l-4 7z"/>
+  </defs>
+  <g transform="translate(27 1) skewX(-8)">
+    <g fill="url(#light)">
+      <path d="M0 0h65l22 18v34L65 70H0V21h21v32h36l9-8V25l-9-8H0z"/>
+      <use href="#a" x="89"/>
+      <path d="M207 0h75v17h-65v10h52l14 12v18l-15 13h-75V53h68V43h-52l-14-12V12z"/>
+      <path d="M295 0h22v45l9 8h29l9-8V0h22v53l-20 17h-51l-20-17z"/>
+      <path d="M399 0h69l16 14v19l-15 13h-8l28 24h-31l-32-30v-9h36V17h-63zM399 21h21v49h-21z"/>
+      <use href="#a" x="474"/>
+    </g>
+    <g fill="url(#sun)" transform="translate(1 85)">
+      <path d="M0 22 22 0h97l22 21v35l-22 22H36l-5 5v20h109v28H0V73l22-22h82l6-6V32l-5-5H0z"/>
+      <path d="M176 0h94l24 23v85l-24 23h-94l-24-23V23zm15 27-7 7v63l7 7h64l7-7V34l-7-7z"/>
+      <path d="M385 0h39v78h20v26h-20v27h-31v-27h-91V78zm8 33-49 45h49z"/>
+      <path d="M434 0h142v26l-80 105h-39l79-103H434z"/>
+    </g>
+  </g>
+</svg>

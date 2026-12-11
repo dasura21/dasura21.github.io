@@ -81,6 +81,20 @@ def skin_panel(name, hull, side, y, z, height, width, corner, lift, material, ca
                 faces.append(face if side>0 else face[::-1])
     return mesh(name,verts,faces,material,car)
 
+def cockpit_panel(name,hull,rows,material,car,lift=.02):
+    # Map each row of the windscreen onto the exported double curvature.
+    vertices=[];faces=[];cols=12
+    for row,(z,x0,x1) in enumerate(rows):
+        for col in range(cols+1):
+            x=x0+(x1-x0)*col/cols
+            hit,p,normal,_=hull.ray_cast(Vector(xyz((x,4,z))),Vector((0,0,-1)))
+            if not hit:raise ValueError(f'{name}: off shell at {x}, {z}')
+            vertices.append((x,p.z+lift,z))
+            if col and row:
+                a=(row-1)*(cols+1)+col-1
+                faces.append((a,a+cols+1,a+cols+2,a+1))
+    return mesh(name,vertices,faces,material,car)
+
 def train():
     reset();root=group('Shinkansen inspired train')
     white=mat('Pearl white ceramic paint',(.83,.87,.88),.25,.25);glass=mat('Midnight glazing',(.018,.045,.065),.5,.16)
@@ -114,11 +128,24 @@ def train():
             skin_panel('Flush entry panel',hull,side,1.56,-4.03,1.78,.72,.08,.015,white,car)
             skin_panel('Door glazing',hull,side,1.91,-4.03,.53,.44,.065,.020,glass,car)
             if lead:
-                mesh('Windshield',[(side*.13,2.42,2.42),(side*.9,2.33,2.51),(side*.79,1.95,3.15),(side*.1,2.03,3.25)],[(0,1,2,3)],glass,car)
-                box('Nose headlamp',(side*.50,1.12,4.12),(.32,.075,.12),headlight,car,.03)
-        box('Skirt',(0,.40,-.6 if lead else 0),(2.25,.32,7.8 if lead else 8.7),dark,car,.12)
-        for z in [-3.1,2.5]:
-            box('Bogie',(0,.29,z),(2.3,.36,1.25),dark,car,.10)
+                # A wrap-around obsidian cab with a fine painted surround, LED
+                # cheeks and inset night-running lights. The old plates were
+                # completely inside the shell when seen from the track.
+                skin_panel('Quarter glass',hull,side,1.91,2.37,.54,.66,.105,.035,glass,car)
+                rows=[(2.91,.85,1.10),(3.28,.72,.98),(3.40,.67,.945),(3.85,.51,.729),(4.02,.475,.626)]
+                cockpit_panel('Lamp housing',hull,[(z,a*side,b*side) for z,a,b in rows],glass,car,.035)
+                cockpit_panel('Daytime running lamp',hull,[(z,(a+.04)*side,(a+.10)*side) for z,a,b in rows],headlight,car,.058)
+                cockpit_panel('Line signature',hull,[(z,(a-.115)*side,(a-.047)*side) for z,a,b in rows],led,car,.039)
+                for z in [-2.64,-.77,1.11]:
+                    skin_panel('Recessed service seam',hull,side,1.80,z,1.62,.019,0,.008,dark,car)
+        if lead:
+            cockpit_panel('Glazed cab surround',hull,[(1.52,-.76,.76),(1.73,-1.06,1.06),(1.80,-1.10,1.10),(2.5,-1.08,1.08),(2.83,-.89,.89),(3.13,-.66,.66),(3.24,-.49,.49)],dark,car,.029)
+            cockpit_panel('Panoramic windshield',hull,[(1.60,-.75,.75),(1.8,-1.045,1.045),(2.50,-1.03,1.03),(2.81,-.85,.85),(3.1,-.61,.61),(3.19,-.47,.47)],glass,car,.058)
+            cockpit_panel('Front route light',hull,[(3.32,-.43,.43),(3.4,-.41,.41)],led,car,.022)
+            cockpit_panel('Hood insignia',hull,[(4.10,-.13,.13),(4.24,-.085,.085),(4.32,0,0)],stripe,car,.024)
+        box('Skirt',(0,.40,-1.02 if lead else 0),(2.19,.32,6.98 if lead else 8.7),dark,car,.12)
+        for z in [-3.1,1.9 if lead else 2.5]:
+            box('Bogie',(0,.29,z),(2.12,.36,1.16),dark,car,.10)
     export('train',root)
 
 def starship():

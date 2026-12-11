@@ -17,13 +17,14 @@ function headingError(yaw: number, x: number, z: number) {
 }
 
 /** Shared by the browser controller and headless physics regression tests. */
-export async function createMotor(colliders: CollisionBox[], smoothMovement = false) {
+export const RIVER_ENTRY:[number,number,number]=[10.8,0,-7.74];
+export async function createMotor(colliders: CollisionBox[], smoothMovement = false, spawn=SPAWN) {
   await (initialized ??= RAPIER.init());
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = fixedStep;
   // Infinite support survives district recycling; vertical movement is swept,
   // rather than pinning height or teleporting a visual-only jumping mesh.
-  world.createCollider(new RAPIER.ColliderDesc(new RAPIER.HalfSpace({x:0,y:1,z:0})).setTranslation(0,SPAWN[1]+.015,0));
+  world.createCollider(new RAPIER.ColliderDesc(new RAPIER.HalfSpace({x:0,y:1,z:0})).setTranslation(0,spawn[1]+.015,0));
   let activeBoxes: CollisionBox[] | undefined;
   let environmentColliders: RAPIER.Collider[] = [];
   let dynamicColliders:{box:CollisionBox;collider:RAPIER.Collider;translation:{x:number;y:number;z:number}}[]=[];
@@ -34,7 +35,7 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
       if(t.x===x&&t.y===y&&t.z===z)continue;
       t.x=x;t.y=y;t.z=z;item.collider.setTranslation(t);changed=true;
     }
-    // Rapier refreshes its broad phase during step. Reuse the seven road
+    // Rapier refreshes its broad phase during step. Reuse the moving road
     // colliders; rebuilding every static building each frame would be costly.
     if(changed)world.step();
   };
@@ -52,15 +53,15 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
     world.step();
   };
   setColliders(colliders);
-  const groundCentre = SPAWN[1] + capsuleCentre + 0.03;
-  const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(SPAWN[0], groundCentre, SPAWN[2]));
+  const groundCentre = spawn[1] + capsuleCentre + 0.03;
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(spawn[0], groundCentre, spawn[2]));
   const collider = world.createCollider(RAPIER.ColliderDesc.capsule(capsuleHalfHeight, capsuleRadius), body);
   const controller = world.createCharacterController(0.015);
   controller.disableAutostep();
   controller.disableSnapToGround();
   controller.setSlideEnabled(true);
   world.step();
-  const position = new THREE.Vector3(...SPAWN);
+  const position = new THREE.Vector3(...spawn);
   let accumulator = 0;
   const sync = () => {
     const p = body.translation();
@@ -144,8 +145,8 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
       // steps on 120 Hz displays. Interpolation never extrapolates past a wall.
       renderPosition.lerpVectors(previousPosition, position, accumulator / fixedStep);
     },
-    reset() {
-      const p = { x: SPAWN[0], y: groundCentre, z: SPAWN[2] };
+    reset(place?:{x:number;z:number}) {
+      const p = { x: place?.x??spawn[0], y: groundCentre, z: place?.z??spawn[2] };
       body.setTranslation(p, true);
       body.setNextKinematicTranslation(p);
       world.step();
@@ -165,9 +166,14 @@ export interface PlayerController {
   /** Smooth presentation position; `position` remains authoritative physics. */
   renderPosition: THREE.Vector3;
   readonly heading: number;
+  readonly speed:number;
+  readonly phase:number;
+  readonly grounded:boolean;
+  readonly facing:number;
+  gesture():void;
   update(dt: number, time: number): void;
   setEnabled(enabled: boolean): void;
-  reset(): void;
+  reset(place?:{x:number;z:number;yaw:number;pitch?:number}): void;
   setRunning(running: boolean): void;
   jump(): void;
   setSensitivity(value: number): void;
@@ -186,11 +192,17 @@ export async function createPlayer(
   stick: HTMLElement,
   avatarAsset: THREE.Group,
 ): Promise<PlayerController> {
-  const motor = await createMotor(colliders, true);
+  const motor = await createMotor(colliders, true, RIVER_ENTRY);
   const input = new PlayerInput(canvas, joystick, stick);
   input.onInterrupt = () => motor.stop();
   input.onJump=()=>motor.jump();
   const avatar = createAvatar(avatarAsset);
+  function faceRiver(place?:{yaw:number;pitch?:number}){
+    input.yaw=place?.yaw??-1.34;
+    input.pitch=place?.pitch??.043;
+    avatar.root.rotation.y=Math.PI+input.yaw;
+  }
+  faceRiver();
   scene.add(avatar.root);
   const position = motor.position;
   const renderPosition = motor.renderPosition;
@@ -251,6 +263,11 @@ export async function createPlayer(
     position,
     renderPosition,
     get heading() { return input.yaw; },
+    get speed(){return visualSpeed;},
+    get phase(){return avatar.phase;},
+    get grounded(){return motor.grounded;},
+    get facing(){return avatar.root.rotation.y;},
+    gesture(){avatar.gesture();},
     update(dt, time) {
       dt = Math.min(0.1, Math.max(0, dt));
       const move = input.getMove();
@@ -290,14 +307,16 @@ export async function createPlayer(
       // Upward look pivots toward the skyline while lifting the aim point, so
       // the camera can look overhead without burrowing under the pavement.
       const upward = Math.max(0, -input.pitch - 0.1) / 0.65;
-      target.set(renderPosition.x, renderPosition.y + 1.45 + upward * 3.25, renderPosition.z);
-      const distance = 6.6;
+      target.set(renderPosition.x, renderPosition.y + 1.45 + upward * 2.42, renderPosition.z);
+      const distance = camera.aspect<.74 ? 5.15 : 4.15;
       desired.set(
         target.x + Math.sin(input.yaw) * Math.cos(input.pitch) * distance,
         target.y + Math.sin(input.pitch) * distance,
         target.z + Math.cos(input.yaw) * Math.cos(input.pitch) * distance,
       );
-      scene.updateMatrixWorld(true);
+      // Camera proxies have static world transforms or are updated by their
+      // owning system. Avoid a full scene traversal before every draw.
+      for(const obstacle of obstacles)if(obstacle.matrixWorldNeedsUpdate)obstacle.updateWorldMatrix(true,true);
       limitCamera(desired);
       if (firstFrame) { camera.position.copy(desired); firstFrame = false; }
       else {
@@ -310,6 +329,11 @@ export async function createPlayer(
         camera.position.add(targetTranslation).lerp(desired, 1 - Math.exp(-9 * dt));
       }
       limitCamera(camera.position);
+      // Frame the river over the left shoulder, easing back to centre when
+      // a nearby wall shortens the boom.
+      const offset=(camera.aspect<.74?.14:.61)*THREE.MathUtils.smoothstep(camera.position.distanceTo(target),1.2,3.5);
+      target.x-=Math.cos(input.yaw)*offset;
+      target.z+=Math.sin(input.yaw)*offset;
       camera.lookAt(target);
       // Near obstacles the collision-safe camera can enter the avatar's head.
       // Hide only that close body, so the view stays usable beside open doors.
@@ -324,11 +348,11 @@ export async function createPlayer(
     setSensitivity(value) { input.setSensitivity(value); },
     setStorm(value) { avatar.setStorm(value); },
     setColliders(value) { motor.setColliders(value); },
-    reset() {
-      motor.reset();
+    reset(place) {
+      motor.reset(place);
       input.resetView();
       avatar.root.position.copy(renderPosition);
-      avatar.root.rotation.y = Math.PI;
+      faceRiver(place);
       visualSpeed = turnVelocity = 0;
       avatar.reset();
       firstFrame = true;

@@ -9,52 +9,110 @@
   <script type="module" src="../assets/analytics.js"></script>
   <meta name="theme-color" content="#152326">
   <meta name="description" content="Explore David Sura's Chicago of 2047. A walkable future on the river, in sunlight and in the storm.">
-  <title>Dasura 2047 — A future worth exploring</title>
+  <title>Dasura 2047 — Chicago Riverwalk</title>
+  <link rel="preload" as="image" href="./art/riverwalk.webp" fetchpriority="high">
+  <meta property="og:title" content="Dasura 2047 · Chicago Riverwalk">
+  <meta property="og:description" content="Explore David Sura’s vision of Chicago by foot, by rail and by drone.">
+  <meta property="og:image" content="https://davidsura.com/2047/art/riverwalk.webp">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23172527'/%3E%3Cpath d='M20 15h12c24 0 24 34 0 34H20z' fill='none' stroke='%23e6bc78' stroke-width='5'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
   <canvas id="world" aria-label="Walkable Chicago Riverwalk in 2047. Use the controls below or open the field guide." tabindex="0"></canvas>
   <div class="vignette" aria-hidden="true"></div>
+  <div id="key-art" aria-hidden="true">
+    <img src="./art/riverwalk.webp" alt="" fetchpriority="high">
+    <img src="./art/after-dark.webp" alt="">
+    <div class="shade"></div>
+  </div>
   <header class="topbar">
-    <a class="wordmark" href="./" aria-label="Dasura 2047 home">DASURA <span>2047</span><i aria-hidden="true"></i></a>
+    <a class="wordmark" href="../portfolio.html" title="David Sura’s portfolio">
+      <svg viewBox="0 0 47 32" class="monogram" aria-hidden="true"><path d="M10 2h16L11 29H0l10-18h5l-7 13h1L19 7H7zm19 0h17l-3 5H32l-3 5h11l-10 17H15l3-5h9l4-7H20z"/></svg>
+      David Sura <svg viewBox="0 0 24 24" class="out" aria-hidden="true"><path d="M5 19 19 5M7 5h12v12"/></svg>
+    </a>
+    <div id="game-title"><small id="district">Chicago</small><strong id="place-name">Riverwalk</strong></div>
     <div class="top-actions">
-      <div class="mood-switch" role="group" aria-label="Atmosphere">
-        <button id="optimistic" class="selected" aria-pressed="true"><span aria-hidden="true">☀</span> Optimistic</button>
-        <button id="storm" aria-pressed="false"><span aria-hidden="true">☂</span> Storm</button>
-      </div>
-      <button id="menu-button" class="icon-button" aria-label="Open field guide" title="Field guide"><span></span><span></span></button>
+      <button id="sound" class="glass" aria-pressed="true" title="Mute ambient sound" aria-label="Mute ambient sound"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="sound-label">Sound on</span></button>
+      <button id="music" class="glass" aria-pressed="false" title="Turn storm music on" aria-label="Turn storm music on"><svg viewBox="0 0 24 24"><path d="M9 17V5l12-2v13M9 9l12-2"/><ellipse cx="5.5" cy="17.5" rx="3.5" ry="2.5"/><ellipse cx="17.5" cy="16" rx="3.5" ry="2.5"/></svg></button>
+      <button id="menu-button" class="glass" aria-label="Open field guide" title="Field guide"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
     </div>
   </header>
   <main id="welcome">
-    <div class="eyebrow"><span class="live-dot"></span> CHICAGO, REIMAGINED</div>
-    <h1>A familiar city.<br><em>An unfamiliar future.</em></h1>
-    <p>Walk the river. Follow the possibilities.<br>This is my vision of Chicago in 2047.</p>
-    <div class="welcome-footer"><span class="signature">A WORLD BY DAVID SURA</span><div class="entry"><button id="enter" disabled>Building your world <span class="loading-dot">···</span></button><span id="load-status" role="status">Preparing the riverfront</span></div></div>
+    <div class="hero">
+      <div class="kicker"><span class="stars" aria-hidden="true">✶✶✶✶</span> Chicago, Illinois</div>
+      <h1><img src="./art/dasura-type.svg" alt="Dasura 2047"></h1>
+      <p>A playable vision of Chicago’s future.</p>
+      <div class="entry">
+        <button id="enter" class="primary" disabled><span>Loading city</span><svg viewBox="0 0 28 24" aria-hidden="true"><path d="M1 12h25m-9-9 9 9-9 9"/></svg></button>
+        <button id="controls"><svg viewBox="0 0 28 24" aria-hidden="true"><path d="M11 6h6c1-1 4-2 6 0 2 2 4 11 2 13-3 3-5-3-7-3h-8c-2 0-4 6-7 3C1 17 3 8 5 6c2-2 5-1 6 0zM6 11h5M8.5 8.5v5M18 12h.3M21 10h.3"/></svg>Controls</button>
+      </div>
+      <span id="load-status" role="status">Preparing the Riverwalk</span>
+    </div>
+    <div class="coordinates" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 0v7m0 10v7M0 12h7m10 0h7"/></svg>41°53′ N &nbsp; 87°37′ W</div>
   </main>
+  <div class="mood-switch" role="group" aria-label="Atmosphere">
+    <button id="optimistic" class="selected" aria-pressed="true" aria-label="Golden hour" title="Golden hour"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg><span>Golden hour</span></button>
+    <button id="storm" aria-pressed="false" aria-label="Storm" title="Storm"><svg viewBox="0 0 24 24"><path d="M6 17a4.5 4.5 0 0 1-.2-9A6.4 6.4 0 0 1 18 8a4.5 4.5 0 0 1 0 9m-5-6-4 5h6l-5 6"/></svg><span>Storm</span></button>
+  </div>
   <section id="hud" hidden aria-label="Exploration controls">
-    <div id="quest-markers" aria-label="Project destinations"><div id="marker-drone" class="quest-marker"><b>◇</b><span>DRONE <small></small></span></div><div id="marker-transit" class="quest-marker"><b>◇</b><span>DASURAGO <small></small></span></div><div id="marker-research" class="quest-marker"><b>◇</b><span>RESEARCH <small></small></span></div></div><div id="quest-progress" class="quest-progress">DISCOVER THE PROJECTS <span>0 / 3</span></div>
-    <div class="location"><span class="eyebrow">DISTRICT 01</span><strong>The Riverwalk</strong><span class="coordinates">41.888° N &nbsp; 87.625° W</span></div>
-    <div id="interaction" hidden><span class="interaction-dot"></span><span id="interaction-name"></span><button id="interact">Explore <kbd>E</kbd></button><button id="stand-play" hidden>Play video</button></div>
-    <div class="desktop-hint"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span><span>drag to look</span><span><kbd>⇧</kbd> run</span><span><kbd>Space</kbd> jump</span></div>
-    <div id="flight-panel" hidden><strong>River survey</strong><span id="flight-altitude">36 m</span><button id="flight-height" title="Change flight level (R)">Level 36 m ↕</button><button id="survey-route" aria-pressed="false">Start survey</button><span id="survey-instruction" hidden></span></div>
-    <div class="utilities"><button id="survey-toggle" title="Pilot the river survey drone (F)" aria-pressed="false">Fly drone</button><button id="reset" title="Return to the starting point" aria-label="Return to start">↺</button><button id="sound" aria-pressed="false" title="Turn ambient sound on" aria-label="Turn ambient sound on">♪<span class="mute-slash" aria-hidden="true"></span></button><button id="music" aria-pressed="false" title="Turn storm music on" aria-label="Turn storm music on">MUSIC</button></div>
-    <div id="touch-controls"><div id="joystick" role="group" aria-label="Drag to walk"><div id="stick"></div><span>MOVE</span></div><div class="touch-look-hint">DRAG SCENE TO LOOK</div><button id="jump" aria-label="Jump">JUMP</button><button id="run" aria-pressed="false">RUN</button></div>
-    <div class="compass" aria-hidden="true"><span>N</span><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="31"/><path d="M8 31h60M8 42h60M24 10v56M53 10v56"/><g id="compass-arrow"><path d="M38 25l-6 18 6-4 6 4z"/></g></svg></div>
+    <button id="assignment" class="glass" title="Missions (M)" aria-haspopup="dialog">
+      <span class="job-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 1 23 12 12 23 1 12Z"/><path d="M12 8v5m0 2v1"/></svg></span>
+      <span><small id="job-category">Missions</small><strong id="job-title">River dispatch</strong><span id="job-task">Choose a mission</span></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </button>
+    <div id="waypoint" hidden aria-hidden="true"><svg viewBox="0 0 32 36"><path d="M16 1 31 16 16 34 1 16Z"/><path d="M10 17l6-6 6 6"/></svg><span></span></div>
+    <div id="interaction" hidden><span id="interaction-name"></span><button id="interact"><span>Explore</span> <kbd>E</kbd></button><button id="stand-play" hidden>Play video</button></div>
+    <button id="radar" aria-label="Open river map and travel" aria-haspopup="dialog" title="River map and travel (G)"><canvas id="map" width="320" height="320"></canvas><span id="map-north">N</span><span class="map-label">Map ↗</span></button>
+    <div class="desktop-hint"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span id="move-hint">Walk</span></span><span>Drag to look</span><span><kbd>Shift</kbd> <span id="run-hint">Run</span></span><span id="jump-hint"><kbd>Space</kbd> Jump</span></div>
+    <div id="flight-panel" class="glass" hidden>
+      <div><strong id="flight-altitude">36 m</strong><span id="speed">0 km/h</span></div>
+      <button id="flight-height" title="Change flight level (R)">Level 36 m ↕</button><button id="survey-route" aria-pressed="false">Start survey</button><span id="survey-instruction" hidden></span>
+    </div>
+    <div id="rail-panel" class="glass" hidden>
+      <strong id="rail-name">Blue Line</strong><span id="rail-speed"></span>
+      <button id="rail-switch">Change line</button>
+      <button id="rail-camera">Cab view</button>
+    </div>
+    <div class="utilities glass">
+      <button id="survey-toggle" title="Pilot the drone (F)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="5" r="3.6"/><circle cx="19" cy="5" r="3.6"/><circle cx="5" cy="19" r="3.6"/><circle cx="19" cy="19" r="3.6"/><path d="m5 5 14 14M5 19 19 5"/><rect x="9" y="8" width="6" height="8" rx="2"/></svg><span>Fly drone</span></button>
+      <button id="rail-toggle" title="Ride the Loop (T)" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="16" rx="4"/><path d="M4 11h16M8 14h1m6 0h1m-7 4-4 4m10-4 4 4M12 3v8"/></svg><span>Ride train</span></button>
+      <button id="boat-toggle" title="Water taxi (B)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m2 13 10-4 10 4-4 6H6zm3-2V5h14v6M9 5V2h6v3M2 22l5-1 5 1 5-1 5 1M12 9v10"/></svg><span>Water taxi</span></button>
+      <button id="reset" title="Return to start" aria-label="Return to start"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
+    </div>
+    <div id="touch-controls"><div id="joystick" role="group" aria-label="Drag to walk"><div id="stick"></div></div><button id="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 19V3m-7 7 7-7 7 7M5 22h14"/></svg></button><button id="run" aria-pressed="false">Run</button></div>
   </section>
   <div id="mode-status" class="mode-status" role="status" aria-live="polite"></div>
-  <aside id="station-reminder" class="station-reminder" hidden aria-label="Explore David’s projects"><span aria-hidden="true">◇</span><p role="status">Go to the marked stations to check out David’s projects.</p><button id="dismiss-station-reminder" aria-label="Dismiss project reminder">×</button></aside>
   <div id="error" hidden role="alert"><h2>The world couldn’t start.</h2><p id="error-detail"></p><button id="retry">Try again</button><a href="../portfolio.html">Visit the portfolio</a></div>
   <dialog id="guide">
-    <button class="close" aria-label="Close field guide">×</button><span class="eyebrow">YOUR FIELD GUIDE</span><h2>Take the scenic route.</h2><p>A growing vision of Chicago’s future. Walk as David along a continuous Riverwalk, past four stations and three high-speed rail lines. Patagonia fleece in the sun; Arc’teryx rain gear in the storm.</p>
-    <p><a href="./character.html">Inspect David’s character and outfits ↗</a> · <a href="../portfolio.html">View the portfolio ↗</a></p><div class="guide-controls"><div><strong>On a computer</strong><p>WASD or arrow keys to walk. Hold Shift to run. Spacebar to jump. Drag the scene to orbit the camera. E to explore nearby exhibits. Press F near the central riverfront to pilot the survey drone. Steer with the walking controls, press R to change altitude and F to return. Choose Start survey to find three landmarks. Escape to pause.</p></div><div><strong>On a phone</strong><p>Use the left thumbstick to walk, drag the scene with your right thumb to look, and tap Run to toggle your pace. Tap Jump to jump. Tap Explore at a destination. Tap Fly drone to survey the river, Level to climb or descend, and End flight to return. Choose Start survey to log three aerial viewpoints by hovering inside the gold markers.</p></div></div>
+    <button class="close" aria-label="Close field guide">×</button><span class="eyebrow">Dasura 2047</span><h2>Field guide</h2>
+    <div class="guide-controls"><div><strong>Explore on foot</strong><p>Walk with WASD, arrow keys or the thumbstick. Drag to look around. Hold Shift or tap Run to sprint. Press Space or tap the jump icon. Press E or tap the action by a station or a robot.</p></div>
+    <div><strong>Take to the sky</strong><p>F launches the drone. Steer like walking, use Shift to boost and R to change altitude. Release the controls near a pad to dock. T rides the rails. B boards a water taxi. M opens missions. Tap the map or press G to travel. V follows Starship. Escape pauses the world.</p></div></div>
+    <p id="guide-progress"></p><button id="show-map" class="text-button" hidden>Open the river map →</button>
     <div class="settings"><label>Storm soundtrack <select id="soundtrack"><option value="2093">2093 instrumental mix</option><option value="game">Original game soundtrack</option></select></label><label>Detail <select id="quality"><option value="auto">Automatic</option><option value="high">High</option><option value="low">Low</option></select></label><label>Camera sensitivity <input id="sensitivity" type="range" min="0.4" max="1.8" step="0.1" value="1" aria-label="Camera sensitivity"></label><label class="check"><input id="touch-toggle" type="checkbox"> Show touch controls</label><label class="check"><input id="motion" type="checkbox"> Reduce atmospheric motion</label></div>
-    <p class="audio-note">♪ toggles city ambience, rain and occasional distant thunder. MUSIC plays the selected storm soundtrack. Both controls start off. Original game soundtrack by <a href="https://soundimage.org/" target="_blank" rel="noopener">Eric Matyas</a> · <a href="./music-credits.html">Track credits</a>.</p>
+    <p class="audio-note">City sound starts when you enter, unless muted. The music button adds a separate soundtrack in a storm. Original score by <a href="https://soundimage.org/" target="_blank" rel="noopener">Eric Matyas</a> · <a href="./music-credits.html">Music credits</a></p>
     <div class="places"><button data-exhibit="drone">01 <span>Chicago · Drone</span> ↗</button><button data-exhibit="transit">02 <span>Jackson · DasuraGo</span> ↗</button><button data-exhibit="vision">03 <span>LaSalle · About David</span> ↗</button><button data-exhibit="research">04 <span>State–Lake · Research</span> ↗</button></div>
     <button id="postcard" class="text-button">Save this view as a postcard ↓</button>
-    <button id="reset-discovery" class="text-button">Show project markers again</button>
-    <p class="prototype-note">Chicago 2047 · Blender city and character · Imagined future routes · Repeating districts</p>
+    <button id="reset-discovery" class="text-button">Reset station visits</button>
+    <p><a href="./character.html">Inspect the character ↗</a> &nbsp; <a href="../portfolio.html">David’s portfolio ↗</a></p>
     <button id="resume" class="primary">Back to the river →</button>
+  </dialog>
+  <dialog id="atlas" aria-labelledby="atlas-title">
+    <button class="close" aria-label="Close river map">×</button><span class="eyebrow">Chicago · 2047</span>
+    <h2 id="atlas-title">River map</h2>
+    <canvas id="river-map" width="1504" height="496" aria-label="Riverwalk landmarks and the three elevated rail lines"></canvas>
+    <p id="map-info">Choose a stop to travel there.</p>
+    <div id="stops"></div>
+    <div class="map-actions">
+      <button id="launch-view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 15C8 7 14 3 21 3c0 7-4 13-12 14zM8 10l-4 1-2 4 5-.2m7 1-1 4-4 2 .2-5M6 18l-3 3"/><circle cx="15.7" cy="8.4" r="1.8"/></svg><span id="launch-view-label">Launch camera</span></button>
+      <button id="map-jobs">Missions →</button>
+    </div>
+  </dialog>
+  <dialog id="dispatch">
+    <button class="close" aria-label="Close missions">×</button><span class="eyebrow">River dispatch</span>
+    <h2>Missions <small id="mission-count"></small></h2>
+    <p id="board-intro">Lend a hand on the Riverwalk or pilot a delivery above the city.</p>
+    <div id="mission-list"></div>
+    <button id="free-roam" class="text-button">Explore freely</button>
   </dialog>
   <dialog id="exhibit"><button class="close" aria-label="Close exhibit">×</button><span id="exhibit-subtitle" class="eyebrow"></span><h2 id="exhibit-title"></h2><p id="exhibit-body"></p><div id="trucking-player" hidden><video id="trucking-video" controls muted playsinline loop preload="none" poster="../media/dasurago-demo-poster.png" aria-label="DasuraGo autonomous trucking simulation walkthrough"></video><p>Play here, then close this panel to watch on the station screen. The recording shows a simulation, not live dispatch.</p></div><a id="exhibit-link" class="primary" hidden></a><button id="exhibit-back" class="text-button">Keep exploring →</button></dialog>
   <audio id="storm-music" preload="none" hidden></audio>

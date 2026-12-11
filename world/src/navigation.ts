@@ -1,0 +1,88 @@
+import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
+import { RAIL_LINES, sampleRail } from './transit.ts';
+import { footRoute, type Point } from './missions.ts';
+import type { Exhibit } from './contracts.ts';
+
+const TAU=Math.PI*2;
+function circle(g:CanvasRenderingContext2D,x:number,z:number,r:number,color:string){
+  g.fillStyle=color;g.beginPath();g.arc(x,z,r,0,TAU);g.fill();
+}
+export function location(p:Point){
+  if(p.z>11)return 'Wacker Drive';
+  if(p.z<-10&&p.z>-50)return Math.abs(p.x-31)<7?'Wabash Bridge':'Chicago River';
+  if(p.x< -98&&p.x> -158)return 'West Market';
+  if(p.x>150&&p.x<275)return 'Launch Harbor';
+  if(p.z<=-50)return p.x>10&&p.x<27?'River Steps':'North Bank';
+  if(p.x<-18&&p.x>-30)return 'Chicago Station';
+  if(p.x>35&&p.x<52)return 'Jackson Station';
+  if(p.x>=52&&p.x<65)return 'State–Lake';
+  return 'The Riverwalk';
+}
+export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibits:Exhibit[],unseen:(id:string)=>boolean){
+  const g=canvas.getContext('2d')!;
+  const dest=new Vector3(),railPoint=new Vector3(),tangent=new Vector3();
+  const value=pin.querySelector('span')!;
+  const arrow=pin.querySelector('svg')!;
+  let last=-1;
+  return function draw(time:number,railTime:number,camera:PerspectiveCamera,p:Point,goal:Point|undefined,mode:'foot'|'air'|'rail'){
+    const route=mode==='foot'&&goal?footRoute(p,goal):goal;
+    pin.hidden=!route;
+    if(route){
+      const dist=Math.hypot(p.x-route.x,p.z-route.z,p.y-route.y);
+      const label=Math.round(dist)+' m';
+      if(value.textContent!==label)value.textContent=label;
+      dest.set(route.x,route.y+(mode==='foot'?2.6:1),route.z).applyMatrix4(camera.matrixWorldInverse);
+      const behind=dest.z>=0;
+      const side=dest.x<0?-1:1;
+      dest.applyMatrix4(camera.projectionMatrix);
+      const off=behind||Math.abs(dest.x)>.88||Math.abs(dest.y)>.83;
+      const x=behind?(side>0?innerWidth-30:30):MathUtils.clamp((.5+dest.x*.5)*innerWidth,30,innerWidth-30);
+      const top=innerHeight<460?innerHeight*.38:Math.min(innerHeight*.32,190);
+      const y=behind?innerHeight*.47:MathUtils.clamp((.5-.5*dest.y)*innerHeight,top,innerHeight*.66);
+      pin.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-50%)';
+      arrow.style.transform='rotate('+(off?(behind||Math.abs(dest.x)>.88?side*90:dest.y>0?0:180):180)+'deg)';
+      pin.hidden=dist<2.8&&mode==='foot';
+    }
+    if(time-last<1/20)return;
+    last=time;
+    const zoom=mode==='foot'?2.52:1.29;
+    const range=160/zoom;
+    g.setTransform(zoom,0,0,zoom,160-zoom*p.x,160-zoom*p.z);
+    g.fillStyle='#101924e8';g.fillRect(p.x-range,p.z-range,2*range,2*range);
+    g.fillStyle='#43515b';g.fillRect(p.x-range,-74,2*range,106);
+    g.fillStyle='#19232a';g.fillRect(p.x-range,12,2*range,14);
+    g.fillStyle='#19647b';g.fillRect(p.x-range,-50,2*range,40);
+    let bridgeX=31+132*Math.round((p.x-31)/132);
+    for(let i=bridgeX-132;i<=bridgeX+132;i+=132){
+      g.fillStyle='#899197';g.fillRect(i-6,-50,12,40);
+      g.fillStyle='#27363d';
+      for(const x of [-93,-60,-27,6])for(const z of [32,-100])g.fillRect(i+x,z,27,26);
+    }
+    if(mode!=='foot')for(const line of RAIL_LINES){
+      g.strokeStyle='#'+line.color.toString(16).padStart(6,'0');g.lineWidth=2;g.beginPath();
+      g.roundRect(line.centerX-line.halfStraight-line.radius,line.centerZ-line.radius,(line.halfStraight+line.radius)*2,2*line.radius,line.radius);
+      g.stroke();
+      sampleRail(line,railTime*line.speed+line.offset,railPoint,tangent);
+      circle(g,railPoint.x,railPoint.z,3,g.strokeStyle);
+    }
+    if(mode==='foot')for(const item of exhibits){
+      const [x,,z]=item.position;
+      circle(g,x,z,3.7,'#10232c');
+      circle(g,x,z,2.6,unseen(item.id)?'#89efff':'#81989c');
+    }
+    if(route){
+      g.strokeStyle='#ffcc77';g.lineWidth=2.6/zoom;g.setLineDash([4/zoom,5/zoom]);
+      g.beginPath();g.moveTo(p.x,p.z);g.lineTo(route.x,route.z);g.stroke();g.setLineDash([]);
+      const d=Math.hypot(p.x-route.x,p.z-route.z);
+      const q=Math.min(1,(range-13/zoom)/Math.max(d,.01));
+      const x=p.x+(route.x-p.x)*q,z=p.z+(route.z-p.z)*q;
+      circle(g,x,z,11/zoom,'#382413');circle(g,x,z,8/zoom,'#ffc863');
+    }
+    camera.getWorldDirection(dest);
+    g.translate(p.x,p.z);g.rotate(Math.atan2(dest.x,-dest.z));g.scale(1/zoom,1/zoom);
+    const cone=g.createLinearGradient(0,0,0,-80);cone.addColorStop(0,'#ffffff60');cone.addColorStop(1,'#ffffff00');
+    g.fillStyle=cone;g.beginPath();g.moveTo(0,0);g.lineTo(-56,-80);g.lineTo(56,-80);g.fill();
+    g.fillStyle='#fff';g.strokeStyle='#18232d';g.lineWidth=3;
+    g.beginPath();g.moveTo(0,-18);g.lineTo(13,12);g.lineTo(0,7);g.lineTo(-13,12);g.closePath();g.stroke();g.fill();
+  };
+}
