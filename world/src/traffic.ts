@@ -12,6 +12,7 @@ export interface RoadVehicle {
   length: number;
   /** Actual speed; `speed` is the free-flow target. */
   velocity?: number;
+  requestedStop?: boolean;
   /** Road distance before any district recentering, in metres. */
   odometer?: number;
 }
@@ -52,7 +53,7 @@ export function stepTraffic(vehicles: RoadVehicle[], dt: number, player: { x: nu
     const moves=vehicles.map((vehicle,index)=>{
       const current=vehicle.velocity??vehicle.speed;
       const acceleration=vehicle.kind==='semi'?.9:1.8, braking=vehicle.kind==='semi'?2.2:3.5;
-      let target=vehicle.speed,clearance=Infinity;
+      let target=vehicle.requestedStop?0:vehicle.speed,clearance=Infinity;
       const follow=(available:number,leaderSpeed:number)=>{
         clearance=Math.min(clearance,Math.max(0,available));
         // Reserve a time gap in addition to the static bumper clearance. The
@@ -198,7 +199,7 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
       add('block',0x16191c,x,.36,z,length*.81,.46,w*.91);
     }
     if(detailed)lights.shadow(x,z,length*1.58,w*1.82,.9,.028);
-    const brake=(v.velocity??v.speed)<v.speed*.82;
+    const brake=v.requestedStop||(v.velocity??v.speed)<v.speed*.82;
     const hi=truck?1.06:cab?.755:1.05;
     if(!detailed){
       add('light',0xbefaff,front+d*.018,hi,z,.084,.095,w*.8);

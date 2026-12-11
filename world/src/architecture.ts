@@ -16,12 +16,23 @@ export function createArchitecture(scene:THREE.Scene,template:THREE.Group){
     material.envMapIntensity=1.25;material.roughness=.61;
     material.onBeforeCompile=shader=>{
       shader.uniforms.dusk=dusk;
-      shader.vertexShader='varying vec3 facadeP; varying vec3 facadeN; varying vec2 facadeID;\n'+shader.vertexShader;
-      shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      const shared=`
+        varying vec3 facadeP;
+        varying vec3 facadeN;
+        varying vec2 facadeID;
+        varying vec2 paneUV;
+        flat varying vec2 pane;
+      `;
+      shader.vertexShader=shared+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
         facadeP=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
         facadeN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal);
-        facadeID=instanceMatrix[3].xz;`);
-      shader.fragmentShader=`varying vec3 facadeP; varying vec3 facadeN; varying vec2 facadeID;
+        facadeID=instanceMatrix[3].xz;
+        // The CAD glazing mesh exports indexed quads with four private
+        // corners per light. Both triangles of a window share a stable key.
+        vec2 atlas=vec2(uv.x,1.-uv.y)*4.;
+        pane=vec2(floor(atlas.x)+4.*floor(atlas.y),floor(float(gl_VertexID)*.25));
+        paneUV=(fract(atlas)-.025)/.95;`);
+      shader.fragmentShader=shared+`
         uniform float dusk;
         float roomHash(vec2 v){
           vec3 p=fract(vec3(v.xyx)*vec3(.1891,.11969,.16787));
@@ -30,34 +41,84 @@ export function createArchitecture(scene:THREE.Scene,template:THREE.Group){
         }
       `+shader.fragmentShader;
       shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-        vec3 ray=normalize(facadeP-cameraPosition);
-        float depthFade=smoothstep(0.,9.,facadeP.y);
-        float f=pow(1.-abs(dot(facadeN,ray)),3.);
-        vec2 wall=vec2(facadeP.x+facadeP.z,facadeP.y);
-        vec2 cell=wall/vec2(2.64,3.17);
-        float room=roomHash(floor(cell)+facadeID);
-        float seed=roomHash(facadeID);
-        vec3 bounce=reflect(ray,facadeN);
-        float angle=atan(bounce.x,bounce.z);
-        float line=angle*7.+seed;
-        float block=roomHash(vec2(floor(line),1.));
-        float skyline=smoothstep(.20,.26,bounce.y+facadeP.y*.009-block*.44);
-        float sunlight=pow(max(0.,dot(bounce,normalize(vec3(1.,.22,-.46)))),24.);
-        vec3 glassSky=mix(vec3(.54,.76,.98),vec3(.026,.11,.24),dusk);
-        vec3 glint=glassSky*(.08+.42*skyline)*(.4+.6*f);
-        glint+=vec3(1.,.54,.21)*sunlight*(1.-dusk)*1.3;
-        float arc=step(.80,roomHash(floor(vec2(line*8.,bounce.y*38.))));
-        glint+=mix(vec3(.35,.12,.03),vec3(.01,.16,.37),block)*arc*(1.-skyline)*dusk;
-        vec3 interior=mix(vec3(1.,.54,.21),vec3(.38,.77,1.),smoothstep(.67,.8,roomHash(floor(cell)+13.)));
-        float activeRoom=smoothstep(.57,.66,room);
-        float blinds=mix(.38,1.,smoothstep(.17,.26,fract(cell.y+room*.14)));
-        float mullion=smoothstep(.035,.06,min(fract(cell.x),1.-fract(cell.x)));
-        float wallMask=1.-smoothstep(.36,.6,abs(facadeN.y));
-        float depth=clamp(.75+seed*.41,.73,1.08);
-        vec3 night=interior*activeRoom*blinds*mullion*dusk*(.23+seed*.68);
-        totalEmissiveRadiance*=mix(vec3(1.),mix(vec3(1.),interior,.5),dusk);
-        totalEmissiveRadiance+=(glint*depth+night)*wallMask*(.42+.58*depthFade);
-        diffuseColor.rgb*=mix(.72,1.05,room)*mix(vec3(.85,.99,1.0),vec3(.5,.76,1.),seed);
+        float tile=pane.x;
+        // Keep luminous strip tiles intact. Atlas 8..10 contains entire
+        // elevations, 11/12 are storefronts, 4..6 are individual panes.
+        if(tile<12.5){
+          bool farWall=tile>7.5&&tile<10.5;
+          bool shop=tile>10.5;
+          vec2 grid=tile>9.5?vec2(8.,18.):vec2(6.,tile<8.5?12.:9.);
+          vec2 cell=farWall?grid*(.025+.95*paneUV):paneUV;
+          vec2 xy=farWall?fract(cell):paneUV;
+          vec2 id=vec2(pane.y,0.)+floor(facadeID)*vec2(3.,5.)+(farWall?floor(cell):vec2(0.));
+          float seed=roomHash(floor(facadeID));
+          float room=roomHash(id);
+          vec2 edge=min(xy,1.-xy);
+          float mask=farWall?smoothstep(.05,.1,edge.x)*smoothstep(.08,.15,edge.y):1.;
+          vec3 ray=normalize(facadeP-cameraPosition);
+          vec3 n=normalize(facadeN);
+          float cosV=abs(dot(n,ray));
+          float fresnel=pow(1.-cosV,3.);
+          vec3 reflection=reflect(ray,n);
+          // Continuous reflected skyline. A slight pane-to-pane variation
+          // suggests the bow of a large sheet of glass within its frame.
+          float line=atan(reflection.x,reflection.z)*9.+seed+(room-.5)*.024;
+          float block=roomHash(vec2(floor(line),1.));
+          float skyline=reflection.y+facadeP.y*.0022-.72*block;
+          float sky=smoothstep(-.009,.008,skyline);
+          vec2 mirrorGrid=vec2(line*8.,(reflection.y+.007*facadeP.y)*28.);
+          vec2 ridges=abs(fract(mirrorGrid)-.5);
+          float mirrorPane=(1.-smoothstep(.31,.44,ridges.x))*(1.-smoothstep(.275,.407,ridges.y));
+          float mirrorLimit=1.-smoothstep(.19,1.,max(fwidth(mirrorGrid.x),fwidth(mirrorGrid.y)));
+          float otherWindows=roomHash(floor(mirrorGrid));
+          float skylineDetail=mirrorLimit*mirrorPane*(1.-sky);
+          float polarizer=.43+.64*roomHash(floor(facadeID)+2.);
+          float streak=.75+.25*sin(7.*reflection.y+2.1*line+.63*sin(11.*reflection.y+line));
+
+          float sun=pow(max(0.,dot(reflection,normalize(vec3(1.,.22,-.46)))),42.);
+          vec3 reflected=mix(vec3(.58,.74,.91),vec3(.046,.138,.34),dusk);
+          vec3 glassTint=mix(vec3(.66,.92,1.),vec3(.94,.89,.79),seed*seed);
+          reflected*=glassTint*mix(.061,.34*streak,sky)*(.44+.7*fresnel)*polarizer;
+          reflected+=skylineDetail*(vec3(.088,.123,.157)*(.54+.62*otherWindows)*(1.-dusk)
+                     +vec3(.46,.241,.119)*step(.78,otherWindows)*dusk);
+          reflected*=.86+.26*room;
+
+          reflected+=vec3(1.,.54,.21)*sun*(1.-dusk)*1.18;
+          float flares=smoothstep(.952,.989,fract(line*2.));
+          reflected+=mix(vec3(.36,.077,.14),vec3(.01,.151,.28),block)*flares*(1.-sky)*dusk;
+          vec3 lamp=mix(vec3(1.,.558,.23),vec3(.47,.82,1.),smoothstep(.69,.73,roomHash(id+13.)));
+          float activeRoom=step(.714,room);
+          vec3 emission=totalEmissiveRadiance;
+          if(!farWall&&!shop){
+            // Parallax against a shallow rear wall, side reveals, blinds,
+            // desks and one narrow luminaire. No room meshes or extra passes.
+            vec2 sight=vec2(dot(ray,vec3(n.z,0.,-n.x)),ray.y);
+            vec2 rear=xy+sight*.39/max(.47,cosV);
+            vec2 reveal=min(rear,1.-rear);
+            float ceiling=smoothstep(.87,.91,rear.y);
+            float sideWall=1.-smoothstep(-.03,.012,reveal.x);
+            float desk=step(.24,rear.y)*step(rear.y,.365)*step(abs(rear.x-.48),.303);
+            float tube=(1.-smoothstep(.009,.031,abs(rear.y-.84)))*step(abs(rear.x-.5),.238);
+            float blinds=.21+roomHash(id+5.)*.99;
+            float shade=1.-smoothstep(blinds-.015,blinds+.015,xy.y);
+            float detail=1.-smoothstep(.03,.11,max(fwidth(xy.x),fwidth(xy.y)));
+            float recess=.58+.19*ceiling-.32*sideWall-.155*desk+.85*tube;
+            float slat=.93+.07*cos(xy.y*95.);
+            float interior=mix(.445,mix(.195*slat,recess,shade),detail);
+            float frame=smoothstep(.001,.028,min(edge.x,edge.y));
+            activeRoom=max(activeRoom,step(5.5,tile));
+            vec3 interiorLight=lamp*activeRoom*interior*frame*(.125+(.65+room*.63)*dusk);
+            emission=interiorLight*(1.-fresnel*.76);
+            diffuseColor.rgb=glassTint*mix(vec3(.047,.075,.093),vec3(.086,.113,.12),room)
+                            *mix(.74,1.,frame)*mix(.78,1.07,sideWall);
+          }else if(farWall){
+            emission=(emission*.55+lamp*activeRoom*.32*dusk)*mask;
+          }else{
+            emission*=.83;
+          }
+          totalEmissiveRadiance=emission+reflected*mask*(shop?.34:.94)*(.78+seed*.33);
+          diffuseColor.rgb*=mix(vec3(.87,.98,1.),vec3(.59,.81,1.),seed);
+        }
       `);
     };
   };

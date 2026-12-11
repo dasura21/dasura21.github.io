@@ -13,7 +13,7 @@ export interface ListeningFrame {
   speed:number;
   phase:number;
   grounded:boolean;
-  mode:'walk'|'taxi'|'train'|'drone'|'harbor';
+  mode:'walk'|'cab'|'taxi'|'train'|'drone'|'harbor';
   thrust:number;
   traffic:readonly RoadVehicle[];
   storm:number;
@@ -207,8 +207,10 @@ export class Soundscape {
       const intensity=s.level*clamp((v.velocity??0)*.2,.08,1.35);
       if(intensity>road){road=intensity;pan=s.pan;pitch=(v.kind==='semi'?68:123)*s.doppler;}
     }
-    this.set(this.wheels,road*(.17+storm*.07),845,pan);
-    this.set(this.turbine,road*.034,pitch*(1+.24*road),pan);
+    const cab=mode==='cab';
+    // Road noise swells with the rolling speed, including during a requested stop.
+    this.set(this.wheels,road*(.17+storm*.07),cab?500+352*f.thrust:845,pan);
+    this.set(this.turbine,cab?.009+.036*f.thrust:road*.034,cab?65+119*f.thrust:pitch*(1+.24*road),cab?0:pan);
     this.set(this.wind,(.014+storm*.057+(ride?.12:air?.085+f.thrust*.08:0)),187+storm*133+f.thrust*90);
     const power=clamp(f.thrust,0,1);
     [93,101,201].forEach((hz,i)=>this.set(this.motors[i],air?(.019+.009*power)/(1+i*.47):0,

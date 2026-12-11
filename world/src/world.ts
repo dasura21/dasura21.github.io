@@ -4,13 +4,15 @@ import { createVideoStand } from './video-stand.ts';
 import { createOuterSkyline } from './skyline.ts';
 import { createRiver } from './water.ts';
 import { createNature, type PlantSpec } from './nature.ts';
-import { createPavement } from './surfaces.ts';
+import { createLandmarks } from './landmarks.ts';
+import { createRoofscape } from './city-details.ts';
+import { createAsphalt, createPavement } from './surfaces.ts';
 import { createArchitecture, type BuildingSpec } from './architecture.ts';
 import { createWayfindingSign } from './signage.ts';
 import { RAIL_PORTALS } from './rail-portals.ts';
 import type { CollisionBox, WorldView } from './contracts';
 import type { WorldAssets } from './assets.ts';
-import { createEndlessDistrict } from './endless.ts';
+import { CITY_TILE_WIDTH, createEndlessDistrict } from './endless.ts';
 import { createTraffic } from './traffic.ts';
 import { createTransit } from './transit.ts';
 import { createLaunchSite } from './launch.ts';
@@ -45,7 +47,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   const glass = mat(0x34545c, 0.28, 0.55), glassLight = mat(0x719393, 0.32, 0.55);
   const dark = mat(0x24363b, 0.54, 0.4), steel = mat(0x4e6667, 0.38, 0.7);
   const rivet=mat(0x8c3527,.5,.4);
-  const pavement = createPavement(assets?.nature), asphalt = mat(0x3c4d4f, 0.9);
+  const pavement = createPavement(assets?.nature), asphalt = createAsphalt();
   const wood = mat(0x956745, 0.88), leaves = mat(0x526e46, 0.98), leavesLight = mat(0x7a8c56, 1);
   const leavesDark = mat(0x314c3c, 1), trunk = mat(0x514936, 0.95);
   const white = mat(0xe6ebdf), gold = mat(0xb79d60, 0.34, 0.7);
@@ -89,7 +91,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   box(pavement, [0, -0.13, 0], [132, 0.24, 20]);
   box(pavement, [0, -0.13, -62], [132, 0.24, 24]);
   box(stoneShade, [0, -1.2, -62], [132, 2, 24]);
-  box(asphalt, [0, -0.08, 19], [132, 0.14, 14]);
+  box(asphalt, [0, -0.08, 18.5], [132, 0.14, 17]);
+  box(pavement,[0,-.13,29],[132,.24,4]);
   box(stone, [0, 0.08, 10], [132, 0.16, 0.34]);
   box(stone, [0, 0.08, 27], [132, 0.16, 0.45]);
   for (let x = -64; x < 64; x += 8) box(white, [x, 0.009, 19], [3, 0.02, 0.12]);
@@ -257,28 +260,11 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   // North-bank Chicago silhouettes: terracotta clock towers and Gothic crown.
   facade(-12, -86, 22, 16, 42, lightStone);
   facade(-15, -85, 10, 10, 59, lightStone, 3.4);
-  box(lightStone, [-15, 61, -85], [7, 4, 7]);
-  box(stone, [-15, 64.3, -85], [5.4, 2.5, 5.4]);
-  cylinder(gold, [-15, 67, -85], [4.5, 4, 4.5]);
-  cylinder(lightStone, [-15, 70.3, -85], [2.3, 3, 2.3]);
-  cylinder(gold, [-15, 73.2, -85], [0.25, 4, 0.25]);
+  const updateLandmarks=createLandmarks(root);
   facade(-30, -89, 10, 12, 43, lightStone);
   box(stone, [-30, 46, -89], [7, 5, 8]);
-  // Clock face is geometry, readable without downloading an image.
-  const clockFace = new THREE.Mesh(new THREE.CircleGeometry(1.9, 32), mat(0xe8dfc7));
-  clockFace.position.set(-15, 56, -79.85); root.add(clockFace);
-  box(dark, [-15, 56.5, -79.7], [0.11, 1.2, 0.1]);
-  box(dark, [-14.45, 56, -79.68], [1.2, 0.11, 0.1], [0, 0, -0.25]);
-  facade(13, -110, 19, 18, 74, stone);
-  facade(13, -110, 12, 12, 86, stoneShade, 3.4);
-  for (const xx of [5, 21]) for (const zz of [-117, -103]) {
-    box(lightStone, [xx, 75, zz], [1.4, 15, 1.4]);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.2, 7, 4), lightStone);
-    cone.position.set(xx, 86, zz); root.add(cone);
-    beam(stone, [xx, 79, zz], [13, 88, -110], 0.7);
-  }
-  cylinder(stone, [13, 91, -110], [5, 7, 5]);
-  cylinder(lightStone, [13, 96, -110], [0.5, 5, 0.5]);
+  facade(13, -110, 19, 18, 74, lightStone);
+  facade(13, -110, 12, 12, 81, stoneShade, 3.4);
   // Marina City's rounded balcony stacks.
   for (const x of [-76, -94]) {
     cylinder(stoneShade, [x, 30, -83], [12, 60, 12]);
@@ -290,7 +276,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   }
   // Modern vertical glass skyline, layered behind the landmarks.
   const towerSpecs: [number, number, number, number, number][] = [
-    [-47, -132, 20, 20, 115], [49, -133, 23, 25, 92], [79, -110, 19, 24, 62],
+    [49, -133, 23, 25, 92], [79, -110, 19, 24, 62],
     [104, -143, 28, 22, 120], [-116, -137, 25, 25, 86], [-145, -170, 30, 30, 110],
     [149, -169, 30, 25, 80], [-5, -178, 24, 24, 125], [36, -200, 26, 28, 155],
     [-76, -184, 30, 20, 145], [83, -208, 25, 25, 110], [187, -190, 35, 30, 104],
@@ -446,8 +432,15 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   }
 
   const endless = createEndlessDistrict(scene, {stone:lightStone,shade:stoneShade,pavement,asphalt,glass,windows,steel,dark,leaves,trunk,warm},Boolean(architecture),Boolean(nature));
-  nature?.setPlants([...plantSpecs,...endless.plants]);
-  architecture?.setBuildings([...buildingSpecs,...endless.buildings]);
+  const roofs=architecture&&createRoofscape(scene);
+  function populateDistrict(){
+    nature?.setPlants([...plantSpecs,...endless.plants]);
+    if(!architecture)return;
+    const buildings=[...buildingSpecs,...endless.buildings];
+    architecture.setBuildings(buildings);
+    roofs!.build(buildings,endless.centreTile*CITY_TILE_WIDTH);
+  }
+  populateDistrict();
   const traffic = assets ? createTraffic(scene,assets) : undefined;
   if(traffic){colliders.push(...traffic.displayColliders);cameraObstacles.push(...traffic.displayCameraObstacles);}
   // Validate delivery corridors against scene bounds, including non-colliding foliage.
@@ -504,6 +497,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     },
     update(time, dt, player, railTime=time, view=player) {
       updateOuterSkyline(view.x,stormBlend);
+      updateLandmarks(time,view.x,stormBlend,reduced);
       updateRiverwalk(time,view.x,stormBlend,reduced,economical);
       updateDestinations(time,view.x,economical,reduced);
       river.update(time,stormBlend,view);
@@ -511,8 +505,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       videoStand.update();
       research.update(time);
       if(endless.update(view)){
-        architecture?.setBuildings([...buildingSpecs,...endless.buildings]);
-        nature?.setPlants([...plantSpecs,...endless.plants]);
+        populateDistrict();
         activeColliders = [...colliders,...endless.colliders];
         cameraObstacles.length = centralCameraCount;
         cameraObstacles.push(...endless.cameraObstacles);

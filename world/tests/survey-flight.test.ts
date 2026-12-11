@@ -20,7 +20,7 @@ test('the river flight envelope clears rail tubes and tower portals even at maxi
       const onScreen=flight.position.clone().project(camera);
       assert.ok(Math.abs(onScreen.x)<.01 && onScreen.y>-.8 && onScreen.y<0);
       assert.ok(y>railCeiling && y<=82);
-      assert.ok(x>=-104 && x<=104 && z>=-47 && z<=-14);
+      assert.ok(x>=-218 && x<=182 && z>=-47 && z<=-14);
       for(const p of RAIL_PORTALS)assert.ok(Math.abs(x-p.x)>p.width/2 || Math.abs(z-p.z)>p.depth/2 || y>p.height);
     }
   }

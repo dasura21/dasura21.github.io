@@ -1,4 +1,4 @@
-import { type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Object3D, BoxGeometry, CylinderGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, PerspectiveCamera, Quaternion, TorusGeometry, Vector3 } from 'three';
+import { BufferGeometry, DoubleSide, Color, Float32BufferAttribute, InstancedMesh, Object3D, BoxGeometry, CylinderGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, PerspectiveCamera, Quaternion, TorusGeometry, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { movementVector, type MoveInput } from './input.ts';
@@ -7,6 +7,9 @@ import { RAIL_LINES, TUNNEL_RADIUS } from './transit.ts';
 
 const LOWEST_EYE = Math.max(...RAIL_LINES.map(r=>r.height)) + 1.45 + TUNNEL_RADIUS + .34;
 // The river corridor keeps the lens above the rail tubes and clear of both banks.
+// Keep a full camera boom between the eastern gate and the launch island.
+export const AIRSPACE={west:-218,east:182,north:-47,south:-14} as const;
+export const canLaunch=(x:number)=>x>=AIRSPACE.west&&x<=AIRSPACE.east;
 export const SURVEY_LEVELS = [36, 58, 82] as const;
 const clamp = MathUtils.clamp;
 export type FlightAssist = {
@@ -36,11 +39,11 @@ export class SurveyFlight {
   private readonly groundRotation = new Quaternion();
 
   connect(camera: PerspectiveCamera, visitorX: number) {
-    if (this.active || Math.abs(visitorX) > 115) return false;
+    if (this.active || !canLaunch(visitorX)) return false;
     this.groundPosition.copy(camera.position);
     this.groundRotation.copy(camera.quaternion);
     this.level = 0;
-    if (!this.position.y) this.position.set(0, SURVEY_LEVELS[0], -30);
+    if (!this.position.y) this.position.set(Math.abs(visitorX)<65?0:visitorX, SURVEY_LEVELS[0], -30);
     this.level = SURVEY_LEVELS.reduce<number>((closest, height, index) => Math.abs(height - this.position.y) < Math.abs(SURVEY_LEVELS[closest] - this.position.y) ? index : closest, 0);
     this.velocity.set(0, 0, 0);
     this.firstFrame=true;
@@ -89,10 +92,10 @@ export class SurveyFlight {
         this.position[axis]+=a*dt+(prev-this.velocity[axis])/response;
       }
     }
-    if(this.position.x<=-104||this.position.x>=104)this.velocity.x=0;
-    if(this.position.z<=-47||this.position.z>=-14)this.velocity.z=0;
-    this.position.x=clamp(this.position.x,-104,104);
-    this.position.z=clamp(this.position.z,-47,-14);
+    if(this.position.x<=AIRSPACE.west||this.position.x>=AIRSPACE.east)this.velocity.x=0;
+    if(this.position.z<=AIRSPACE.north||this.position.z>=AIRSPACE.south)this.velocity.z=0;
+    this.position.x=clamp(this.position.x,AIRSPACE.west,AIRSPACE.east);
+    this.position.z=clamp(this.position.z,AIRSPACE.north,AIRSPACE.south);
     const climb = SURVEY_LEVELS[this.level] - this.position.y;
     const maxClimb=8-load*2;
     if(dt>0){
@@ -157,7 +160,30 @@ export function createSurveyAircraft() {
     geometry.setAttribute('lamp',new Float32BufferAttribute(emission,1));
     parts.push(geometry);
   }
-  enamel(new RoundedBoxGeometry(.75,.26,.98,2,.09),0xffe6b9);
+  const carbon=0x1d2932,brushed=0x96a3a2,copper=0xd88546,amber=0xff8141;
+  const inset=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number,light=false,angle=0)=>
+    enamel(new BoxGeometry(w,h,d).rotateY(angle).translate(x,y,z),tint,light);
+  const bezel=(x:number,y:number,z:number,r:number,t:number,color:number,emit=false)=>
+    enamel(new TorusGeometry(r,t,5,24).rotateX(Math.PI/2).translate(x,y,z),color,emit);
+  enamel(new RoundedBoxGeometry(.75,.26,.98,2,.09),0xe8e0d0);
+  // Soft bumper, top-mounted battery pack and two flush release latches.
+  enamel(new RoundedBoxGeometry(.773,.105,.994,1,.043).translate(0,-.039,0),carbon);
+  enamel(new RoundedBoxGeometry(.603,.187,.135,1,.056).translate(0,.009,.469),0x2a383d);
+  inset(0,.012,.539,.389,.037,.011,0x0b1014);
+  for(const side of [-1,1]){
+    inset(side*.239,.015,.538,.077,.023,.014,amber,true);
+    inset(side*.155,.015,.546,.064,.023,.014,0xff6536,true);
+    inset(side*.313,.032,.208,.137,.124,.161,0x354551);
+    inset(side*.35,.102,.21,.039,.021,.123,copper);
+    inset(side*.31,.127,.207,.03,.023,.155,0xc96927);
+    // Slim landing shoes flank the moving payload cable.
+    for(const end of [-1,1]){
+      enamel(new BoxGeometry(.047,.253,.067).rotateZ(side*.356).translate(side*.329,-.182,end*.255),carbon);
+      inset(side*.37,-.299,end*.27,.07,.051,.147,0x1a2327);
+    }
+    inset(side*.37,-.282,0,.049,.033,.664,brushed);
+  }
+  for(let k=0;k<5;k++)inset((k-2)*.034,.012,.549,.023,.016,.007,0x4af4bf,true);
   enamel(new RoundedBoxGeometry(.55,.18,.76,1,.06).translate(0,-.15,0),0x273944);
   enamel(new CylinderGeometry(.14,.14,.22,16).rotateX(Math.PI/2).translate(0,-.15,-.44),0x293744);
   enamel(new CylinderGeometry(.09,.10,.045,16).rotateX(Math.PI/2).translate(0,-.15,-.57),0x489eaf);
@@ -173,11 +199,33 @@ export function createSurveyAircraft() {
   const hubs:number[][]=[];
   for(const x of [-.73,.73])for(const z of [-.60,.60]){
     hubs.push([x,z]);
-    enamel(new TorusGeometry(.37,.048,7,24).rotateX(Math.PI/2).translate(x,.08,z),0x324750);
+    const dx=Math.sign(x),dz=Math.sign(z);
+    // A duct with service braces and an anodized lip. Leave radial room
+    // around the tips and vertical clearance for the entire swept disc.
+    bezel(x,.079,z,.371,.043,carbon);
+    bezel(x,.101,z,.373,.021,0x495965);
+    bezel(x,.119,z,.372,.0062,brushed);
+    bezel(x,.077,z,.415,.0055,dz>0?amber:0x57e8dc,true);
+    for(let arm=0;arm<3;arm++){
+      const a=arm*Math.PI*2/3+Math.PI*.5;
+      inset(x+Math.cos(a)*.194,.045,z+Math.sin(a)*.194,.327,.032,.026,carbon,false,-a);
+    }
+    inset(x*.692,.061,z*.67,.657,.016,.047,carbon,false,-dx*dz*.65);
+    enamel(new CylinderGeometry(.067,.067,.067,12).translate(x,.125,z),copper);
+    enamel(new CylinderGeometry(.048,.062,.038,12).translate(x,.157,z),carbon);
+    enamel(new CylinderGeometry(.019,.022,.014,8).translate(x,.182,z),brushed);
+    inset(x,.089,z+dz*.378,.173,.084,.093,carbon);
     enamel(new BoxGeometry(.70,.085,.12).rotateY(-Math.sign(x*z)*.65).translate(x*.67,.015,z*.67),0xc3c6b9);
     enamel(new CylinderGeometry(.075,.09,.13,12).translate(x,.065,z),0x364852);
-    enamel(new BoxGeometry(.13,.065,.10).translate(x,.105,z+Math.sign(z)*.36),z>0?0xff8547:0x43e4d2,true);
+    inset(x,.118,z+dz*.403,.113,.038,.043,dz>0?amber:0x43e4d2,true);
   }
+  inset(0,.19,.066,.34,.014,.336,carbon);
+  for(let i=0;i<8;i++)inset(0,.199,i*.04-.07,.286,.01,.014,0x566468);
+  for(const side of [-1,1]){
+    inset(side*.20,.188,.068,.021,.017,.386,0x374041);
+    for(const z of [-.158,.266])enamel(new CylinderGeometry(.014,.014,.01,6).translate(side*.182,.187,z),brushed);
+  }
+  inset(0,.15,.383,.219,.019,.021,0x38ffdb,true);
   const shell=mergeGeometries(parts);parts.forEach(g=>g.dispose());
   const aircraft=new Group();aircraft.name='River survey quadrotor';
   const paint=new MeshStandardMaterial({vertexColors:true,roughness:.46,metalness:.22});
@@ -188,11 +236,42 @@ export function createSurveyAircraft() {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vLamp * vColor.rgb * 2.0;');
   };
   aircraft.add(new Mesh(shell,paint));
-  const blades=new InstancedMesh(new BoxGeometry(.62,.022,.062),new MeshStandardMaterial({color:0x526b74,roughness:.58}),4);
+  // A rotating aerofoil with a short translucent arc behind each tip. The
+  // exposure is local to the blades. The city and airframe remain crisp.
+  const vertices:number[]=[],colors:number[]=[];
+  const base=new Color(0x43505b),tip=new Color(0xeeb555);
+  for(let blade=0;blade<3;blade++){
+    const angle=blade*Math.PI*2/3;
+    function section(t:number,r:number){
+      const a=angle+r*.47-t;
+      const y=t<=.23?.011*t:0;
+      const c=r>.298?tip:base;
+      vertices.push(r*Math.cos(a),y,r*Math.sin(a));
+      colors.push(c.r,c.g,c.b,t>.22?.29*(1-t/1.49):.87);
+    }
+    const radii=[.042,.18,.298,.319];
+    const sweep=[0,.143,.211,.227,.42,.69,.96,1.24,1.49];
+    for(let k=0;k<radii.length-1;k++)for(let i=1;i<sweep.length;i++){
+      const r=radii[k],R=radii[k+1],a=sweep[i-1],b=sweep[i];
+      section(a,r);section(a,R);section(b,R);
+      section(a,r);section(b,R);section(b,r);
+    }
+  }
+  const bladeGeo=new BufferGeometry();
+  bladeGeo.setAttribute('position',new Float32BufferAttribute(vertices,3));
+  bladeGeo.setAttribute('color',new Float32BufferAttribute(colors,4));
+  bladeGeo.computeVertexNormals();
+  const blades=new InstancedMesh(bladeGeo,new MeshStandardMaterial({vertexColors:true,side:DoubleSide,
+    transparent:true,depthWrite:false,roughness:.44,metalness:.35}),4);
+  blades.material.forceSinglePass=true;
+  blades.frustumCulled=false;
   const motor=new Object3D();
-  function spin(time:number){
+  let phase=0,previous=0;
+  function spin(time:number,airspeed=0,climb=0){
+    const dt=Math.max(0,Math.min(.06,time-previous));previous=time;
+    phase=time===0?0:(phase+dt*(25+Math.min(12,airspeed*.42)+MathUtils.clamp(climb*.29,-3,4)))%(Math.PI*2);
     hubs.forEach(([x,z],i)=>{
-      motor.position.set(x,.14,z);motor.rotation.y=i+Math.sign(x*z)*time*22;
+      motor.position.set(x,.145,z);motor.rotation.y=i+Math.sign(x*z)*phase;
       motor.updateMatrix();blades.setMatrixAt(i,motor.matrix);
     });
     blades.instanceMatrix.needsUpdate=true;

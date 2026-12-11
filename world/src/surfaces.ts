@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {randomSource} from './scenery.ts';
 
 /** Concrete is sampled in metres, including instanced transforms, not stretched box UVs. */
 export function createPavement(template?:THREE.Group){
@@ -46,4 +47,67 @@ export function createPavement(template?:THREE.Group){
   };
   material.customProgramCacheKey=()=> 'riverwalk-concrete-world-v2';
   return material;
+}
+
+/** Mip-filtered aggregate and rubber wear interrupt the smooth grazing
+ * reflection. The marks are continuous across the recycled street tiles. */
+export function createAsphalt(){
+  const size=256,bytes=new Uint8Array(size*size),rng=randomSource(2047);
+  for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(rng()*256);
+  const grain=new THREE.DataTexture(bytes,size,size,THREE.RedFormat);
+  grain.generateMipmaps=true;
+  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+  grain.magFilter=THREE.LinearFilter;
+  grain.minFilter=THREE.LinearMipmapLinearFilter;
+  grain.needsUpdate=true;
+  const road=new THREE.MeshStandardMaterial({color:0x454c51,roughness:.9});
+  road.name='Wacker Drive · milled asphalt';
+  road.addEventListener('dispose',()=>grain.dispose());
+  road.onBeforeCompile=shader=>{
+    shader.uniforms.chips={value:grain};
+    shader.vertexShader='varying vec2 street;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vec4 pointOnRoad=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        pointOnRoad=instanceMatrix*pointOnRoad;
+      #endif
+      street=(modelMatrix*pointOnRoad).xz;`);
+    shader.fragmentShader='uniform sampler2D chips; varying vec2 street;\n'+shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        float wet=clamp((.9-roughness)/.65,0.,1.);
+        float grit=texture2D(chips,street*.232).r;
+        float grainy=texture2D(chips,street*.036).r;
+        float water=texture2D(chips,street*.0014).r;
+        float tire=min(abs(street.y-15.5),abs(street.y-22.));
+        float wheels=1.-smoothstep(.06,.61,abs(tire-.85));
+        float sheen=smoothstep(.28,.87,water*.81+grainy*.19);
+        float width=max(fwidth(street.y),.003);
+        float edge=abs(abs(street.y-18.5)-6.72);
+        float stripe=(1.-smoothstep(.045,.082+width*.27,edge))*(1.-smoothstep(.15,.8,width));
+        float channel=step(7.88,abs(street.y-18.5));
+        float runoff=step(8.016,abs(street.y-18.5));
+        float section=abs(mod(street.x,13.2)-6.6);
+        float drain=step(.08,section)*step(section,.78)*runoff;
+        float bars=smoothstep(.51,.72,cos(street.x*61.))*(1.-smoothstep(.028,.12,fwidth(street.x)));
+        diffuseColor.rgb*=.58+grit*.47+grainy*.30+water*.075;
+        diffuseColor.rgb*=1.-.18*wheels-.16*wet*sheen+channel*.18;
+        diffuseColor.rgb*=1.-drain*(.95-.91*bars);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.45,.48,.45),stripe*(.65+grit*.35));
+        roughnessFactor=mix(.83-.067*wheels,.46-.286*sheen-.038*wheels,wet)+(grit-.5)*.126;
+      `)
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        // A broken near-ground reflection of the long shopping frontage.
+        float spread=(grainy-.5)*.106+(water-.5)*.24;
+        // Intersect the reflected sightline with the south shopfront. Dampen
+        // near the horizon where a screen pixel can cover several stores.
+        vec2 sight=street-cameraPosition.xz;
+        float plane=(31.5-street.y)/max(.5,sight.y);
+        float az=street.x+sight.x*plane+spread;
+        float line=abs(mod(az,6.0)-3.);
+        float roadGlow=(1.-smoothstep(.035,.7+sheen*.68,line))*(1.-smoothstep(.4,4.,fwidth(az)));
+        float glancing=smoothstep(.45,3.0,sight.y)*(1.-smoothstep(3.,15.,cameraPosition.y*plane));
+        vec3 electric=mix(vec3(.02,.26,.44),vec3(.56,.049,.21),smoothstep(-.4,.4,sin(az*.272)));
+        totalEmissiveRadiance+=electric*roadGlow*wet*glancing*(.045+sheen*.61)*smoothstep(13.,25.,street.y);
+      `);
+  };
+  return road;
 }

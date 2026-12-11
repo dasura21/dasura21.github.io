@@ -2,7 +2,8 @@ import {createShowroom} from './showroom.ts';
 import { installPostcards } from './postcards';
 import * as THREE from 'three';
 import { RiverSurvey, createSurveyBeacon } from './river-survey';
-import { createSurveyAircraft, SurveyFlight, SURVEY_LEVELS } from './survey-flight';
+import {SkyTrial, SKY_GATES, createTrialDisplay} from './sky-trial.ts';
+import { canLaunch, createSurveyAircraft, SurveyFlight, SURVEY_LEVELS } from './survey-flight';
 import { PlayerInput } from './input';
 import { createWorld } from './world';
 import { createPlayer,initPhysics } from './player';
@@ -17,6 +18,7 @@ import { createDispatchScene } from './dispatch-scene.ts';
 import { createCrew } from './crew.ts';
 import { createNavigation, location as districtName } from './navigation.ts';
 import { RiverTour, TAXI_ROUTES } from './river-taxis.ts';
+import { CabRide } from './cab.ts';
 import { RailRide } from './rail-ride.ts';
 import {drawAtlas, PLACES, type Place} from './atlas.ts';
 import {HarborCamera} from './districts.ts';
@@ -131,7 +133,8 @@ async function start(){
   const rail=new RailRide();
   const cruise=new RiverTour();
   const harbor=new HarborCamera();
-  const riding=()=>rail.active||cruise.active||harbor.active;
+  const cab=new CabRide(world.traffic);
+  const riding=()=>rail.active||cruise.active||harbor.active||cab.active;
   const updateCrew=createCrew(scene);
   let district=world.colliders;
   const withCrew=()=>district.concat(updateCrew.colliders);
@@ -150,17 +153,27 @@ async function start(){
   if(missions.departure)flight.position.copy(missions.departure);
   const survey = new RiverSurvey(), beacon = createSurveyBeacon();
   scene.add(beacon.mesh);
+  const trial=new SkyTrial(storage);
+  const aimAt=(point:Point)=>{
+    flightInput.yaw=Math.atan2(flight.position.x-point.x,flight.position.z-point.z);
+    flightInput.pitch=.25;
+    focusGame();
+  };
   let surveying=false;
   const surveyInstruction=$('survey-instruction');
 
   function surveyControls(){
     const button=$('survey-route');
-    button.textContent=surveying?'End survey':'Start survey';
+    button.textContent=trial.active?'Face gate':surveying?'End survey':'Start survey';
+    label('sky-trial',trial.active?'End time trial':'Time trial');
+    pressed('sky-trial',trial.active);
+    $('sky-trial').hidden=surveying||!!missions.carrying||missions.busy;
     button.setAttribute('aria-pressed',String(surveying));
     surveyInstruction.hidden=!surveying;
     beacon.update(survey,camera,flight.active&&surveying);
   }
   $('survey-route').addEventListener('click',()=>{
+    if(trial.target){aimAt(trial.target);return;}
     surveying=!surveying;
     if(surveying&&missions.job?.kind==='air'&&!missions.select(null)){
       surveying=false;announce(missions.nextMessage()!);return;
@@ -172,6 +185,20 @@ async function start(){
   const {aircraft:surveyAircraft,spin} = createSurveyAircraft();
   if(flight.position.y)surveyAircraft.position.copy(flight.position);
   scene.add(surveyAircraft);
+  const paintRace=createTrialDisplay(scene,trial,surveyAircraft);
+  const toggleTrial=()=>{
+    if(!flight.active||paused()||surveying||missions.carrying||missions.busy)return;
+    if(trial.active)trial.stop();
+    else{
+      if(missions.job?.kind==='air'&&!missions.select(null))return;
+      trial.start(flight.position);
+      aimAt(trial.target!);
+      announce(trial.best?'Beat your blue ghost · '+trial.best.seconds.toFixed(2)+' s':'Cross the first ring to start the timer',2900);
+      audio.cue('route');
+    }
+    surveyControls();focusGame();
+  };
+  $('sky-trial').addEventListener('click',toggleTrial);
   const flightInput = new PlayerInput(canvas, $('joystick'), $('stick'));
   flightInput.setSensitivity(prefs.sensitivity);
   controller.setSensitivity(prefs.sensitivity);
@@ -207,6 +234,11 @@ async function start(){
     document.body.classList.toggle('riding',riding());
     document.body.classList.toggle('rail-ride',rail.active);
     document.body.classList.toggle('boat-ride',cruise.active);
+    document.body.classList.toggle('cab-ride',cab.active);
+    document.body.classList.toggle('launch-ride',harbor.active);
+    titleButton('cab-toggle',cab.active?cab.stopping?'Keep riding':'Stop here':'Cybercab');
+    pressed('cab-toggle',cab.active);
+    if(!flight.active)trial.stop();
     if(!flight.active)surveyAircraft.rotation.set(0,surveyAircraft.rotation.y,0);
     if(flight.position.y)surveyAircraft.position.copy(flight.position);
     titleButton('survey-toggle',flight.active?'End flight':'Fly drone');
@@ -219,15 +251,23 @@ async function start(){
     $('interaction').hidden=true;
     label('run',flight.active?'Boost':'Run');label('run-hint',flight.active?'Boost':'Run');
     label('move-hint',flight.active?'Fly':'Walk');
-    label('rail-name',harbor.active?'Starship':cruise.active?(cruise.index?'East basin':'West basin'):rail.line.name);
-    label('rail-switch',harbor.active?'Exit view':cruise.active?'Change basin':'Change line');
-    label('rail-camera',harbor.active?(harbor.wide?'Follow view':'Wide view'):cruise.active?(cruise.deck?'Chase view':'Deck view'):(rail.facingTrain?'Cab view':'Train view'));
+    label('rail-name',cab.active?(cab.direction>0?'Eastbound':'Westbound'):harbor.active?'Starship':cruise.active?(cruise.index?'East basin':'West basin'):rail.line.name);
+    label('rail-switch',cab.active?'Switch cabs':harbor.active?'Exit view':cruise.active?'Change basin':'Change line');
+    label('rail-camera',cab.active?(cab.hood?'Chase view':'Hood view'):harbor.active?(harbor.wide?'Follow view':'Wide view'):cruise.active?(cruise.deck?'Chase view':'Deck view'):(rail.facingTrain?'Cab view':'Train view'));
     clearRun();surveyControls();syncEnabled();focusGame();
   };
+  function leaveCab(){
+    if(!cab.active)return;
+    controller.reset(cab.leave(withCrew()));
+    controller.setPassenger(false);
+  }
+  function leaveRides(){
+    leaveCab();
+    harbor.leave(camera);rail.leave(camera);cruise.leave(camera);
+  }
   const setFlight=(on:boolean)=>{
-    if(on&&!flight.active&&Math.abs(controller.position.x)>115){announce('Return to the central Riverwalk to launch.');return;}
-    harbor.leave(camera);rail.leave(camera);
-    cruise.leave(camera);
+    if(on&&!flight.active&&!canLaunch(controller.position.x)){announce('Return to the central Riverwalk to launch.');return;}
+    leaveRides();
     if(!on)flight.disconnect(camera);
     else if(!flight.active){
       flight.connect(camera,controller.position.x);
@@ -239,25 +279,33 @@ async function start(){
     if(!playing||paused())return;
     setFlight(!flight.active);
   };
-  function toggleRail(){
+  function toggleRide(ride:RailRide|RiverTour|HarborCamera|CabRide){
     if(!playing||paused())return;
-    harbor.leave(camera);flight.disconnect(camera);cruise.leave(camera);
-    if(rail.active)rail.leave(camera);else rail.board(camera);
+    if(ride===cab&&cab.active){
+      cab.request();
+    }else{
+      const board=!ride.active;
+      leaveRides();flight.disconnect(camera);
+      if(board){
+        if(ride instanceof CabRide){
+          if(missions.cancelRace())announce('Race reset · Return to Pip to start again.');
+          cab.board(controller.position.x);
+          controller.setPassenger(cab.active);
+          cab.update(camera,0,prefs.reduced);
+        }else ride.board(camera,controller.position.x);
+      }
+    }
     updateControls();
   }
-  function toggleBoat(){
-    if(!playing||paused())return;
-    harbor.leave(camera);flight.disconnect(camera);rail.leave(camera);
-    if(cruise.active)cruise.leave(camera);else cruise.board(camera,controller.position.x);
-    updateControls();
-  }
-  function toggleHarbor(){
-    flight.disconnect(camera);rail.leave(camera);cruise.leave(camera);
-    if(harbor.active)harbor.leave(camera);else harbor.board(camera);
-    updateControls();
-  }
+  const toggleRail=()=>toggleRide(rail);
+  const toggleBoat=()=>toggleRide(cruise);
+  const toggleCab=()=>toggleRide(cab);
+  const toggleHarbor=()=>toggleRide(harbor);
   function changeRoute(){
-    if(harbor.active)harbor.leave(camera);else if(cruise.active)cruise.index=1-cruise.index;else rail.next();
+    if(cab.active){cab.change();cab.update(camera,0,prefs.reduced);}
+    else if(harbor.active)harbor.leave(camera);
+    else if(cruise.active)cruise.index=1-cruise.index;
+    else rail.next();
     updateControls();
   }
   const changeHeight=()=>{
@@ -268,8 +316,9 @@ async function start(){
   $('flight-height').addEventListener('click',changeHeight);
   $('rail-toggle').addEventListener('click',toggleRail);
   $('boat-toggle').addEventListener('click',toggleBoat);
+  $('cab-toggle').addEventListener('click',toggleCab);
   $('rail-switch').addEventListener('click',changeRoute);
-  $('rail-camera').addEventListener('click',()=>{if(harbor.active)harbor.wide=!harbor.wide;else if(cruise.active)cruise.deck=!cruise.deck;else rail.facingTrain=!rail.facingTrain;updateControls();});
+  $('rail-camera').addEventListener('click',()=>{if(cab.active)cab.hood=!cab.hood;else if(harbor.active)harbor.wide=!harbor.wide;else if(cruise.active)cruise.deck=!cruise.deck;else rail.facingTrain=!rail.facingTrain;updateControls();});
   addEventListener('blur',clearRun);
   for(const dialog of dialogs)dialog.addEventListener('close',()=>{syncEnabled();focusGame();});
   $('exhibit-back').addEventListener('click',()=>exhibitDialog.close());
@@ -277,12 +326,12 @@ async function start(){
     if(!missions.select(id)){
       label('board-intro',missions.nextMessage()!);return;
     }
-    audio.cue('route');dispatch.close();
+    trial.stop();surveyControls();audio.cue('route');dispatch.close();
     if(id){
       const airborne=missions.job!.kind==='air';
       if(airborne){
         surveying=false;
-        if(Math.abs(controller.position.x)>115)controller.reset();
+        if(!canLaunch(controller.position.x))controller.reset();
       }
       setFlight(airborne);
       if(airborne){
@@ -319,7 +368,7 @@ async function start(){
   $('assignment').addEventListener('click',openBoard);
   const arrive=(place?:Place)=>{
     if(atlas.open)atlas.close();
-    rail.leave(camera);cruise.leave(camera);harbor.leave(camera);flight.disconnect(camera);
+    leaveRides();flight.disconnect(camera);
     const interrupted=missions.cancelRace();
     controller.reset(place);nearest=undefined;updateControls();
     // Animate the canvas itself. A cancelled or disabled animation cannot
@@ -372,7 +421,11 @@ async function start(){
     const item=world.exhibits.find(e=>e.id===button.dataset.exhibit);if(item)openExhibit(item);
   }));
   const interact=()=>{
-    if(!playing||paused()||riding()||flight.active)return;
+    if(!playing||paused()||riding())return;
+    if(flight.active){
+      if(trial.target)aimAt(trial.target);
+      return;
+    }
     const target=missions.target?.point;
     if(missions.act(controller.position)){
       audio.cue(missions.job?(missions.step===1?'robot':'link'):'complete');
@@ -389,7 +442,7 @@ async function start(){
       return;
     }
     const keys:Record<string,()=>void>={
-      Escape:openGuide,KeyG:openMap,KeyV:toggleHarbor,KeyM:openBoard,KeyF:toggleFlight,KeyT:toggleRail,KeyB:toggleBoat,KeyE:interact,
+      Escape:openGuide,KeyG:openMap,KeyV:toggleHarbor,KeyM:openBoard,KeyF:toggleFlight,KeyT:toggleRail,KeyB:toggleBoat,KeyC:toggleCab,KeyX:toggleTrial,KeyE:interact,
       KeyR:()=>{if(riding())changeRoute();else changeHeight();}
     };
     if(keys[event.code]){event.preventDefault();keys[event.code]();}
@@ -436,6 +489,12 @@ async function start(){
   let nextNotice=0;
   const frameTimes:number[]=[];
   const showObjective=(goal:Point|undefined)=>{
+    if(trial.target){
+      label('job-category','Sky trial  ·  '+(trial.index+1)+' / '+SKY_GATES.length);
+      label('job-title',trial.index?trial.elapsed.toFixed(1)+' s':'Start ring');
+      label('job-task',(SURVEY_LEVELS[flight.level]===trial.target.y?'Fly through':'Change to')+' · '+trial.target.y+' m');
+      return;
+    }
     const job=missions.job;
     const position=flight.active?flight.position:controller.position;
     let task='Choose a mission';
@@ -464,13 +523,20 @@ async function start(){
     }
     const dt=Math.min(Math.max(raw,0),.075);
     time+=dt;railTime+=dt*rail.timeScale(railTime,prefs.reduced);
-    world.update(time,dt,controller.position,railTime,riding()?camera.position:flight.active?flight.position:controller.position);
+    world.update(time,dt,cab.active?cab.passenger:controller.position,railTime,riding()?camera.position:flight.active?flight.position:controller.position);
     if(world.colliders!==district){
       district=world.colliders;
       controller.setColliders(withCrew());
     }
     let goal:Point|undefined;
-    if(harbor.active){
+    if(cab.active){
+      if(cab.update(camera,dt,prefs.reduced)){
+        leaveCab();updateControls();controller.update(0,time);
+        announce('Wacker Drive · Journey complete',2000);
+      }else{
+        label('rail-speed',Math.round(cab.speed*3.6)+' km/h · '+(cab.stopping?'Stopping':'Autonomous'));
+      }
+    }else if(harbor.active){
       harbor.update(camera,time,prefs.reduced);
       label('rail-speed',launchPose(time).phase);
     }else if(cruise.active){
@@ -486,10 +552,22 @@ async function start(){
       });
       surveyAircraft.position.copy(flight.position);
       surveyAircraft.rotation.set(flight.attitude.x,flight.attitude.y,flight.attitude.z,'YXZ');
-      spin(prefs.reduced?0:time);
+      spin(prefs.reduced?0:time,flight.speed,flight.verticalSpeed);
       if(missions.job?.kind==='air'){
         if(missions.fly(flight.position,flight.speed,dt,flight.level,flight.verticalSpeed))audio.cue(missions.job?'link':'arrival');
         goal=missions.target?.point;
+      }
+      $('sky-trial').hidden=surveying||!!missions.carrying||missions.busy;
+      if(trial.active){
+        const result=trial.sample(flight.position,flight.heading,dt);
+        goal=trial.target;
+        if(result){
+          if(!trial.active){
+            const detail=result==='record'?'Personal best':'Course complete';
+            announce(detail+' · '+trial.elapsed.toFixed(2)+' s',4350);
+            surveyControls();audio.cue('complete');
+          }else audio.cue('checkpoint');
+        }
       }
       if(surveying){
         const count=survey.progress;
@@ -514,13 +592,14 @@ async function start(){
     atmosphere.update(dt,time,eye,audio.lightning);world.setMood(atmosphere.blend);
     audio.setStorm(atmosphere.blend);audio.update(dt);
     audio.listen({time,railTime,camera,player:controller.position,speed:controller.speed,
-      phase:controller.phase,grounded:controller.grounded,mode:harbor.active?'harbor':flight.active?'drone':rail.active?'train':cruise.active?'taxi':'walk',
-      thrust:flight.active?(flight.speed+Math.abs(flight.verticalSpeed)*1.5)*.042:0,
+      phase:controller.phase,grounded:controller.grounded,mode:cab.active?'cab':harbor.active?'harbor':flight.active?'drone':rail.active?'train':cruise.active?'taxi':'walk',
+      thrust:cab.active?cab.speed/7:flight.active?(flight.speed+Math.abs(flight.verticalSpeed)*1.5)*.042:0,
       traffic:world.traffic,storm:atmosphere.blend,transmitting:missions.busy&&flight.active});
+    paintRace(camera,flight.active,time,prefs.reduced);
     showOrders(time,dt,atmosphere.blend,eye,surveyAircraft.position,flight.active,prefs.reduced);
     updateCrew(time,dt,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
     lens.render(atmosphere.blend);
-    $('survey-toggle').hidden=!flight.active&&Math.abs(controller.position.x)>115;
+    $('survey-toggle').hidden=!flight.active&&!canLaunch(controller.position.x);
     nearest=flight.active||riding()?undefined:world.exhibits.find(item=>Math.hypot(item.position[0]-controller.position.x,item.position[2]-controller.position.z)<4.2);
     const action=goal&&!flight.active&&missions.canAct(controller.position)?missions.target?.action:undefined;
     $('interaction').hidden=!nearest&&!action;
@@ -529,7 +608,7 @@ async function start(){
       titleButton('interact',action||'Explore');
     }
     $('stand-play').hidden=nearest?.id!=='transit'||!!action;
-    label('place-name',harbor.active?'Launch Harbor':cruise.active?'Water taxi':rail.active?rail.line.name:flight.active?'Sky corridor':districtName(eye));
+    label('place-name',cab.active?'Wacker Drive':harbor.active?'Launch Harbor':cruise.active?'Water taxi':rail.active?rail.line.name:flight.active?'Sky corridor':districtName(eye));
     showObjective(goal);
     navigate(time,railTime,camera,eye,goal,flight.active?'air':rail.active?'rail':'foot');
     if(time>nextNotice){

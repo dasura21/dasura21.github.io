@@ -1,4 +1,5 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
+import {AIRSPACE} from './survey-flight.ts';
 import { RAIL_LINES, sampleRail } from './transit.ts';
 import {createGroundGuide} from './wayfinding.ts';
 import type { Point } from './missions.ts';
@@ -59,6 +60,11 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
       g.fillStyle='#899197';g.fillRect(i-6,-50,12,40);
       g.fillStyle='#27363d';
       for(const x of [-93,-60,-27,6])for(const z of [32,-100])g.fillRect(i+x,z,27,26);
+    }
+    if(mode==='air'){
+      g.strokeStyle='#cbefec9e';g.lineWidth=1.75;g.setLineDash([5,5]);
+      g.strokeRect(AIRSPACE.west,AIRSPACE.north,AIRSPACE.east-AIRSPACE.west,AIRSPACE.south-AIRSPACE.north);
+      g.setLineDash([]);
     }
     if(mode!=='foot')for(const line of RAIL_LINES){
       g.strokeStyle='#'+line.color.toString(16).padStart(6,'0');g.lineWidth=2;g.beginPath();

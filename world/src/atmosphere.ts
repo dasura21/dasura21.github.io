@@ -4,13 +4,32 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
   renderer.toneMappingExposure=1.08;
   const skyMaterial = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { storm: { value: 0 }, time: { value: 0 } },
+    uniforms: { flash:{value:0}, storm: { value: 0 }, time: { value: 0 } },
     vertexShader: `varying vec3 vDirection; void main(){ vDirection=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader: `
-      varying vec3 vDirection; uniform float storm; uniform float time;
+      varying vec3 vDirection; uniform float flash; uniform float storm; uniform float time;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
       float fbm(vec2 p){float a=.5,v=0.;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+13.7;a*=.5;}return v;}
+      // Angular skyline closes both ends of the infinite river without a
+      // wall across its navigable channel. Setbacks and aerials stay tiny.
+      vec3 lakefront(vec3 sky,vec3 d,float layer){
+        float a=atan(d.z,d.x)*.159154943;
+        float arc=(a+.5)*mix(184.,259.,layer)+layer*21.;
+        float tower=floor(arc);
+        float u=abs(fract(arc)-.5);
+        float v=d.y+cameraPosition.y/mix(670.,484.,layer);
+        float r=hash(vec2(tower,layer));
+        float h=mix(.046,.023,layer)+r*r*.213;
+        h-=(step(.237,u)*.025+step(.378,u)*.047)*step(.73,r);
+        h+=.048*step(.941,r)*(1.-smoothstep(.025,.045,abs(u-.145)));
+        float edge=(1.-smoothstep(h-.002,h+.002,v))*(1.-smoothstep(.432,.465,u));
+        vec3 haze=mix(vec3(.76,.538,.361),vec3(.024,.037,.119),storm);
+        vec3 solid=mix(haze,sky,.23+.47*layer+.08*r);
+        float night=step(.773,hash(floor(vec2(arc*11.,v*196.))));
+        solid+=vec3(.033,.027,.016)*storm*night*smoothstep(.02,.067,v);
+        return mix(sky,solid,edge*(.86-.2*layer));
+      }
       void main(){
         vec3 d=normalize(vDirection);float h=max(0.,d.y);
         vec3 day=mix(vec3(1.75,1.04,.58),vec3(.085,.30,.64),smoothstep(.005,.59,pow(h,.78)));
@@ -24,6 +43,15 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
         color=mix(color,mix(vec3(1.9,1.53,1.1),vec3(.035,.047,.098),storm),cloud*.88);
         float sun=max(0.,dot(d,normalize(vec3(1.,.22,-.46))));
         color+=vec3(1.,.57,.23)*(pow(sun,6600.)*64.+pow(sun,500.)*7.+pow(sun,16.)*.76)*(1.-storm);
+        if(d.y<.34&&abs(d.x)>.74){
+          vec3 city=lakefront(color,d,1.);
+          city=lakefront(city,d,0.);
+          color=mix(color,city,smoothstep(.74,.93,abs(d.x)));
+        }
+        // The cloud bank picks up a narrow sunlit edge. Thunder flashes
+        // illuminate the clouds and the distant haze along with the ground.
+        color+=vec3(1.,.414,.136)*cloud*(1.-cloud)*(1.26+pow(sun,15.)*2.)*(1.-storm);
+        color+=vec3(.264,.432,.84)*flash*(.1+cloud);
         gl_FragColor=vec4(color,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -97,6 +125,7 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
       fill.position.set(position.x-40,position.y+29,position.z+20);fill.target.position.copy(position);
       sky.position.copy(position);skyMaterial.uniforms.storm.value=blend;skyMaterial.uniforms.time.value=reduced?0:time;
       const flash=reduced?0:lightning*blend;
+      skyMaterial.uniforms.flash.value=flash;
       hemi.color.copy(daySky).lerp(stormSky,blend);hemi.intensity=THREE.MathUtils.lerp(1.08,.98,blend)+flash*.92;
       sun.color.copy(daySun).lerp(stormSun,blend);sun.intensity=THREE.MathUtils.lerp(4.6,1.85,blend)+flash*2;
       fill.color.copy(dayFill).lerp(stormFill,blend);

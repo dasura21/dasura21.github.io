@@ -130,12 +130,23 @@ kbd{display:inline-grid;place-items:center;border:1px solid #fff7;background:#0b
 #flight-panel button,#rail-panel button{height:36px;border-radius:6px;background:#ffffff16}
 #flight-panel button:hover,#rail-panel button:hover{background:#ffffff25}
 #survey-instruction{padding:4px;line-height:1.5}
+#sky-trial{color:var(--gold)}
+@media(max-height:460px){
+  #flight-panel{grid-template-columns:auto auto;max-width:246px!important}
+  #flight-panel>div,#flight-panel #survey-instruction{grid-column:1/-1}
+  #flight-panel #sky-trial{grid-column:1/-1}
+}
 #touch-controls,.touch .desktop-hint,.touch kbd,.riding .desktop-hint,.riding #touch-controls,.riding #assignment,.riding #survey-toggle,.flying #rail-toggle,.flying #jump,.flying #jump-hint{display:none}
 .touch #touch-controls{display:block}
-.flying #boat-toggle,.rail-ride #boat-toggle,.boat-ride #rail-toggle{display:none}
+.flying #boat-toggle,.rail-ride #boat-toggle,.boat-ride #rail-toggle,
+.flying #cab-toggle,.riding:not(.cab-ride) #cab-toggle,
+:is(.cab-ride,.launch-ride) :is(#rail-toggle,#boat-toggle){display:none}
+@media(max-width:1230px){.desktop-hint{display:none}}
 @media(max-width:1130px){.desktop-hint>span:nth-child(2){display:none}}
 @media(max-width:1000px){.desktop-hint{display:none}}
-@media(max-width:660px){.utilities button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}.utilities button{width:46px}}
+@media(max-width:660px){.utilities button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}.utilities button{width:46px}
+.cab-ride .utilities #cab-toggle{width:auto;gap:7px}
+.cab-ride #cab-toggle span{position:static;clip-path:none;width:auto;height:auto}}
 @media(max-width:420px){.playing .utilities{padding:2px;height:46px}}
 
 .touch.riding #touch-controls{display:none}

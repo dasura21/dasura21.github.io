@@ -88,3 +88,24 @@ test('street-level glazing is recessed behind projecting canopies and storm mood
   assert.deepEqual([glazing.normalMap,glazing.emissiveMap,glazing.roughnessMap],before);
   architecture.dispose();
 });
+
+test('each window owns four vertices and exactly one atlas tile for its interior lighting',async()=>{
+  const {template}=await fixture();
+  let windows=0;
+  template.traverse(mesh=>{
+    if(!(mesh instanceof THREE.Mesh)||!mesh.material.name.includes('glazing'))return;
+    const uv=mesh.geometry.getAttribute('uv'),idx=mesh.geometry.index!;
+    for(let i=0;i<idx.count;i+=6){
+      const ids=new Set<number>(),keys=new Set<number>(),tiles=new Set<number>();
+      for(let j=i;j<i+6;j++){
+        const v=idx.getX(j);ids.add(v);keys.add(Math.floor(v*.25));
+        tiles.add(Math.floor(uv.getX(v)*4)+4*Math.floor((1-uv.getY(v))*4));
+      }
+      assert.equal(ids.size,4,mesh.name);
+      assert.equal(keys.size,1,'an interior would change light across the diagonal of '+mesh.name);
+      assert.equal(tiles.size,1,'an atlas border cuts through '+mesh.name);
+      windows++;
+    }
+  });
+  assert.ok(windows>1600);
+});

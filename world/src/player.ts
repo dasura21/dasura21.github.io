@@ -181,6 +181,7 @@ export interface PlayerController {
   gesture(target?:{x:number;z:number}):void;
   update(dt: number, time: number): void;
   setEnabled(enabled: boolean): void;
+  setPassenger(aboard:boolean):void;
   reset(place?:{x:number;z:number;yaw:number;pitch?:number}): void;
   setRunning(running: boolean): void;
   jump(): void;
@@ -374,6 +375,7 @@ export async function createPlayer(
       previousFollowPosition.copy(renderPosition);
     },
     setEnabled(value) { enabled = value; input.setEnabled(value); },
+    setPassenger(aboard) { avatar.root.visible=contact.group.visible=!aboard; },
     setRunning(value) { input.setRunning(value); },
     jump(){if(enabled)motor.jump();},
     setSensitivity(value) { input.setSensitivity(value); },

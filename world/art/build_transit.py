@@ -187,7 +187,27 @@ def tower():
             if y<51:
                 beam('Lattice',(-3.5,y,z),(3.5,y+6,z),.25,metal,root)
                 beam('Lattice',(3.5,y,z),(-3.5,y+6,z),.25,metal,root)
-        for x in [-3.5,3.5]:box('Cross beam',(x,y,0),(.35,.35,7.6),light,root)
+        for x in [-3.5,3.5]:
+            box('Cross beam',(x,y,0),(.35,.35,7.6),light,root)
+            if y<51:
+                for s in [-1,1]:beam('Side truss',(x,y,3.5*s),(x,y+6,-3.5*s),.225,metal,root)
+        # Service catwalks on the outer tower face. Tubular rails project
+        # clear of the gallery and repeated steel chevrons support the deck.
+        box('Inspection platform',(-4.22,y,-.07),(1.7,.18,8.24),light,root,0)
+        for z in [-3.7,0,3.7]:
+            box('Railing post',(-5.02,y+.5,z),(.094,1,.082),light,root,0)
+        box('Railing cap',(-5.02,y+1,0),(.108,.08,8.15),metal,root,0)
+        for z in [-1.9,1.9]:
+            box('Service access jamb',(-1.37,y+2.75,z),(.25,5.5,.25),light,root,0)
+    for x in [-2.24,1.85,2.49]:
+        cylinder('Vertical chase',(x,27,-2.18),.21,51,light,root,10)
+    for i in range(5):box('Shaft vent',(-1.29,26.7+i*.52,0),(.18,.22,1.83),light,root,0)
+    box('Operations room',(1.5,57.81,-.58),(4,3.02,5.93),metal,root,.15)
+    for z in [-3.56,2.39]:box('Observation gallery',(1.5,58.23,z),(3.52,.12,.86),light,root,.05)
+    box('Roof coping',(1.5,59.41,-.58),(4.6,.27,6.21),light,root,.08)
+    for x in [-3.86,3.86]:
+        cylinder('Signal aerial',(x,59.03,-3.56),.086,5.87,light,root,8)
+        cylinder('Aerial marker',(x,62,-3.56),.182,.26,signal,root,10)
     box('Lift shaft',(0,28,0),(2.4,54,2.4),metal,root,.1)
     box('Top equipment deck',(0,56,0),(9,.7,9),light,root,.08)
     for x in [-3.7,3.7]:cylinder('Aviation beacon',(x,56.8,3.7),.18,.4,signal,root,12)
@@ -200,5 +220,7 @@ def tower():
     export('tower',root)
 if '--train-only' in sys.argv:
     train()
+elif '--tower-only' in sys.argv:
+    tower()
 else:
     train();starship();tower()

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createSpaceport} from './spaceport.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { WorldAssets } from './assets.ts';
 
@@ -74,20 +75,67 @@ export function createLaunchSite(scene:THREE.Scene,assets:WorldAssets){
   root.traverse(object=>{if(object instanceof THREE.Mesh){object.castShadow=true;object.receiveShadow=true;}});
   const left=tower.getObjectByName('CatchArmLeft'),right=tower.getObjectByName('CatchArmRight');
   if(!left||!right)throw new Error('Launch tower GLB is missing catch-arm nodes');
+  createSpaceport(root);
+  const burnTime={value:0};
   const plume=new THREE.Group();plume.name='Landing and ascent plume';booster.add(plume);
   const flameMaterial=new THREE.MeshBasicMaterial({color:0x83c8ff,transparent:true,opacity:.8,depthWrite:false});
   const coreMaterial=new THREE.MeshBasicMaterial({color:0xffedbe,transparent:true,opacity:.9,depthWrite:false});
+  for(const material of [flameMaterial,coreMaterial]){
+    material.blending=THREE.AdditiveBlending;
+    material.side=THREE.DoubleSide;material.forceSinglePass=true;
+    material.toneMapped=false;
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.burnTime=burnTime;
+      shader.vertexShader='varying vec2 gasUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        gasUV=uv;`);
+      shader.fragmentShader='varying vec2 gasUV; uniform float burnTime;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        float v=gasUV.y,u=gasUV.x*6.283185;
+        float streak=.74+.26*sin(9.*u+2.*sin(u*18.+v*7.-burnTime*8.));
+        float pulse=.76+.24*sin(v*34.-burnTime*16.);
+        diffuseColor.rgb=mix(vec3(1.4,1.01,.62),diffuseColor.rgb,smoothstep(.02,.27,v));
+        diffuseColor.a*=streak*pulse*(1.-smoothstep(.11,1.,v));
+      `);
+    };
+  }
   const outer=new THREE.Mesh(new THREE.ConeGeometry(2.5,15,24,1,true),flameMaterial);outer.rotation.z=Math.PI;outer.position.y=-7.8;plume.add(outer);
   const inner=new THREE.Mesh(new THREE.ConeGeometry(1.4,10,20,1,true),coreMaterial);inner.rotation.z=Math.PI;inner.position.y=-5.3;plume.add(inner);
   const shipPlume=plume.clone();
   shipPlume.name='Upper stage plume';
   spacecraft.add(shipPlume);
-  // One instanced ground plume instead of allocating smoke particles every frame.
-  const smokeMaterial=new THREE.MeshStandardMaterial({color:0xa9b8ba,transparent:true,opacity:.28,roughness:1,depthWrite:false});
-  const smoke=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),smokeMaterial,18);smoke.frustumCulled=false;root.add(smoke);
+  // The cloud bank is made of soft, overlapping vapour billboards. Age
+  // displaces a noisy falloff, so a gust fades before the next cycle.
+  const smokeMaterial=new THREE.ShaderMaterial({
+    uniforms:{clock:burnTime,amount:{value:0}},transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 p; varying float seed;
+      void main(){
+        p=uv*2.-1.;seed=float(gl_InstanceID);
+        vec4 mv=modelViewMatrix*instanceMatrix[3];
+        mv.xy+=position.xy*length(instanceMatrix[0].xyz);
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`varying vec2 p; varying float seed;
+      uniform float clock,amount;
+      float hash(vec2 a){return fract(sin(dot(a,vec2(26.12,31.49)))*32483.28);}
+      float grain(vec2 v){
+        vec2 i=floor(v),t=smoothstep(0.,1.,fract(v));
+        return mix(mix(hash(i),hash(i+vec2(1.,0.)),t.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),t.x),t.y);
+      }
+      void main(){
+        vec2 xy=p*3.+seed+vec2(clock*.18,-clock*.4);
+        float age=fract(clock*.21+seed/39.);
+        float f=grain(xy)*.7+grain(xy*2.2)*.3;
+        float a=(1.-smoothstep(.08,.94,dot(p,p)+.36*(f-.5)))*smoothstep(0.,.15,age)*(1.-smoothstep(.53,1.,age));
+        gl_FragColor=vec4(mix(vec3(.31,.39,.48),vec3(.96,.91,.83),f),a*.43*amount);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const smoke=new THREE.InstancedMesh(new THREE.PlaneGeometry(),smokeMaterial,39);
+  smoke.frustumCulled=false;root.add(smoke);
   const transform=new THREE.Object3D();
   return {update(time:number,_dt:number,_player:THREE.Vector3){
-    const pose=launchPose(time);
+    const pose=launchPose(time);burnTime.value=time;
+    smokeMaterial.uniforms.amount.value=pose.flame*(1-smooth((pose.height-17)/11));
     booster.position.set(pose.drift,pose.height,8);
     booster.rotation.z=-pose.tilt;
     const separation=stageSeparation(time);
@@ -103,10 +151,10 @@ export function createLaunchSite(scene:THREE.Scene,assets:WorldAssets){
     left.position.x=-pose.arms*CATCH_ARM_TRAVEL;right.position.x=pose.arms*CATCH_ARM_TRAVEL;
     plume.visible=pose.flame>.01;plume.scale.set(1,pose.flame*(.94+.06*Math.sin(time*23)),1);
     smoke.visible=pose.flame>.01&&pose.height<28;
-    if(smoke.visible)for(let i=0;i<18;i++){
-      const progress=((time*.25+i/18)%1),angle=i*2.4;
-      transform.position.set(Math.cos(angle)*(3+progress*16),2+progress*3,8+Math.sin(angle)*(3+progress*11));
-      transform.scale.setScalar((1+progress*3)*pose.flame);transform.updateMatrix();smoke.setMatrixAt(i,transform.matrix);
+    if(smoke.visible)for(let i=0;i<smoke.count;i++){
+      const progress=((time*.21+i/smoke.count)%1),angle=i*2.4;
+      transform.position.set(Math.cos(angle)*(3+progress*21)-progress*3.7,3.69+progress*(2+i%5),8+Math.sin(angle)*(3+progress*14));
+      transform.scale.setScalar(5+progress*12);transform.updateMatrix();smoke.setMatrixAt(i,transform.matrix);
     }
     if(smoke.visible)smoke.instanceMatrix.needsUpdate=true;
     root.userData.phase=pose.phase;
