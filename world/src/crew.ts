@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type {CollisionBox} from './contracts.ts';
 import { CREW, type Dispatch, type Point, JOBS } from './missions.ts';
 import { cluster, TAU } from './scenery.ts';
 
@@ -6,7 +7,8 @@ const dark=0x18232e, joint=0x374758, shell=0xe3e5de, silver=0xacbfca, teal=0x5cf
 const routes=[
   [-6,5.12,32,5.12], [29.2,-12,29.2,-47], [-75,-53,12,-53],
   [57,-55,139,-55], [-118,3.2,-67,3.2],[-43,4.98,-12,4.98],
-  [72,-6.8,145,-6.8], [32.7,-48,32.7,-13]
+  [72,-6.8,145,-6.8], [32.7,-48,32.7,-13],
+  [-128,4.13,-109,4.13],[-151,-3.87,-134,-3.87],[-145,2.5,-135,2.5]
 ];
 
 /** Curved velocity at route ends leaves time to swivel, with a distance
@@ -16,8 +18,10 @@ export function patrol(route:number,time:number){
   const angle=(time+Math.abs(route-4)*12.1)*(2.6/length);
   const travel=length*(.5-.5*Math.cos(angle));
   const yaw=Math.atan2(x1-x,z1-z)+Math.PI*(1-Math.tanh(8*Math.sin(angle)))*.5;
+  const lap=Math.floor(angle/Math.PI);
+  const distance=lap*length+(lap%2===0?travel:length-travel);
   return {x:x+(x1-x)*travel/length,z:z+(z1-z)*travel/length,yaw,
-    walk:Math.abs(Math.sin(angle)),phase:travel/1.28+.5*Number(Math.sin(angle)<0)};
+    walk:Math.abs(Math.sin(angle)),phase:distance/1.28};
 }
 const matrix=(shape:THREE.Object3D,x:number,y:number,z:number,yaw:number,pitch=0,roll=0,base?:THREE.Matrix4)=>{
   shape.position.set(x,y,z);shape.rotation.set(pitch,yaw,roll,'YXZ');shape.updateMatrix();
@@ -25,8 +29,12 @@ const matrix=(shape:THREE.Object3D,x:number,y:number,z:number,yaw:number,pitch=0
   return shape.matrix;
 };
 export function createCrew(scene:THREE.Scene){
+  const colliders=routes.map((_,i):CollisionBox=>{
+    const p=patrol(i,0);
+    return {center:[p.x,.87,p.z],half:[.23,.87,.208],dynamic:true};
+  });
   const robot=cluster(scene,'River crew · articulated service robots',
-    {round:228,rod:320,ball:148,block:224,light:120,shadow:46,glow:32},true);
+    {round:312,rod:342,ball:158,block:342,light:126,shadow:55,glow:32},true);
   const {add,shadow,glow,strut}=robot;
   const root=new THREE.Object3D(),torch=new THREE.Object3D(),visor=new THREE.Object3D(),arm=new THREE.Object3D(),forearm=new THREE.Object3D();
   const pos=new THREE.Vector3();
@@ -74,7 +82,7 @@ export function createCrew(scene:THREE.Scene){
       const t=((phase+(side===1?.5:0))%1+1)%1;
       const u=Math.min(1,Math.max(0,(t-.54)/.46));
       const support=(.27-t)*1.28;
-      const footZ=walk*(support+1.28*THREE.MathUtils.smootherstep(u,0,1));
+      const footZ=THREE.MathUtils.smoothstep(walk,0,.27)*(support+1.28*THREE.MathUtils.smootherstep(u,0,1));
       const footY=.104+.134*Math.sin(u*Math.PI)**2*walk;
       const px=side*.107,dy=hips-footY;
       const length=Math.max(.01,Math.hypot(dy,footZ));
@@ -111,7 +119,7 @@ export function createCrew(scene:THREE.Scene){
       }
     }
   }
-  return (time:number,dt:number,eye:Point,visitor:Point,dispatch:Dispatch,storm:number,reduced:boolean,low:boolean)=>{
+  const update=(time:number,dt:number,eye:Point,visitor:Point,dispatch:Dispatch,storm:number,reduced:boolean,low:boolean)=>{
     robot.clear();
     for(const [i,bot] of CREW.entries()){
       const {x,z}=bot.point;
@@ -126,6 +134,8 @@ export function createCrew(scene:THREE.Scene){
     }
     for(let i=0;i<routes.length;i++){
       const {x,z,yaw,phase,walk}=patrol(i,clocks[i]);
+      const center=colliders[i].center;
+      center[0]=x;center[2]=z;
       const d=Math.hypot(eye.x-x,eye.z-z,eye.y);
       const near=Math.hypot(x-visitor.x,z-visitor.z);
       const pace=THREE.MathUtils.smoothstep(near,.75,1.95);
@@ -134,6 +144,16 @@ export function createCrew(scene:THREE.Scene){
       const look=near<5?Math.sin(Math.atan2(visitor.x-x,visitor.z-z)-yaw)*.6:0;
       animate(i+3,x,z,yaw,look,walk*pace,phase,0,time,[0x65a3ab,0xfdb952,0x659de1][i%3],d<(low?10:21),storm);
     }
+    // Shopkeepers turn toward the visitor from behind their counters.
+    if(Math.abs(eye.x+130)<70)for(const [i,x] of [-110,-124,-136,-150].entries()){
+      const s=x>-130?1:-1,z=7.22*s;
+      const delta=Math.hypot(eye.x-x,eye.z-z,eye.y);
+      if(delta>(low?25:47))continue;
+      const watching=Math.hypot(visitor.x-x,visitor.z-z)<6;
+      animate(i+15,x,z,s>0?Math.PI:0,watching?THREE.MathUtils.clamp((x-visitor.x)*s*.26,-.79,.79):Math.cos(time+i)*.15,
+        0,0,watching&&!reduced?.45*(1+Math.sin(time*1.7)):0,time,0xff7651,delta<14,storm);
+    }
     robot.flush();
   };
+  return Object.assign(update,{colliders});
 }

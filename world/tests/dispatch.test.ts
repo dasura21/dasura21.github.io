@@ -5,6 +5,7 @@ import {Dispatch,JOBS,RELAY,TERRACES,BRIDGE_NODES,CREW,footRoute,DOCK_TIME} from
 import {SurveyFlight} from '../src/survey-flight.ts';
 import {createDispatchScene} from '../src/dispatch-scene.ts';
 import {createMotor,RIVER_ENTRY} from '../src/player.ts';
+import {createGroundGuide} from '../src/wayfinding.ts';
 import {createWorld} from '../src/world.ts';
 
 function memory(record:string|null=null){
@@ -55,6 +56,27 @@ test('the bridge, steps and market are reachable using the production Rapier cap
   }finally{motor.dispose();}
 });
 
+test('the actual HUD route clears the tender house, display case, bridge and planters at both speeds',async()=>{
+  const w=createWorld(new Scene()),next=createGroundGuide(w.colliders);
+  const motor=await createMotor(w.colliders,true,RIVER_ENTRY),p=motor.position;
+  try{
+    for(const speed of [1.7,4.6]){
+      for(const id of ['bridge','steps','relay'] as const){
+        motor.reset();
+        const d=new Dispatch();d.select(id);
+        for(let i=0;i<6000;i++){
+          if(d.canAct(p)){d.act(p);if(!d.job||id!=='bridge')break;}
+          const end=d.target!.point,t=next(p,end);
+          const dx=t.x-p.x,dz=t.z-p.z;
+          const v=speed/Math.max(.002,Math.hypot(dx,dz));
+          motor.update(1/60,dx*v,dz*v);
+        }
+        if(id==='bridge'?!d.done(id):d.step!==1)assert.fail(id+' '+d.step+' '+speed+' m/s blocked at '+p.toArray()+' chasing '+JSON.stringify(next(p,d.target!.point)));
+      }
+    }
+  }finally{motor.dispose();}
+});
+
 test('mission contacts are ordered, a missed jump never counts, a replay retains the best time',()=>{
   const file=memory('{malformed');
   const route=new Dispatch(file);
@@ -94,13 +116,13 @@ test('winch latches only at rest, suspends on pause, keeps one parcel aboard acr
   const job=new Dispatch();job.select('power');
   const where=job.dock!.point;
   assert.equal(job.assist(where,1),undefined);
-  assert.ok(!job.fly(where,4,1/30));
-  assert.ok(!job.fly({...where,y:where.y-2},0,.01));
+  assert.ok(!job.fly(where,4,1/30,0,0));
+  assert.ok(!job.fly({...where,y:where.y-2},0,.01,0,0));
   assert.ok(!job.busy);
-  job.fly(where,0,.05);assert.ok(job.busy);assert.ok(!job.select('bridge'));
-  const stopped=job.fraction;job.fly(where,0,0);
+  job.fly(where,0,.05,0,0);assert.ok(job.busy);assert.ok(!job.select('bridge'));
+  const stopped=job.fraction;job.fly(where,0,0,0,0);
   assert.equal(job.fraction,stopped);
-  for(let i=1;i<Math.round(DOCK_TIME/.05);i++)job.fly(where,0,.05);
+  for(let i=1;i<Math.round(DOCK_TIME/.05);i++)job.fly(where,0,.05,0,0);
   assert.equal(job.mass,1);assert.equal(job.carrying,'power');
   assert.ok(!job.select('mail'));assert.ok(job.select('steps'));assert.equal(job.carrying,'power');
   const pos=job.parcel(JOBS[4],{x:74,y:58,z:-16},new Vector3());
@@ -131,7 +153,7 @@ for(const fps of [20,60,120])test('a pilot can fly all six outbound and return l
         const target=d.assist(p,flight.level);
         const input={x:target?0:dx*aim,forward:target?0:-dz*aim,run:dist>14};
         flight.update(camera,dt,input,0,.3,{target,locked:d.busy,storm:1,crosswind:job.id==='garden',mass:d.mass});
-        d.fly(p,flight.speed,dt);
+        d.fly(p,flight.speed,dt,flight.level,flight.verticalSpeed);
         if(d.carrying)touched=true;
         d.parcel(job,p,parcel);
         assert.ok(last.distanceTo(parcel)<30*dt+.002,'cargo jump '+last.distanceTo(parcel));

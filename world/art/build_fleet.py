@@ -110,6 +110,23 @@ def wheel(x,y,r,tyre,hub,cover=False):
     cylinder('Road tyre',(x,y,r),r,.22,tyre)
     cylinder('Aerodynamic wheel cover' if cover else 'Forged wheel',(x+side*.125,y,r),r*.81,.018,hub)
     cylinder('Hub inset',(x+side*.14,y,r),r*.25,.022,tyre,16)
+    if cover:
+        # Flush aero blades with a rolled outer lip. The bright edge sits under
+        # the graphite centre on the truck, so the wheel reads as solid metal.
+        rim=hub
+        vane=tyre
+        loc=x+side*.141
+        count=7
+        blades=[];faces=[]
+        for i in range(count):
+            a=math.tau*i/count
+            start=len(blades)
+            for radius,offset,depth in [(.235,-.24,.009),(.68,-.11,.008),(.78,.18,0),(.63,.42,.002),(.25,.22,.009)]:
+                blades.append((loc+side*depth,y+r*radius*math.sin(a+offset),r+r*radius*math.cos(a+offset)))
+            faces.append([start+j for j in ([4,3,2,1,0] if side==1 else range(5))])
+        rolling(mesh('Disced turbine inserts',blades,faces,vane),y,r)
+        cylinder('Axle centre cap',(x+side*.155,y,r),r*.151,.017,rim,16)
+        seam('Cast rim lip',[(x+side*.141,y+r*.796*math.sin(i*math.tau/24),r+r*.796*math.cos(i*math.tau/24)) for i in range(25)],rim,.009)
     if not cover:
         for i in range(6):
             a=i*math.tau/6
@@ -227,22 +244,28 @@ def clear():
 
 if '--semi-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
     clear()
-    gold=material('Champagne gold body',(.58,.43,.22),.65,.31)
+    gold=material('Champagne gold body',(.68,.433,.173),.58,.245)
     glass=material('Smoked panoramic glazing',(.018,.033,.039),.36,.16)
     black=material('Graphite wheel wells and seams',(.018,.022,.024),.1,.62)
     rubber=material('Tyre rubber',(.012,.014,.016),0,.8)
     white=material('White LED',(.79,.95,1),0,.25,3)
     red=material('Rear LED',(.9,.025,.015),0,.35,2)
     body=loft('Cybercab low wedge body',[
-        (-2.31,.82,.37,.63,.72,.72),(-2.13,.95,.29,.76,.82,.86),(-1.45,.99,.27,.87,.95,.9),
-        (-.65,.985,.28,.96,1.0,.91),(.85,.99,.28,.94,.99,.91),(1.75,.96,.3,.82,.91,.86),(2.3,.83,.43,.74,.8,.76)],gold,.035)
+        (-2.31,.82,.37,.68,.735,.768),(-2.225,.917,.307,.725,.781,.842),
+        (-2.09,.973,.27,.785,.833,.892),(-1.67,1,.26,.848,.917,.907),(-1.45,.99,.27,.87,.95,.9),
+        (-.65,.985,.28,.96,1.0,.91),(.85,.99,.28,.94,.99,.91),(1.75,.99,.27,.85,.936,.874),(2.16,.944,.347,.817,.862,.886),(2.3,.855,.41,.78,.803,.803)],gold,.035)
     for x in [-.99,.99]:
         for y in [-1.43,1.43]:arch(body,x,y,.345,.39,.46)
     cube('Underfloor battery tray',(0,0,.285),(1.65,3.55,.11),black,.06)
-    loft('Swept panoramic cabin',[(-1.27,.83,.88,.96,1.0,.76),(-.36,.8,.95,1.31,1.45,.68),(.7,.8,.94,1.34,1.46,.69),(1.52,.78,.88,1.03,1.08,.74)],glass,.025)
+    loft('Swept panoramic cabin',[(-1.31,.874,.87,.963,.976,.805),(-.54,.839,.925,1.345,1.405,.727),(-.36,.809,.95,1.378,1.45,.697),(.7,.811,.94,1.386,1.46,.706),(1.54,.831,.85,.979,1.05,.779),(1.76,.84,.84,.924,.946,.816)],glass,.025)
     mesh('Metal roof panel',[(-.67,-.33,1.455),(.67,-.33,1.455),(.69,.7,1.465),(-.69,.7,1.465)],[(0,1,2,3)],gold,.006)
     for side in [-1,1]:
-        seam('Roof edge',[(side*.68,-.36,1.46),(side*.69,.7,1.47),(side*.78,1.52,1.08)],gold,.019)
+        seam('Roof edge',[(side*.818,-1.295,.978),(side*.738,-.54,1.399),(side*.694,-.36,1.449),
+                          (side*.708,.7,1.456),(side*.79,1.54,1.049),(side*.82,1.75,.943)],gold,.025)
+        seam('Hood shutline',[(side*.736,-2.27,.748),(side*.838,-2.071,.84),(side*.812,-1.28,.981)],black,.005)
+        seam('Sill shadow',[(side*.966,-.999,.336),(side*1.0,-.61,.279),(side*1.002,.914,.281),(side*1.002,1.06,.415)],black,.038)
+        seam('Character line',[(side*.967,-2.04,.775),(side*.997,-1.63,.865),(side*.992,-.69,.949),
+                                (side*.999,.86,.921),(side*.991,1.781,.849),(side*.922,2.18,.791)],gold,.014)
         seam('Door perimeter',[(side*.987,-.94,.87),(side*.992,-.84,.4),(side*.993,.93,.39),(side*.987,1.15,.88)],black,.006)
         cube('Flush door release',(side*.99,.78,.92),(.015,.22,.025),black,.007)
         cube('Lower rocker crease',(side*.975,0,.37),(.023,2.15,.022),gold,.008)
@@ -250,19 +273,25 @@ if '--semi-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
     # Break up the previously uninterrupted glazed wedge with a visible cabin
     # gasket and narrow side pillars. Use the existing materials / draw batches.
     for side in [-1,1]:
-        seam('Cabin beltline seal',[(side*.839,-1.23,.974),(side*.815,-.36,1.00),(side*.814,.70,.995),(side*.785,1.48,.952)],black,.019)
+        seam('Cabin beltline seal',[(side*.87,-1.23,.974),(side*.846,-.54,.996),(side*.819,-.36,1.00),(side*.825,.70,.995),(side*.835,1.48,.952)],black,.019)
         seam('Slim quarterlight pillar',[(side*.804,.59,1.015),(side*.699,.55,1.449)],black,.026)
-        cube('Side repeater',(side*.974,-1.79,.816),(.035,.18,.030),white,.007)
+        cube('Side repeater',(side*.986,-1.79,.809),(.035,.17,.023),white,.007)
         for axle in [-1.43,1.43]:
-            for blade in range(7):
-                a=math.tau*blade/7
-                rolling(seam('Turbine wheel recess',[(side*1.099,axle+.12*math.sin(a),.345+.12*math.cos(a)),(side*1.099,axle+.25*math.sin(a+.26),.345+.25*math.cos(a+.26))],black,.014),axle,.345)
+            seam('Wheel opening trim',[(side*1.0,axle+.398*math.cos(i*math.pi/12),.345+.398*math.sin(i*math.pi/12)) for i in range(13)],black,.016)
+        seam('Front light corner',[(side*.72,-2.315,.687),(side*.82,-2.303,.683),(side*.913,-2.227,.693),(side*.96,-2.14,.709)],white,.013)
+        cube('Corner duct',(side*.699,-2.306,.482),(.145,.036,.123),black,.017)
+        cube('Optical sensor',(side*.895,2.254,.712),(.041,.047,.071),black,.01)
     for i in range(4):
-        y=1.62+i*.12
-        cube('Hatch deck louvre',(0,y,.91-(y-1.75)*.2),(1.18-i*.045,.036,.022),black,.007)
-    cube('Continuous front headlight',(0,-2.324,.729),(1.65,.025,.045),white,.015)
-    cube('Rear light signature',(0,2.312,.754),(1.61,.025,.033),red,.012)
-    cube('Front intake shadow',(0,-2.303,.49),(1.2,.022,.055),black,.018)
+        y=1.82+i*.094
+        cube('Hatch deck louvre',(0,y,.94-(y-1.75)*.176),(1.48-i*.055,.043,.023),black,.006)
+    cube('Sealed front lens',(0,-2.304,.681),(1.619,.051,.075),black,.016)
+    cube('Continuous front headlight',(0,-2.33,.688),(1.489,.01,.024),white,.005)
+    cube('Rear lens housing',(0,2.292,.747),(1.665,.058,.09),black,.014)
+    cube('Rear light signature',(0,2.323,.753),(1.619,.012,.035),red,.006)
+    cube('Rear undertray',(0,2.254,.416),(1.64,.117,.099),black,.02)
+    cube('Front intake shadow',(0,-2.302,.462),(1.12,.04,.11),black,.02)
+    cube('Chin splitter',(0,-2.286,.364),(1.565,.081,.049),black,.015)
+    cube('Nose camera',(0,-2.328,.577),(.097,.014,.04),glass,.005)
     export('cybercab')
     if '--skip-preview' not in sys.argv: render_proof('cybercab',(6,-7,3.8),(0,0,.7))
 
@@ -278,43 +307,64 @@ if '--cybercab-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
     red=material('Truck tail lamp',(.9,.03,.016),0,.35,2)
     amber=material('Amber clearance lamps',(.95,.35,.02),0,.4,1.5)
     cab=loft('Tesla Semi inspired aerodynamic cab',[
-        (-8.35,.86,.48,1.12,1.25,.79),(-8.04,1.12,.36,1.46,1.62,1.03),(-7.65,1.23,.32,1.70,2.35,1.04),
+        (-8.397,.877,.432,1.12,1.222,.789),(-8.316,1.016,.391,1.226,1.331,.904),(-8.04,1.12,.36,1.46,1.62,1.03),(-7.65,1.23,.32,1.70,2.35,1.04),
         (-6.88,1.24,.34,1.80,3.38,1.04),(-6.30,1.23,.34,1.90,3.67,1.03),(-4.75,1.21,.4,1.9,3.67,1.02),(-4.23,1.13,.47,1.86,3.38,.98)],paint,.085)
     for side in [-1,1]:arch(cab,side*1.16,-6.92,.52,.59,.65)
     cavity(cab,(0,-5.6,2.10),(1.70,2.30,2.38))
     cube('Cab interior floor',(0,-5.58,.93),(1.71,2.28,.08),black,.015)
     cube('Cab rear interior liner',(0,-4.47,2.03),(1.69,.035,2.18),black,.015)
     # Curved laminated windscreen follows the nose/roof rake, with a thin black seal.
-    wind_rows=[(-7.96,1.89),(-7.65,2.385),(-6.88,3.415),(-6.74,3.49)]
+    wind_rows=[(-7.959,1.808),(-7.65,2.375),(-6.88,3.405),(-6.74,3.48)]
     for row in range(len(wind_rows)-1):
         for panel in range(8):
             a=-1+panel/4;b=-1+(panel+1)/4
             def wind(x,row):
                 y,z=wind_rows[row];return (x*.96,y-.035*(1-x*x),z+.018*(1-x*x))
             mesh('Curved panoramic windshield',[wind(a,row),wind(b,row),wind(b,row+1),wind(a,row+1)],[(0,1,2,3)],glass)
-    seam('Windscreen lower seal',[(-.96,-7.96,1.89),(0,-7.995,1.908),(.96,-7.96,1.89)],black,.018)
+    seam('Windscreen lower seal',[(-.96,-7.96,1.81),(0,-7.995,1.825),(.96,-7.96,1.81)],black,.036)
+    seam('Windshield header',[(-.957,-6.744,3.481),(0,-6.776,3.496),(.957,-6.744,3.481)],black,.019)
     cube('Central driving position',(0,-6.2,1.43),(.58,.75,.24),black,.09)
     cube('Central seat back',(0,-5.87,1.93),(.56,.18,.9),black,.08)
     cube('Dashboard',(0,-7.12,1.68),(1.65,.45,.16),black,.045)
     for side in [-1,1]:
-        mesh('Forward wraparound side window',[(side*1.225,-7.5,1.98),(side*1.10,-6.86,3.28),(side*1.12,-6.15,3.37),(side*1.245,-6.15,1.98)],[(3,2,1,0)] if side>0 else [(0,1,2,3)],glass)
+        seam('Windshield corner gasket',[(side*.96,y,z) for y,z in wind_rows],black,.032)
+        sideglass=[(side*1.212,-7.575,1.846),(side*1.094,-6.845,3.30),(side*1.113,-6.121,3.339),(side*1.246,-6.121,1.914)]
+        mesh('Forward wraparound side window',sideglass,[(3,2,1,0)] if side>0 else [(0,1,2,3)],glass)
+        seam('Forward reveal',sideglass+[sideglass[0]],black,.023)
+        seam('Belt crease',[(side*.927,-8.171,1.485),(side*1.192,-7.47,1.826),(side*1.245,-6.101,1.879)],paint,.029)
         # Rear-hinged full-height entry door with a real opening in the cab shell.
         bpy.ops.mesh.primitive_cube_add(size=1,location=(side*1.2,-5.38,1.94));cutter=bpy.context.object;cutter.scale=(.8,1.44,2.22);bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
         bpy.context.view_layer.objects.active=cab;mod=cab.modifiers.new('Entry aperture','BOOLEAN');mod.operation='DIFFERENCE';mod.object=cutter;bpy.ops.object.modifier_apply(modifier=mod.name);bpy.data.objects.remove(cutter,do_unlink=True)
         before=set(bpy.context.scene.objects)
         cube('Entry door steel',(side*1.222,-5.38,1.48),(.075,1.38,1.21),paint,.035)
-        mesh('Entry door window',[(side*1.25,-6.07,2.05),(side*1.13,-6.07,3.27),(side*1.13,-4.69,3.27),(side*1.225,-4.69,2.05)],[(3,2,1,0)]if side>0 else[(0,1,2,3)],glass)
+        door_glass=[(side*1.251,-6.082,2.05),(side*1.13,-6.082,3.27),(side*1.13,-4.682,3.27),(side*1.225,-4.682,2.05)]
+        mesh('Entry door window',door_glass,[(3,2,1,0)]if side>0 else[(0,1,2,3)],glass)
+        seam('Entry door rubber seal',door_glass+[door_glass[0]],black,.025)
         cube('Interior door liner',(side*1.18,-5.38,1.49),(.04,1.30,1.10),black,.025)
         cube('Recessed door release',(side*1.265,-5.97,1.77),(.025,.10,.18),black,.02)
         door_part(set(bpy.context.scene.objects)-before,side,(side*1.21,-4.66,.85))
         for height in [.44,.68,.90]:cube('Entry step tread',(side*1.22,-5.4,height),(.22,.92,.065),alloy,.012)
         cube('Cab step',(side*1.2,-5.32,.59),(.12,1.05,.12),black,.03)
         cube('Camera mirror pod',(side*1.3,-7.0,2.0),(.17,.23,.16),black,.04)
-        cube('Signature LED',(side*.59,-8.38,1.09),(.47,.06,.085),white,.025)
+        cube('Running lamp socket',(side*.66,-8.382,1.037),(.436,.068,.231),black,.031)
+        cube('Signature LED',(side*.655,-8.415,1.105),(.398,.014,.042),white,.005)
+        cube('Projector lens',(side*.715,-8.412,1.013),(.203,.016,.064),glass,.008)
+        seam('Edge lamp',[(side*.836,-8.415,1.101),(side*.875,-8.384,1.095),(side*.995,-8.324,1.123)],white,.016)
+        cube('Bumper pocket',(side*.701,-8.397,.657),(.282,.039,.095),rubber,.017)
+        seam('Fairing joint',[(side*1.204,-4.512,1.22),(side*1.159,-4.507,2.0),(side*1.054,-4.534,3.291)],black,.008)
+        cube('Twin axle fairing',(side*1.189,-3.201,1.137),(.219,2.336,.127),black,.038)
+        for axle in [-6.92,6.54,7.78]:
+            seam('Wheel brow',[(side*(1.237 if axle<0 else 1.285),axle+.59*math.cos(i*math.pi/13),.5+.587*math.sin(i*math.pi/13)) for i in range(14)],black,.022)
         cube('Side indicator',(side*1.235,-6.2,1.62),(.022,.15,.06),amber,.01)
         for y in [-6.92,-3.87,-2.55]:wheel(side*1.12,y,.52,rubber,alloy)
-    cube('Sculpted lower bumper',(0,-8.30,.63),(1.95,.16,.32),black,.09)
-    cube('Continuous daytime running light',(0,-8.32,1.22),(1.75,.035,.035),white,.012)
+    cube('Sculpted lower bumper',(0,-8.331,.574),(1.91,.178,.326),black,.069)
+    cube('Valance inset',(0,-8.412,.552),(.889,.041,.168),rubber,.023)
+    for i in range(3):
+        cube('Air channel',(0,-8.433,.512+i*.044),(.811,.013,.01),alloy)
+    cube('Front plate',(0,-8.412,.806),(.377,.041,.157),alloy,.01)
+    cube('Camera aperture',(0,-8.404,1.15),(.116,.016,.049),glass,.006)
+    for i in range(5):
+        cube('Upper amber marker',((i-2)*.41,-6.523,3.59),(.103,.033,.028),amber)
     for side in [-1,1]:
         seam('Cab shoulder shutline',[(side*1.12,-8.04,1.48),(side*1.24,-7.65,1.7),(side*1.255,-6.22,1.81)],black,.007)
         cube('Rear cab air intake',(side*1.215,-4.48,2.0),(.025,.28,.64),black,.025)
@@ -324,7 +374,16 @@ if '--cybercab-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
     cube('Trailer structural floor',(0,3.31,1.12),(2.56,11.75,.16),black,.025)
     cube('Trailer roof',(0,3.31,4.17),(2.58,11.74,.08),paint,.025)
     for side in [-1,1]:
-        cube('Trailer aero skirt',(side*1.225,1.55,.86),(.095,6.2,.66),trailerpaint,.025)
+        cube('Trailer aero skirt',(side*1.225,1.55,.831),(.095,6.2,.66),trailerpaint,.025)
+        cube('Skirt lip',(side*1.219,1.55,.514),(.107,6.18,.067),black)
+        for y in [-1.48,.82,3.0,4.56]:
+            cube('Skirt bracket',(side*1.197,y,1.114),(.074,.045,.264),black)
+        for y in [-2.452,9.078]:
+            cube('Corner trim',(side*1.276,y,2.7),(.038,.064,2.934),alloy)
+        cube('Trailer brightwork',(side*1.283,3.31,4.109),(.023,11.54,.052),alloy)
+        cube('Splash guard',(side*1.142,8.39,.593),(.339,.036,.856),rubber)
+        for j in range(17):
+            cube('Conspicuity tape',(side*1.306,-2.21+.6875*j,1.295),(.007,.283,.041),red if j%2 else paint)
         for y in [6.54,7.78]:wheel(side*1.19,y,.48,rubber,alloy)
         # Cargo panels break on their fastened joins. Reuse paint/alloy for
         # the bonded vertical caps and the abrasion strip below the signature.
@@ -338,8 +397,13 @@ if '--cybercab-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
     seam('Rear door center',[(0,9.162,1.25),(0,9.162,4.08)],black,.012)
     for side in [-1,1]:
         seam('Rear locking rail',[(side*.65,9.18,1.4),(side*.65,9.18,3.95)],alloy,.018)
+        for z in [1.44,2.32,3.08,3.894]:
+            cube('Door hinge',(side*1.145,9.171,z),(.218,.055,.072),alloy)
+        cube('Rail latch',(side*.522,9.202,1.726),(.342,.04,.046),black)
+        cube('Crash bar support',(side*.751,8.912,.812),(.083,.089,.59),alloy)
         cube('Rear stop lamp',(side*.94,9.2,1.12),(.34,.05,.1),red,.016)
         cube('Rear clearance light',(side*1.12,9.17,4.05),(.12,.035,.065),red,.01)
+    cube('Rear underrun bar',(0,8.916,.513),(2.398,.154,.108),alloy,.024)
     export('semi')
     if '--skip-preview' not in sys.argv:
         render_proof('semi',(15,-19,10),(0,0,1.6))
@@ -347,7 +411,7 @@ if '--cybercab-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
 
 if '--cybercab-only' not in sys.argv and '--semi-only' not in sys.argv:
     clear()
-    steel=material('Brushed stainless steel',(.54,.57,.59),.88,.29)
+    steel=material('Brushed stainless steel',(.49,.532,.549),.74,.345)
     glass=material('Cybertruck laminated glass',(.018,.032,.041),.2,.12)
     black=material('Cybertruck graphite trim',(.021,.025,.028),.1,.6)
     rubber=material('Cybertruck all terrain tyre',(.014,.016,.017),0,.9)
@@ -373,27 +437,49 @@ if '--cybercab-only' not in sys.argv and '--semi-only' not in sys.argv:
             bpy.ops.mesh.primitive_cube_add(size=1,location=(side*.99,-.18,1.1));cutter=bpy.context.object;cutter.scale=(.65,1.30,1.23);bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
             bpy.context.view_layer.objects.active=shell;mod=shell.modifiers.new('Front door aperture','BOOLEAN');mod.operation='DIFFERENCE';mod.object=cutter;bpy.ops.object.modifier_apply(modifier=mod.name);bpy.data.objects.remove(cutter,do_unlink=True)
         before=set(bpy.context.scene.objects)
-        door=mesh('Front stainless door',[(side*1.021,-.82,.49),(side*1.021,.46,.49),(side*1.021,.46,1.17),(side*.977,-.82,1.14)],[(0,1,2,3)],steel)
+        door=mesh('Front stainless door',[(side*1.021,-.82,.49),(side*1.021,.46,.49),(side*1.021,.46,1.17),(side*1.021,-.82,1.14)],[(0,1,2,3)] if side>0 else [(3,2,1,0)],steel)
         for poly in door.data.polygons:poly.use_smooth=False
         solid=door.modifiers.new('Door thickness','SOLIDIFY');solid.thickness=.055;bpy.context.view_layer.objects.active=door;bpy.ops.object.modifier_apply(modifier=solid.name)
-        mesh('Front door glass',[(side*.98,-.82,1.16),(side*.862,-.43,1.743),(side*.916,.46,1.57),(side*1.006,.46,1.18)],[(0,1,2,3)],glass)
+        frame=[(side*1.013,-.821,1.131),(side*.916,-.821,1.556),(side*.854,-.436,1.765),
+               (side*.914,.466,1.596),(side*1.012,.466,1.158)]
+        mesh('Front door glass',frame,[(4,3,2,1,0)] if side>0 else [(0,1,2,3,4)],glass)
+        seam('Bonded door gasket',frame+[frame[0]],black,.019)
+        seam('Angled door crease',[(side*1.024,-.811,.58),(side*1.024,.445,.53)],steel,.012)
         cube('Door inner trim',(side*.974,-.18,.83),(.04,1.19,.55),black,.018)
         cube('Front door release',(side*1.033,.35,1.12),(.02,.09,.035),black,.004)
         door_part(set(bpy.context.scene.objects)-before,side,(side*.99,-.83,.49))
-        mesh('Rear door glass',[(side*.915,.52,1.57),(side*.942,.99,1.39),(side*1.001,.99,1.21),(side*1.007,.52,1.20)],[(0,1,2,3)],glass)
+        # A fixed quarterlight fills the acute corner ahead of the moving glass.
+        # The perimeter follows the folded roofline so there is no rectangular
+        # hole into the cabin at the front door cut.
+        quarter=[(side*.965,-1.54,1.116),(side*.915,-.829,1.558),(side*1.01,-.829,1.139)]
+        mesh('Front fixed quarterlight',quarter,[(2,1,0)] if side>0 else [(0,1,2)],glass)
+        seam('A-pillar',[(side*.947,-1.59,1.102),(side*.91,-.839,1.556),(side*.846,-.46,1.796)],steel,.025)
+        seam('Window post',[quarter[1],quarter[2]],black,.018)
+        rear=[(side*.915,.503,1.587),(side*.946,1.032,1.397),(side*1.011,1.032,1.19),(side*1.012,.503,1.167)]
+        mesh('Rear door glass',rear,[(3,2,1,0)] if side>0 else [(0,1,2,3)],glass)
+        seam('Rear glass trim',rear+[rear[0]],black,.015)
+        seam('Roof rail',[(side*.838,-.46,1.792),(side*.897,.58,1.596),(side*.934,1.05,1.42),(side*.965,2.825,1.179)],steel,.026)
+        cube('B pillar',(side*.942,.486,1.351),(.116,.054,.386),black)
+        seam('Window sill',[(side*1.007,.472,1.176),(side*1.009,1.05,1.189),(side*.989,2.797,1.13)],black,.009)
         seam('Rear door shutline',[(side*1.022,.51,.48),(side*1.022,.51,1.18),(side*.919,.51,1.58)],black,.005)
         seam('Rear door edge',[(side*1.022,1.02,.51),(side*1.022,1.02,1.22),(side*.945,1.02,1.4)],black,.005)
         cube('Rocker protection',(side*1.0,-.03,.39),(.075,2.5,.17),black,.025)
-        cube('Angular mirror',(side*1.10,-.86,1.25),(.20,.23,.12),black,.012)
+        seam('Mirror stalk',[(side*.96,-.886,1.137),(side*1.113,-.94,1.207)],black,.03)
+        cube('Angular mirror',(side*1.102,-.91,1.223),(.192,.156,.105),black,.016)
+        cube('Heated mirror glass',(side*1.105,-.828,1.223),(.14,.015,.074),glass,.006)
         for y in [-1.9632,1.6718]:
             wheel(side*.90,y,.43,rubber,black,True)
-            # Faceted arch armour and seven-spoke aerodynamic covers.
-            points=[(side*1.03,y+math.cos(a)*.515,.43+math.sin(a)*.515)for a in [i*math.pi/6 for i in range(7)]]
-            seam('Squared fender trim',points,black,.052)
+            # Flat octagonal fender applique and machined facets on dark aero wheels.
+            shell=[]
+            for dy,h in [(-.57,.29),(-.57,.59),(-.32,.933),(.32,.933),(.57,.59),(.57,.29)]:
+                shell.extend([(side*1.059,y+dy,h+.041),(side*1.063,y+dy*.852,.43+(h-.43)*.923)])
+            mesh('Folded fender',shell,[(j,j+1,j+3,j+2) for j in range(0,10,2)],black)
+            seam('Arch reveal',shell[::2],black,.016)
             for spoke in range(7):
                 a=spoke*math.tau/7
-                points=[(side*1.035,y,.43),(side*1.04,y+math.sin(a)*.31,.43+math.cos(a)*.31)]
-                rolling(seam('Wheel spoke',points,steel,.021),y,.43)
+                insert=[(side*1.057,y+math.sin(a+t)*r,.43+math.cos(a+t)*r)
+                        for r,t in [(.249,.155),(.316,.201),(.32,.32),(.28,.307)]]
+                rolling(mesh('Milled cover facet',insert,[(3,2,1,0)] if side>0 else [(0,1,2,3)],steel),y,.43)
         signature((side*1.025,1.24,.78),side,.18,black)
     cube('Cab interior floor',(0,-.03,.50),(1.70,1.78,.10),black,.015)
     for side in [-1,1]:
@@ -404,7 +490,20 @@ if '--cybercab-only' not in sys.argv and '--semi-only' not in sys.argv:
     cube('Recessed cargo bed',(0,1.94,.87),(1.57,1.70,.08),black,.015)
     for side in [-1,1]:
         mesh('Bed sail',[(side*.97,1.02,1.41),(side*.98,2.82,1.17),(side*.81,2.82,1.15),(side*.80,1.02,1.38)],[(0,1,2,3)],steel)
-    for i in range(18):cube('Tonneau cover slat',(0,1.14+i*.09,1.22-i*.0035),(1.60,.078,.024),black,.004)
+        mesh('Rear sail side',[(side*.968,1.02,1.405),(side*.98,2.82,1.165),(side*1.006,2.764,1.115),(side*1.011,1.02,1.133)],[(0,1,2,3)],steel)
+        cube('Fog lamp recess',(side*.727,-2.861,.612),(.366,.042,.11),black,.009)
+        cube('Fog optic',(side*.72,-2.886,.637),(.277,.008,.021),white)
+        seam('Frunk lid',[(side*.901,-2.821,1.023),(side*.944,-2.601,1.087),(side*.923,-1.594,1.118)],black,.006)
+        cube('Rear corner blade',(side*.912,2.846,1.01),(.031,.025,.291),red,.007)
+    for i in range(18):
+        cover=cube('Tonneau cover slat',(0,1.095+i*.096,1.388-i*.0126),(1.606,.088,.018),black)
+        cover.rotation_euler.x=-.131
+    cube('Front lens socket',(0,-2.841,.989),(1.886,.023,.066),black,.007)
+    cube('Lower valance',(0,-2.843,.348),(1.63,.098,.078),black,.014)
+    cube('Towing pad',(0,-2.871,.496),(1.243,.032,.09),rubber,.013)
+    cube('Front perception port',(0,-2.859,.92),(.114,.016,.046),glass,.004)
+    cube('Tailgate pull',(0,2.845,.999),(.42,.026,.033),black)
+    cube('Rear plate bracket',(0,2.887,.661),(.367,.024,.143),rubber,.009)
     cube('Front LED signature',(0,-2.847,1.008),(1.82,.025,.034),white,.006)
     cube('Front bumper',(0,-2.83,.52),(1.92,.08,.19),black,.02)
     cube('Rear LED signature',(0,2.851,1.164),(1.82,.025,.032),red,.006)

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BRIDGE_NODES, JOBS, PORTS, RELAY, TERRACES, type Dispatch, type Point } from './missions.ts';
+import { BRIDGE_NODES, JOBS, PORTS, RELAY, TERRACES, trayExtension, TRAY_REACH, TRAY_OUT, type Dispatch, type Point } from './missions.ts';
 import { cluster, TAU } from './scenery.ts';
 
 const dark=0x192d39, steel=0x74919a, enamel=0xd5d8c8, mint=0x4affdf, honey=0xffb54b;
@@ -12,7 +12,7 @@ const parcelColors=[0xf8a137,0x56a7ce,0x6bc787];
 export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
   const depot=cluster(scene,'Aerial freight berths',{round:24,block:128,rod:60,ring:20,light:120,glow:36});
   for(const [i,p] of PORTS.entries()){
-    const {x,y,z}=p.point,side=p.side==='north'?-1:1,baseZ=z+side*4.9;
+    const {x,y,z}=p.point,side=p.side==='north'?-1:1,baseZ=z+side*(TRAY_REACH+1);
     const {add,glow}=depot;
     const tint=parcelColors[Math.floor(i/2)];
     add('round',dark,x,y-3.46,baseZ,4.38,.79,2.71);
@@ -53,7 +53,7 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
   permanent.add('ring',honey,11,.802,-57,1.78,1.78,.92,Math.PI/2);
   permanent.shadow(11,-57,4.8,3.6);
   permanent.flush();
-  const activity=cluster(scene,'Dispatch lights and cargo',{block:64,round:15,rod:20,ball:16,glow:168,light:240,ring:32,shadow:24},true);
+  const activity=cluster(scene,'Dispatch lights and cargo',{block:90,round:22,rod:20,ball:16,glow:168,light:240,ring:32,shadow:24},true);
   const {add,glow,strut}=activity;
   const cargo=new THREE.Vector3(),pivot=new THREE.Object3D();
   const skyShow=festival(scene);
@@ -62,15 +62,27 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
   return (time:number,dt:number,storm:number,eye:Point,aircraft:THREE.Vector3,flying:boolean,reduced:boolean)=>{
     const t=reduced?0:time;
     activity.clear();
+    const transfer=orders.carrying?1-orders.fraction:orders.fraction;
+    // Both ends always have a tray. Only the one under the aircraft moves.
+    for(const port of PORTS){
+      const side=port.side==='north'?-1:1,parked=port.point.z+TRAY_REACH*side;
+      const extension=orders.busy&&orders.dock===port?trayExtension(transfer):0;
+      const x=THREE.MathUtils.lerp(port.point.x,aircraft.x,extension);
+      const end=THREE.MathUtils.lerp(parked,aircraft.z,extension);
+      const py=port.point.y-3.057;
+      for(const dx of [-.34,.34]){
+        add('block',steel,x+dx,py-.095,(parked+end)*.5,.105,.13,Math.abs(end-parked)+.68);
+      }
+      add('round',dark,x,py,end,1.29,.124,1.13);
+      add('light',mint,x,py,end-side*.57,1.19,.066,.045);
+    }
     // A single visible parcel follows each route, including at rest.
     for(const [i,job] of JOBS.slice(3).entries()){
       orders.parcel(job,aircraft,cargo);
       const {x,y,z}=cargo;
-      const base=orders.port(job,orders.carrying===job.id);
       const moving=orders.job===job&&orders.busy;
       const suspended=orders.carrying===job.id&&!moving;
       if(distance(eye,cargo)>95)continue;
-      const phase=orders.carrying===job.id?1-orders.fraction:orders.fraction;
       const sway=suspended?.052*Math.sin(t*2.3):0;
       const boxY=y+.006*(i===1?1:0);
       pivot.position.set(x,boxY,z);pivot.rotation.set(sway*.5,0,sway);pivot.updateMatrix();
@@ -82,20 +94,12 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
         for(let bar=0;bar<6;bar++)add('block',dark,.032*bar-.09,.053,.40*s,.012,.092,.009,0,0,0,box);
       }
       add('light',mint,0,-.125,.397,.171,.033,.018,0,0,0,box);
-      const connected=suspended||(moving&&phase>=.46);
-      if(connected){
-        for(const s of [-1,1])strut(dark,[aircraft.x+s*.085,aircraft.y-.2,aircraft.z],[x+s*.274,y+.252,z],.03);
-        add('rod',steel,x,y+.3,z,.18,.098,.18);
-      }
-      if(moving){
-        const side=base.side==='north'?-1:1,parked=base.point.z+3.9*side;
-        const end=THREE.MathUtils.lerp(parked,aircraft.z,THREE.MathUtils.smoothstep(phase,0,.46));
-        const py=base.point.y-3.057;
-        for(const dx of [-.34,.34]){
-          add('block',steel,x+dx,py-.095,(parked+end)*.5,.105,.13,Math.abs(end-parked)+.68);
-        }
-        add('round',dark,x,py,end,1.29,.124,1.13);
-        add('light',mint,x,py,end-.57,1.19,.066,.045);
+      const cable=suspended?1:moving?THREE.MathUtils.smoothstep(transfer,.16,TRAY_OUT):0;
+      if(cable>0){
+        const h=THREE.MathUtils.lerp(aircraft.y-.21,y+.252,cable);
+        for(const s of [-1,1])strut(dark,[aircraft.x+s*.085,aircraft.y-.2,aircraft.z],
+          [aircraft.x+s*.274*cable,h,aircraft.z],.03);
+        add('rod',steel,aircraft.x,h+.048,aircraft.z,.18,.098,.18);
       }
     }
     const dock=orders.dock;

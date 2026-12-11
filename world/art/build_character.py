@@ -47,16 +47,16 @@ def material(name,color,roughness=.7,texture_kind=None,scale=1):
     return m
 skin=material('Skin warm natural',(.59,.38,.29),.66,'skin',3)
 hair=material('Sandy blonde hair',(.40,.29,.14),.88,'hair',2)
-eye=material('Eye ivory',(.53,.53,.49),.30)
-iris=material('Grey blue iris',(.042,.064,.075),.30)
+eye=material('Eye ivory',(.314,.308,.266),.44)
+iris=material('Grey blue iris',(.027,.068,.079),.37)
 dark=material('Deep detail',(.025,.026,.026),.75)
 trousers=material('Charcoal woven trousers',(.059,.071,.083),.8,'shell',12)
 shoe=material('Charcoal trail shoe',(.055,.065,.077),.67)
-sole=material('Rubber sole',(.075,.078,.077),.95)
+sole=material('Rubber sole',(.16,.17,.168),.92)
 fleece=material('Fleece warm cream',(.58,.53,.44),.95,'fleece',16)
 teal=material('Patagonia muted teal trim',(.035,.145,.15),.85)
 shell=material('Rain shell graphite',(.076,.102,.129),.48,'shell',14)
-shelltrim=material('Shell taped seams',(.144,.177,.192),.55)
+shelltrim=material('Shell taped seams',(.28,.36,.4),.45)
 embroidery=material('Arcteryx white embroidery',(.86,.88,.86),.87)
 
 # Tangent-space micro normals survive glTF directly; no Cycles-only bump node.
@@ -84,12 +84,17 @@ for y in range(256):
         # with coarser overlapping locks. Match the crown to the card roots.
         crown=min(1,y/115)
         flow=x*.31+y*.65+3*math.sin(x*.035+y*.061)
-        v=.90+.045*math.sin(phase+flow)+.055*math.cos(flow)+.05*(fade_rng.random()-.5)
-        colour=(.44+.16*crown,.33+.145*crown,.23+.09*crown)
-        if y>243:colour=(.39,.295,.205)  # dedicated eyebrow fibres
-        coverage=min(1,max(0,y/100))
+        v=.90+.037*math.sin(phase+flow)+.021*math.cos(flow)+.05*(fade_rng.random()-.5)
+        # A continuous stubble-to-hair gradient survives phone mipmaps,
+        # where a stochastic cutout alone becomes a hard horizontal band.
+        coverage=min(1,max(0,y/123))
         coverage=coverage*coverage*(3-2*coverage)
-        pix.extend((*[channel*v for channel in colour],1 if fade_rng.random()<coverage else 0))
+        stubble=(.514,.33,.248)
+        strand=(.466+.131*crown,.344+.113*crown,.216+.08*crown)
+        fibre=fade_rng.random()
+        colour=tuple(b+(h*v-b)*coverage for b,h in zip(stubble,strand))
+        if y>243:colour=(.263*v,.194*v,.141*v)  # brow fibres
+        pix.extend((*colour,1 if fibre<min(1,.98+coverage) else 0))
 image.pixels[:]=pix;image.pack();nodes=hair.node_tree.nodes;tex=nodes.new('ShaderNodeTexImage');tex.image=image
 hair.node_tree.links.new(tex.outputs['Color'],nodes.get('Principled BSDF').inputs['Base Color'])
 hair.node_tree.links.new(tex.outputs['Alpha'],nodes.get('Principled BSDF').inputs['Alpha'])
@@ -197,34 +202,45 @@ for line in (ROOT/'art/vendor/makehuman/male-young.target').read_text().splitlin
     if not line or line.startswith('#'):continue
     i,x,y,z=line.split();raw[int(i)]+=Vector((float(x),float(y),float(z)))*.92
 body_ids=set(i for f in groups['body'] for i in f)
-def centre(group):
+def joint_centre(group):
     ids=set(i for f in groups[group] for i in f);return sum((raw[i] for i in ids),Vector())/len(ids)
-eye_centre=centre('joint-l-eye');top=max(raw[i].y for i in body_ids)
+eye_centre=joint_centre('joint-l-eye');top=max(raw[i].y for i in body_ids)
 scale=.125/(top-eye_centre.y)
 def anatomy(p):
     x=p.x*.105;y=-(p.z-eye_centre.z)*.103-.076;z=1.695+(p.y-eye_centre.y)*scale
     # Reference-guided narrower nasal bridge and stronger angular lower face.
     front=max(0,min(1,(-y-.06)/.05));nose=math.exp(-((z-1.665)/.033)**2)
     if abs(x)<.027:x*=1-.11*nose*front
-    jaw=math.exp(-((z-1.608)/.022)**2);x*=1+.075*jaw
+    jaw=math.exp(-((z-1.608)/.024)**2)
+    x*=1+.052*jaw+.036*math.exp(-((z-1.652)/.027)**2)
+    # A relaxed upper lid over blue-grey eyes and wider cheekbones.
+    orbit=math.exp(-((abs(x)-.032)/.020)**4-((z-1.691)/.011)**2)*front
+    z+=orbit*(-(z-1.691)*.16+.00076*(abs(x)-.032)/.015+.0002)
+    y+=.002*jaw*front*min(1,abs(x)/.055)
+    y-=.0017*math.exp(-((z-1.680)/.029)**2-(x/.011)**2)*front
     # Neutral, fuller lips and gently lifted corners replace the template frown.
     mouth=math.exp(-((z-1.614)/.010)**2)*front
     corner=min(1,abs(x)/.026)
-    z+=.0036*mouth*corner*corner
+    z+=.0049*mouth*corner*corner
     y-=.0015*mouth*(1-corner*.45)
-    # Reduce the long pointed chin while preserving the already fitted neck.
+    # Carry the lower jaw forward until it breaks into the throat.
     chin=math.exp(-((z-1.587)/.014)**2)*front
-    z+=.0025*chin;y+=.0015*chin
+    z+=.0021*chin;y-=.0067*chin
     cheek=math.exp(-((abs(x)-.049)/.028)**2-((z-1.647)/.025)**2)*front
     y-=.0018*cheek
     # Taper the anatomical neck continuously into the collar. Clamping X/Y
     # separately left a square ledge at the nape and a visible horizontal cut.
     # Preserve the jaw above 1.605 m; the lower ellipse continues inside cloth.
     if z<1.605:
-        t=max(0,min(1,(z-1.545)/.060));t=t*t*(3-2*t)
+        jaw_front=max(0,min(1,(-y-.024)/.048))
+        t=max(0,min(1,(z-1.545)/(.06-.033*jaw_front)));t=t*t*(3-2*t)
         angle=math.atan2(x,-(y-.002))
         x=.047*math.sin(angle)*(1-t)+x*t
         y=(.002-.042*math.cos(angle))*(1-t)+y*t
+    # The back of the neck should flow into the occipital bone. A small
+    # forward offset gives the head a neutral profile over the shoulders.
+    ht=max(0,min(1,(z-1.546)/.078))
+    y-=ht*ht*(3-2*ht)*.009
     return (x,y,z)
 converted=[anatomy(p) for p in raw]
 selected=[f for f in groups['body'] if all(converted[i][2]>1.485 for i in f)]
@@ -240,26 +256,28 @@ def surface(x,z):
     hit=bvh.ray_cast(Vector((x,-.3,z)),Vector((0,1,0)),.6)[0]
     return hit.y if hit else -.075
 for side in [-1,1]:
-    centre_eye=centre('joint-l-eye' if side>0 else 'joint-r-eye');ex,ey,ez=anatomy(centre_eye)
-    ellipsoid('Anatomical eyeball',(ex,ey,ez),(.0136,.0119,.0121),eye,fixed('Head'),24,14)
+    centre_eye=joint_centre('joint-l-eye' if side>0 else 'joint-r-eye');ex,ey,ez=anatomy(centre_eye)
+    ellipsoid('Anatomical eyeball',(ex,ey,ez-.0028),(.0139,.0119,.0123),eye,fixed('Head'),20,12)
     # Iris discs sit on the spherical corneal surface; lids cover their rim.
-    ellipsoid('Iris',(ex,ey-.01125,ez),(.0053,.0010,.0053),iris,fixed('Head'),24,10)
-    ellipsoid('Pupil',(ex,ey-.01212,ez),(.002,.00035,.002),dark,fixed('Head'),16,8)
+    ex+=side*.00155
+    ellipsoid('Iris',(ex,ey-.01167,ez-.0024),(.00618,.00105,.00625),iris,fixed('Head'),20,8)
+    ellipsoid('Pupil',(ex,ey-.01265,ez-.0024),(.00285,.00045,.00285),dark,fixed('Head'),14,7)
+    ellipsoid('Small corneal catchlight',(ex-.00163,ey-.01293,ez-.00069),(.00063,.00029,.00061),eye,fixed('Head'),8,4)
     # Lower, mostly straight brows match the reference; individual short strokes
     # break up the edge without the former drawn-on raised eyebrow tube.
     for i in range(58):
-        u=i/57;x=side*(.015+u*.041);z=ez+.015+.002*math.sin(u*math.pi)-.002*u+random.uniform(-.0007,.0007)
-        length=random.uniform(.0022,.0044)*(1-u*.50);y=surface(x,z)-.0006
+        u=i/57;x=side*(.015+u*.041);z=ez+.012+.0034*math.sin(u*math.pi*.89)-.0017*u+random.uniform(-.0007,.0007)
+        length=random.uniform(.0028,.0051)*(1-u*.50);y=surface(x,z)-.0006
         sweep=side*(.0007+.0027*u)
-        curve('Brow strand',[(x,y,z-.0012),(x+sweep*.45,y-.0004,z+length*.55),(x+sweep,y-.0002,z+length)],.00024,hair,fixed('Head'),3)
+        curve('Brow strand',[(x,y,z-.0012),(x+sweep*.45,y-.0004,z+length*.55),(x+sweep,y-.0002,z+length)],.00040,hair,fixed('Head'),3)
 
 # Opaque close-cut scalp under the crown cards. Strand cards alone exposed the
 # skin in browser lighting, making a dense short haircut read as thinning hair.
 # Clip the anatomical surface to a shaped hairline and offset it only 1.2 mm;
 # this follows the skull instead of adding a helmet-shaped primitive.
 def hairline(p):
-    front=max(0,min(1,(-p.y-.015)/.09))
-    return 1.675+.088*front+.0025*math.sin(p.x*220+p.y*100)+.001*math.sin(p.x*570)
+    front=max(0,min(1,(-p.y-.009)/.092))
+    return 1.655+.100*front-.012*max(0,p.y/.095)+.0023*math.sin(p.x*197+p.y*55)+.0009*math.sin(p.x*420)
 cap_vertices=[];cap_faces=[];cap_uv=[]
 for polygon in head.data.polygons:
     source=[head.data.vertices[i] for i in polygon.vertices]
@@ -275,7 +293,11 @@ for polygon in head.data.polygons:
     face=[]
     for co,normal in clipped:
         face.append(len(cap_vertices));cap_vertices.append(tuple(co+normal*.0012))
-        cap_uv.append((math.atan2(co.x,co.y)/math.tau+.5,max(0,min(.90,(co.z-hairline(co))/.065*.40))))
+        cap_uv.append((math.atan2(co.x,co.y)/math.tau+.5,max(0,min(.90,(co.z-hairline(co))/.057*.40))))
+    # Avoid interpolating across the whole atlas on the front midline.
+    if max(cap_uv[i][0] for i in face)-min(cap_uv[i][0] for i in face)>.5:
+        for i in face:
+            u,v=cap_uv[i];cap_uv[i]=(u+1 if u<.5 else u,v)
     cap_faces.append(tuple(face))
 # Brows sample the opaque rows of the same atlas; only scalp UVs use the fade.
 for obj in meshes:
@@ -296,13 +318,13 @@ for j in range(512):
         for start,drift,phase,end in strands:
             if t>end:continue
             centre_u=.5+(start-.5)*(1-t*.72)+drift*t+math.sin(t*4+phase)*.012
-            width=.0025*(1-t*.60)
+            width=.003*(1-t*.6)
             alpha=max(alpha,math.exp(-((u-centre_u)/width)**2)*min(1,(end-t)*60))
         alpha=max(alpha,min(1,2.4*max(0,1-abs(u-.5)/(.44*(1-t*.64)))*(1-t*.45)))
         alpha*=min(1,t*12+.65)
         shade=.88+.12*math.sin(i*1.7+j*.04)+.08*math.sin(i*.16)+.06*math.sin(i*.043+j*.009)
-        root_tone=.96+.06*t
-        pix.extend((.65*shade*root_tone,.52*shade*root_tone,.335*shade*root_tone,alpha))
+        root_tone=.825+.337*t
+        pix.extend((.674*shade*root_tone,.551*shade*root_tone,.355*shade*root_tone,alpha))
 image.pixels[:]=pix;image.update();image.pack();nodes=cardmat.node_tree.nodes;bsdf=nodes.get('Principled BSDF');tex=nodes.new('ShaderNodeTexImage');tex.image=image
 cardmat.node_tree.links.new(tex.outputs['Color'],bsdf.inputs['Base Color'])
 cut=nodes.new('ShaderNodeMath');cut.operation='GREATER_THAN';cut.inputs[1].default_value=.42
@@ -313,31 +335,44 @@ cardmat.alpha_threshold=.42
 # Textured crown strands break the silhouette above the opaque short-hair base.
 # Most point toward the back/crown, with a few irregular short front locks.
 rng=random.Random(2047)
-for i in range(455):
+for i in range(403):
     angle=rng.uniform(0,math.tau);rad=math.sqrt(rng.random())
-    x=math.sin(angle)*.073*rad;y=-.009+math.cos(angle)*.091*rad
+    x=math.sin(angle)*.074*rad;y=-.01+math.cos(angle)*.091*rad
     hit,root_normal,_,_=bvh.ray_cast(Vector((x,y,2)),Vector((0,0,-1)),.6)
-    if hit is None or hit.z<1.747:continue
+    if hit is None or hit.z<1.744:continue
     # Layers overlap like a cropped cut. Build the outer edge on the actual
     # scalp at each sample so the side and back locks wrap over the fade.
-    length=rng.uniform(.019,.040)
-    width=rng.uniform(.005,.0095)
-    front=max(0,min(1,(-y-.014)/.06))
-    direction=Vector((x*5+rng.uniform(-.54,.26),.66-1.55*front+rng.uniform(-.34,.34),0)).normalized()
+    # A short, forward-swept top. Offset the part and taper the sides to the
+    # painted clipper fade. Wider curved locks survive distance mipmaps.
+    front=max(0,min(1,(-y-.005)/.057))
+    top=max(0,min(1,(hit.z-1.743)/.046))
+    width=rng.uniform(.016,.029)*(1 if i<332 else .43)
+    length=rng.uniform(.034,.064)*(.73+.27*top)
+    drift=-.16+.21*math.cos(71*y+64*x)+rng.uniform(-.42,.43)
+    side_flow=max(0,min(1,(abs(x)-.04)/.023))
+    back_flow=max(0,min(1,(y-.009)/.035))
+    direction=Vector((x*5+drift,-.77-1.24*front+back_flow*1.6+rng.uniform(-.37,.25),
+                      -.28*side_flow-.28*back_flow)).normalized()
     direction-=root_normal*direction.dot(root_normal);direction.normalize()
     across=direction.cross(root_normal).normalized()
-    lift=rng.uniform(.003,.0085)
-    skew=rng.uniform(-.006,.006)
+    lift=(.003+.026*top**1.92)*rng.uniform(.68,1.1)*(.97-.47*max(side_flow,back_flow))
+    if i>=332:lift*=1.22
+    skew=rng.uniform(-.009,.011)
+    roll=rng.uniform(-.33,.33)
+    bend=rng.uniform(.52,.90)
     vv=[];ff=[];uv=[]
     for j,t in enumerate([0,.22,.50,.76,1]):
         c=hit+direction*length*t+across*skew*t*t
         # Nearest surface stays within strand length even at a steep temple.
         surface_hit,surface_normal,_,_=bvh.find_nearest(c)
-        centre=surface_hit+surface_normal*(-.0019*(1-t)+.0021*t+lift*math.sin(t*math.pi*.80))
+        # Vary the arc and the tip height independently. A few stray
+        # hairs arch above the denser mid layer.
+        centre=surface_hit+surface_normal*(-.002*(1-t)+.004*t+lift*math.sin(t*math.pi*bend))
+        centre.z-=front*.017*t*t
         tangent=across-surface_normal*across.dot(surface_normal);tangent.normalize()
         for u in ([.5] if j in (0,4) else [0,.5,1]):
-            width_at_t=width*(1-.92*t**1.5)
-            p=centre+tangent*(u-.5)*width_at_t+surface_normal*(math.sin(u*math.pi)*.0008*(1-t))
+            width_at_t=width*(1-.70*t**1.5)
+            p=centre+tangent*(u-.5)*width_at_t+surface_normal*(math.sin(u*math.pi)*.0038*(1-t*.66)+roll*(u-.5)*width_at_t)
             vv.append(tuple(p));uv.append((u,t))
     ff=[(0,2,1),(0,3,2),(1,2,5,4),(2,3,6,5),(4,5,8,7),(5,6,9,8),(7,8,10),(8,9,10)]
     o=mesh('Short textured crown clump',vv,ff,cardmat,fixed('Head'),uv);o['outfit']='Outfit_Fleece'
@@ -358,28 +393,40 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
             tension=math.exp(-((z-1.30)/.16)**2)
             v.co.y+=.011*waist*math.sin(81*z+25*x)+.006*tension*math.sin(59*x+z*13)
             v.co.z+=.008*waist*math.sin(55*x+11*z)
-    if weather:
-        # Match the surface sampled for embroidery to the exact GLB triangles.
-        import bmesh
-        surface_mesh=bmesh.new();surface_mesh.from_mesh(jacket.data)
-        bmesh.ops.triangulate(surface_mesh,faces=list(surface_mesh.faces))
-        surface_mesh.to_mesh(jacket.data);surface_mesh.free()
-        shell_chest=BVHTree.FromPolygons([v.co for v in jacket.data.vertices],[list(p.vertices) for p in jacket.data.polygons],all_triangles=False)
-        def shell_front(x,z):
-            hit=shell_chest.ray_cast(Vector((x,-.3,z)),Vector((0,1,0)),.6)[0]
-            return hit.y-.0018 if hit else -.13
+    # Sample the same triangles that get exported for both sets of badges.
+    import bmesh
+    surface_mesh=bmesh.new();surface_mesh.from_mesh(jacket.data)
+    bmesh.ops.triangulate(surface_mesh,faces=list(surface_mesh.faces))
+    surface_mesh.to_mesh(jacket.data);surface_mesh.free()
+    jacket_surface=BVHTree.FromPolygons([v.co for v in jacket.data.vertices],[list(p.vertices) for p in jacket.data.polygons],all_triangles=True)
+    def front_surface(x,z,offset=.0018,surface=jacket_surface):
+        hit=surface.ray_cast(Vector((x,-.3,z)),Vector((0,1,0)),.6)[0]
+        if hit is None: raise ValueError('No jacket at '+str((x,z)))
+        return hit.y-offset
+    if weather:shell_front=front_surface
+    else:fleece_front=front_surface
+    def panel(name,left,right,bottom,top,depth,material):
+        vertices=[];faces=[]
+        for row in range(6):
+            z=bottom+(top-bottom)*row/5
+            for col in range(11):
+                x=left+(right-left)*col/10
+                vertices.append((x,front_surface(x,z,depth),z))
+                if col and row:
+                    i=len(vertices)-1
+                    faces.append((i-12,i-11,i,i-1))
+        return mesh(name,vertices,faces,material,fixed('Spine'))
     # A folded rim and inner wall surround the neck rather than a capped disk.
-    collar=loft('Collar',[(1.475,.066,.054,0),(1.527,.061,.055,0),(1.535,.057,.052,0),(1.535,.053,.048,0),(1.505,.054,.046,0)],trim,fixed('Spine'),32)
+    collar=loft('Collar',[(1.475,.074,.061,0),(1.519,.074,.064,0),(1.535,.064,.058,0),(1.535,.052,.047,0),(1.505,.054,.046,0)],shell if weather else trim,fixed('Spine'),32)
     # Loft adds end caps; both ends lie within the garment, but removing them
     # keeps this a genuine open neckline for side and high camera views.
     import bmesh
     bm=bmesh.new();bm.from_mesh(collar.data)
     bmesh.ops.delete(bm,geom=[f for f in bm.faces if len(f.verts)>4],context='FACES')
     bm.to_mesh(collar.data);bm.free()
-    loft('Hem',[(.944,.17+extra,.097+extra,0),(.96,.179+extra,.103+extra,0)],trim if weather else fleece,fixed('Pelvis'),24)
+    loft('Hem',[(.927,.179+extra,.107+extra,0),(.938,.185+extra,.114+extra,0),(.966,.185+extra,.116+extra,0),(.979,.176+extra,.106+extra,0)],mat,fixed('Pelvis'),32)
     # Sculpt an arcuate rear shoulder yoke on the side the follow camera
     # actually sees. Project the piping to the jacket, including cloth folds.
-    jacket_surface=BVHTree.FromPolygons([v.co for v in jacket.data.vertices],[list(f.vertices) for f in jacket.data.polygons])
     yoke=[]
     for sample in range(25):
         u=sample/12-1
@@ -388,12 +435,47 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
         hit=jacket_surface.ray_cast(Vector((x,.3,height)),Vector((0,-1,0)),.6)[0]
         if hit:yoke.append((x,hit.y+.0012,height))
     curve('Rear yoke binding',yoke,.0022 if weather else .0016,trim if weather else mat,fixed('Spine'),5)
-    # Seams are very small; large seam cords are a common toy-like artifact.
+    def on_back(x,z,offset=.0024):
+        hit=jacket_surface.ray_cast(Vector((x,.3,z)),Vector((0,-1,0)),.6)[0]
+        return (x,hit.y+offset if hit else .12,z)
+    # A stitched mountain label at the rear shoulder and a visible placket
+    # binding. The label conforms to the shoulder instead of hovering.
+    if not weather:
+        vx=[];faces=[]
+        for iz in range(3):
+            for ix in range(7):
+                vx.append(on_back(-.159+.012*ix,1.31+.016*iz))
+                if ix and iz:
+                    k=iz*7+ix
+                    faces.append((k-8,k-1,k,k-7))
+        mesh('Back shoulder woven label',vx,faces,dark,fixed('Spine'))
+        for n,ink in enumerate([teal,fleece]):
+            points=[on_back(-.157+i*.008,1.32+n*.010+h*.001,.0047) for i,h in enumerate([0,2,1,5,7,3,4,2,0])]
+            curve('Mountain stitching',points,.0014,ink,fixed('Spine'),3)
+        curve('Collar binding',[(.068*math.sin(a/24*math.tau),-.061*math.cos(a/24*math.tau),1.528) for a in range(25)],.0023,mat,fixed('Spine'),4)
+    else:
+        for s in [-1,1]:
+            curve('Shoulder reflector',[on_back(s*(.089+.014*i),1.313+.008*i,.004) for i in range(8)],.00365,trim,fixed('Spine'))
+    # Trace seams over the triangulated cloth. Use the same skin weights
+    # as the torso so a leaning rider cannot pull a zip into the chest.
+    def garment_point(x,z,distance=.002):
+        y=front_surface(x,z,distance)
+        if z>1.47:y=min(y,-.064-distance)
+        return (x,y,z)
+    def follow(name,nodes,radius,thread):
+        points=[]
+        for (x1,z1),(x2,z2) in zip(nodes,nodes[1:]):
+            steps=max(1,math.ceil(math.hypot(x2-x1,z2-z1)/.017))
+            for j in range(steps):
+                points.append(garment_point(x1+(x2-x1)*j/steps,z1+(z2-z1)*j/steps))
+        points.append(garment_point(*nodes[-1]))
+        curve(name,points,radius,thread,blend('Spine','Pelvis',1.14,.28),4)
     for side in [-1,1]:
-        curve('Raglan seam',[(side*.055,-.049,1.495),(side*.13,-.09,1.45),(side*.204,-.106,1.37)],.0014,trim,fixed('Spine'))
-        curve('Pocket welt',[(side*.10,-.12-extra,1.19),(side*.14,-.118-extra,1.08),(side*.14,-.11-extra,1.035)],.0024,trim,blend('Spine','Pelvis',1.14,.28))
+        follow('Raglan seam',[(side*.055,1.495),(side*.13,1.45),(side*.204,1.37)],.0016,trim)
+        follow('Pocket welt',[(side*.10,1.19),(side*.132,1.08),(side*.135,1.035)],.0024,trim)
     if weather:
-        curve('Waterproof zip',[(0,-.108,.955),(0,-.126,1.22),(0,-.12,1.39),(0,-.059,1.525)],.0026,dark,blend('Spine','Pelvis',1.14,.28))
+        follow('Waterproof zip',[(0,.954),(0,1.25),(0,1.49)],.0034,dark)
+        curve('Zipper throat',[garment_point(0,1.49),(0,-.066,1.508),(0,-.066,1.529)],.0034,dark,fixed('Spine'))
         # Small original stitched skeletal-bird mark, above the white wordmark.
         # Raised embroidery remains visible over the graphite shell, not buried
         # in its curved chest surface or merged into the dark seam material.
@@ -415,35 +497,73 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
     else:
         # Contrasting chest label sits above the fleece surface, with a
         # simplified original mountain silhouette and readable cream wordmark.
-        mesh('Patagonia chest patch',[(.046,-.132,1.320),(.132,-.132,1.320),(.132,-.132,1.359),(.046,-.132,1.359)],[(0,1,2,3)],dark,fixed('Spine'))
-        mesh('Chest patch mountain',[(.048,-.133,1.344),(.059,-.133,1.350),(.069,-.133,1.346),(.083,-.133,1.356),(.095,-.133,1.349),(.108,-.133,1.354),(.130,-.133,1.344)],[(0,1,2,3,4,5,6)],teal,fixed('Spine'))
+        panel('Patagonia chest patch',.046,.132,1.320,1.359,.0019,dark)
+        ridge=[(.048,1.345),(.059,1.35),(.069,1.347),(.083,1.356),(.095,1.349),(.108,1.354),(.130,1.345)]
+        mesh('Chest patch mountain',[(x,fleece_front(x,z,.0034),z) for x,h in ridge for z in (1.343,h)],
+             [(i,i+2,i+3,i+1) for i in range(0,12,2)],teal,fixed('Spine'))
         # Snap placket formed as a fitted patch, with small actual snaps.
-        mesh('Snap-T placket',[(x,-d,z) for z,d in [(1.31,.123),(1.38,.117),(1.445,.104),(1.48,.075),(1.527,.054)] for x in [-.014,.014]],[(i,i+1,i+3,i+2) for i in [0,2,4,6]],teal,fixed('Spine'))
-        for z,d in [(1.335,.123),(1.385,.119),(1.435,.109),(1.485,.071)]:ellipsoid('Snap',(0,-d-.002,z),(.003,.002,.003),dark,fixed('Spine'),8,4)
-        mesh('Chest pocket',[(-.144,-.123,1.27),(-.077,-.123,1.27),(-.077,-.121,1.355),(-.144,-.121,1.355)],[(0,1,2,3)],fleece,fixed('Spine'))
-        curve('Pocket flap',[(-.146,-.124,1.355),(-.11,-.126,1.344),(-.075,-.124,1.355)],.004,teal,fixed('Spine'))
+        rows=[(1.307+i*.01) for i in range(19)]+[1.494,1.501]
+        mesh('Snap-T placket',[garment_point(x,z,.003) for z in rows for x in [-.014,.014]],[(i,i+1,i+3,i+2) for i in range(0,2*len(rows)-2,2)],teal,fixed('Spine'))
+        for z in [1.335,1.385,1.435,1.485]:ellipsoid('Snap',garment_point(0,z,.005),(.0033,.002,.0033),dark,fixed('Spine'),8,4)
+        panel('Chest pocket',-.144,-.077,1.27,1.355,.0015,fleece)
+        edge=[]
+        for i in range(13):
+            x=-.146+.071*i/12
+            z=1.344+.011*abs(i-6)/6
+            edge.append((x,fleece_front(x,z,.0027),z))
+        curve('Pocket flap',edge,.0024,teal,fixed('Spine'),5)
     for side,x in [('R',-.205),('L',.205)]:
         # Arm centres vary continuously down the jacket sleeve.
-        sleeve=[(.93,.038,.039,0),(.958,.049,.051,0),(.982,.046,.048,0),(1.00,.053,.054,0),(1.07,.058,.057,0),(1.13,.059,.055,-.003),(1.16,.066,.06,.006),(1.19,.059,.053,0),(1.215,.064,.058,0),(1.28,.067,.063,0),(1.37,.064,.060,0),(1.42,.062,.057,0),(1.45,.042,.042,0),(1.47,.006,.008,0)]
+        sleeve=[(.952,.038,.039,0),(.964,.047,.049,0),(.982,.046,.048,0),(1.00,.053,.054,0),(1.07,.058,.057,0),(1.13,.059,.055,-.003),(1.16,.066,.06,.006),(1.19,.059,.053,0),(1.215,.064,.058,0),(1.28,.067,.063,0),(1.37,.064,.060,0),(1.42,.062,.057,0),(1.45,.042,.042,0),(1.47,.006,.008,0)]
         o=loft('Sleeve',[(z,w+extra,d+extra,y) for z,w,d,y in sleeve],mat,limb_weights(side,True),22,centre_x=x,fold=.0036)
-        for v in o.data.vertices:v.co.x+=math.copysign((1.46-v.co.z)*.132,x)
-        loft('Cuff',[(.927,.039+extra,.041+extra,0),(.949,.041+extra,.043+extra,0)],trim,fixed(f'Elbow_{side}'),20,centre_x=math.copysign(.275,x))
+        for v in o.data.vertices:
+            a,b,c=v.co
+            elbow=math.exp(-((c-1.13)/.119)**2)
+            cuff=math.exp(-((c-.995)/.059)**2)*min(1,max(0,(c-.952)/.029))
+            fold_wave=math.sin(118*c+48*b+35*abs(a))
+            v.co.x+=math.copysign((1.46-c)*.132,x)+(a-x)*(.068*fold_wave*(elbow+cuff))
+            v.co.y+=.0036*math.sin(89*c+56*a)*(elbow+cuff)
+            v.co.z+=.009*fold_wave*(elbow+cuff)
+        loft('Cuff',[(.92,.036+extra,.036+extra,0),(.926,.043+extra,.044+extra,0),(.956,.045+extra,.047+extra,0),(.961,.041+extra,.042+extra,0)],shell if weather else trim,fixed(f'Elbow_{side}'),20,centre_x=math.copysign(.275,x))
     if weather:
         # Open hood wraps behind the face and broadens into the shoulder yoke.
-        rows=[(1.385,.148,.105,.018,.78),(1.45,.112,.108,.017,.75),(1.53,.095,.110,.015,.74),(1.62,.100,.116,.011,.74),(1.67,.103,.117,.012,.735),(1.72,.099,.117,.012,.73),(1.79,.088,.106,.014,.70),(1.84,.07,.084,.017,.64),(1.872,.035,.045,.019,.5),(1.879,.003,.005,.019,.4)]
+        rows=[(1.385,.148,.105,.018,.78),(1.45,.118,.125,.012,.71),(1.53,.103,.134,-.003,.699),
+              (1.62,.102,.123,.003,.784),(1.67,.102,.124,.002,.803),(1.72,.101,.129,-.005,.762),
+              (1.76,.10,.143,-.011,.649),(1.78,.094,.136,-.016,.428),(1.79,.091,.143,-.016,0),
+              (1.82,.083,.116,-.006,0),(1.844,.059,.071,-.007,0),(1.854,.003,.005,-.005,0)]
         vv=[];ff=[]
         for j,(z,w,d,y,opening) in enumerate(rows):
             for i in range(33):
                 a=opening+(math.tau-2*opening)*i/32
-                vv.append((w*math.sin(a),y-d*math.cos(a),z-.035*max(0,min(1,(z-1.53)/.24))+.0015*math.sin(i*.8+j)))
+                bunch=max(0,1-abs(z-1.49)/.13)
+                ripple=.008*math.sin(i*.69+j*2.3)*bunch
+                bag=bunch*(1-.65*math.sin(a)**2)
+                vv.append(((w+ripple+.021*bag)*math.sin(a),y-(d+ripple+.026*bag)*math.cos(a),z-.027*max(0,(math.cos(a)-.61)/.39)*max(0,1-abs(z-1.79)/.037)-.025*bag+.0026*math.sin(i*.8+j)))
         for j in range(len(rows)-1):
             for i in range(32):a=j*33+i;ff.append((a,a+1,a+34,a+33))
         mesh('Shoulder-connected hood',vv,ff,shell,blend('Head','Spine',1.6,.2))
+        for side in [-1,1]:
+            strip=[]
+            for j in [1,2,3,4,5,6,7,8]:
+                k=j*33+16+side*4
+                strip.append((vv[k][0]*1.027,vv[k][1]+.003,vv[k][2]))
+            curve('Taped hood panel',strip,.0025,shelltrim,blend('Head','Spine',1.6,.2))
+        # A shallow storm lip shades the brow and joins the two front seams.
+        bill=[]
+        for j in range(17):
+            u=(j-8)/8
+            bill.extend([(.071*u,-.102-.047*(1-u*u),1.762+.005*u*u),
+                         (.071*u,-.107-.056*(1-u*u),1.758+.005*u*u)])
+        mesh('Rain visor',bill,[(i,i+1,i+3,i+2) for i in range(0,32,2)],shell,fixed('Head'))
+        curve('Visor lip',bill[1::2],.0025,shell, fixed('Head'))
+        curve('Adjuster loop',[(-.028,.12,1.685),(.0,.131,1.683),(.026,.12,1.685)],.0032,shelltrim,fixed('Head'))
         shell.use_nodes=True;shell.node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.62
         for sign in [-1,1]:
-            pts=[(sign*w*math.sin(a),y-d*math.cos(a),z-.035*max(0,min(1,(z-1.53)/.24))) for z,w,d,y,a in rows[:-1]]
-            curve('Hood binding',pts,.003,shelltrim,blend('Head','Spine',1.6,.2))
-            curve('Hood drawcord',[(sign*.06,-.072,1.56),(sign*.065,-.124,1.46),(sign*.062,-.128,1.40)],.0016,dark,fixed('Spine'))
+            pts=[vv[j*33+(0 if sign>0 else 32)] for j in range(1,9)]
+            curve('Hood binding',pts,.004,shell,blend('Head','Spine',1.6,.2))
+            cord=[pts[1],garment_point(sign*.066,1.478,.01),garment_point(sign*.073,1.428,.004),garment_point(sign*.073,1.401,.004)]
+            curve('Hood drawcord',cord,.0021,dark,fixed('Spine'))
+            ellipsoid('Cord lock',cord[-1],(.004,.004,.009),dark,fixed('Spine'),7,4)
     for o in meshes[start:]:o['outfit']=prefix
 
 # Shared trousers/boots, connected at the pelvis and deforming through knees.
@@ -462,7 +582,12 @@ for side,x in [('R',-.103),('L',.103)]:
         v.co.x+=(v.co.x-x)*ripple*4
         # Narrow the stance at the inseam as fabric joins the seat.
         if height>.69:v.co.x-=x*.18*min(1,(height-.69)/.21)
+        v.co.z+=.011*math.sin(41*v.co.x+11*height)*math.exp(-((height-.49)/.19)**2)
     curve('Outer trouser seam',[(x+math.copysign(w,x),.01,z) for w,z in [(.062,.14),(.069,.24),(.075,.34),(.069,.49),(.076,.57),(.088,.71),(.081,.83),(.076,.93)]],.0018,shoe,limb_weights(side),3)
+    # Rear welt pockets and the stitched heel counter are leg-weighted.
+    inset=math.copysign(.014,x)
+    for h in [.778,.836]:
+        curve('Back pocket edge',[(x-inset+delta,.011+math.sqrt(max(.01,1-(delta/.089)**2))*.099,h+delta*inset) for delta in [-.047,-.022,0,.022,.047]],.0021,shoe,limb_weights(side),4)
     # Shoe extends toward -Y, low toe box and heel collar, separate matte sole.
     ellipsoid('Trail shoe',(x,-.045,.068),(.059,.122,.059),shoe,fixed(f'Ankle_{side}'),20,10)
     ellipsoid('Rubber outsole',(x,-.048,.026),(.061,.124,.020),sole,fixed(f'Ankle_{side}'),20,8)
@@ -471,13 +596,39 @@ for side,x in [('R',-.103),('L',.103)]:
     curve('Heel pull',[(x-.014,.066,.059),(x,.082,.106),(x+.014,.066,.059)],.004,sole,fixed(f'Ankle_{side}'),4)
     curve('Shoe welt',[(x-.05,-.13,.039),(x,-.169,.037),(x+.05,-.13,.039)],.002,sole,fixed(f'Ankle_{side}'))
     for y in [-.04,-.06,-.08,-.10]:curve('Lace',[(x-.025,y,.112),(x+.025,y-.008,.112)],.0018,dark,fixed(f'Ankle_{side}'))
-    # Hands have separate thumb and subtle finger separations, at human scale.
-    hx=math.copysign(.285,x)
-    ellipsoid('Palm',(hx,-.002,.87),(.033,.019,.054),skin,fixed(f'Elbow_{side}'),16,10)
-    for i in range(4):
-        xx=hx+(i-1.5)*.014
-        ellipsoid('Finger',(xx,-.002,.822+abs(i-1.4)*.004),(.0075,.009,.032-abs(i-1.4)*.003),skin,fixed(f'Elbow_{side}'),10,8)
-    ellipsoid('Thumb',(hx-math.copysign(.032,x),-.012,.863),(.011,.014,.027),skin,fixed(f'Elbow_{side}'),12,8)
+    # The hand uses the same CC0 human topology as the face. Reorient
+    # the metacarpals from the source rest pose to a natural palms-in stance.
+    prefix='joint-'+side.lower()+'-'
+    wrist=joint_centre(prefix+'hand')
+    knuckles=[joint_centre(prefix+'finger-'+str(k)+'-1') for k in (2,3,4,5)]
+    down=(sum(knuckles,Vector())/4-wrist).normalized()
+    across=knuckles[0]-knuckles[-1]
+    across=(across-down*across.dot(down)).normalized()
+    inward=down.cross(across).normalized()*math.copysign(1,x)
+    def hand_frame(i):
+        p=raw[i]-wrist
+        return (p.dot(inward),p.dot(across),p.dot(down))
+    coords={i:hand_frame(i) for i in body_ids if (raw[i]-wrist).length<2.34}
+    keep={i for i,(u,v,t) in coords.items() if t>-.39 and abs(u)<.78 and abs(v)<.93}
+    hfaces=[f for f in groups['body'] if all(i in keep for i in f)]
+    hids=sorted(set(i for f in hfaces for i in f))
+    hi={v:i for i,v in enumerate(hids)}
+    points=[]
+    sign=math.copysign(1,x)
+    for v in hids:
+        u,a,d=coords[v]
+        # Ease the distal phalanges in toward the palm, with a small
+        # stagger between the four fingertips. Bury the wrist inside the cuff.
+        curl=max(0,d-1.12)**2
+        points.append((sign*(.28-u*.088-.024*curl),-.086*a-.008*d,.931-.089*d+.012*curl))
+    hand=mesh('Anatomical hand',points,[[hi[i] for i in f] for f in hfaces],skin,
+              blend(f'Elbow_{side}',f'Wrist_{side}',.925,.039))
+    triangles=sum(len(f)-2 for f in hfaces)
+    if triangles>884:
+        dec=hand.modifiers.new('Hand silhouette','DECIMATE')
+        dec.ratio=884/triangles
+        bpy.context.view_layer.objects.active=hand
+        bpy.ops.object.modifier_apply(modifier=dec.name)
 
 # Original skin albedo atlas with subtle pore/complexion variation, muted lips,
 # beard shadow and clipped side/back hair fade. No photo pixels are projected.
@@ -488,16 +639,16 @@ for j in range(size):
         angle=(i/(size-1)-.5)*math.tau;x=math.sin(angle)*.095
         front=max(0,math.cos(angle))**4
         variation=(rng.random()-.5)*.013+.004*math.sin(i*.051+j*.037)
-        color=[.625+variation,.448+variation,.367+variation]
+        color=[.725+variation,.499+variation,.41+variation]
         blush=math.exp(-((abs(x)-.047)/.025)**2-((z-1.662)/.022)**2)*front
         lip_z=1.614+.0036*min(1,abs(x)/.026)**2
         mouth=math.exp(-(x/.027)**6-((z-lip_z)/.0075)**4)*front
         nose=math.exp(-(x/.014)**2-((z-1.657)/.018)**2)*front
         stubble=math.exp(-((z-1.591)/.022)**2)*(.25+.75*min(1,abs(x)/.035))*front
         socket=math.exp(-((abs(x)-.034)/.019)**2-((z-1.685)/.008)**2)*front
-        color[0]+=.016*blush+.013*nose-.012*mouth-.012*stubble-.014*socket
-        color[1]-=.016*blush+.016*nose+.062*mouth+.013*stubble+.016*socket
-        color[2]-=.008*blush+.012*nose+.032*mouth+.011*stubble+.012*socket
+        color[0]+=.018*blush+.016*nose-.035*mouth-.026*stubble-.069*socket
+        color[1]-=.037*blush+.031*nose+.147*mouth+.033*stubble+.086*socket
+        color[2]-=.018*blush+.021*nose+.074*mouth+.021*stubble+.064*socket
         if rng.random()<.012 and z<1.70:color=[c-.018*front for c in color]
         pixels.extend((*color,1))
 image.pixels[:]=pixels;image.update();image.pack()
@@ -513,12 +664,12 @@ for o in meshes:
             else:uv.data[li].uv=(.04+(co.x%.02),.35+(co.z%.2))
     attr=o.data.color_attributes.new(name='Complexion',type='FLOAT_COLOR',domain='POINT')
     for vertex in o.data.vertices:
-        x,y,z=vertex.co;front=max(0,min(1,(-y-.015)/.09));line=1.648+.116*front
+        x,y,z=vertex.co;front=max(0,min(1,(-y-.015)/.09));line=1.636+.101*front-.011*max(0,y/.09)
         fade=max(0,min(1,(z-line)/.055));fade=fade*fade*(3-2*fade)
         if abs(x)>.078 and z<1.73:fade=0
         # Thin root colour rather than a separate opaque cap, softened into fade.
         crown=max(0,min(1,(z-1.76)/.03))
-        root_color=(.61-.06*crown,.56-.06*crown,.44-.06*crown)
+        root_color=(.54-.10*crown,.52-.089*crown,.384-.126*crown)
         attr.data[vertex.index].color=tuple(1+fade*(c-1) for c in root_color)+(1,)
 vertex=nodes.new('ShaderNodeVertexColor');vertex.layer_name='Complexion'
 mix=nodes.new('ShaderNodeMixRGB');mix.blend_type='MULTIPLY';mix.inputs[0].default_value=1
@@ -547,16 +698,48 @@ for (outfit,matname),objects in buckets.items():
 shell.use_backface_culling=False
 # Named atlas lettering: original small fabric labels, no copied brand image.
 # Text is converted to mesh, joined into the associated garment primitive.
-for text,loc,size,mat,prefix in [('patagonia',(.089,-.134,1.326),.014,fleece,'Outfit_Fleece'),('ARC’TERYX',(.083,-.140,1.344),.010,embroidery,'Outfit_Shell')]:
+for text,loc,size,mat,prefix in [('patagonia',(.089,0,1.326),.017,fleece,'Outfit_Fleece'),('ARC’TERYX',(.083,0,1.344),.013,embroidery,'Outfit_Shell')]:
     bpy.ops.object.text_add(location=loc,rotation=(math.pi/2,0,0));o=bpy.context.object;o.data.body=text;o.data.size=size;o.data.align_x='CENTER';o.data.extrude=0;o.data.resolution_u=2;o.data.materials.append(mat)
     bpy.ops.object.convert(target='MESH');o=bpy.context.object;weights(o,fixed('Spine'))
-    if prefix=='Outfit_Shell':
-        inverse=o.matrix_world.inverted()
-        for v in o.data.vertices:
-            point=o.matrix_world@v.co;point.y=shell_front(point.x,point.z);v.co=inverse@point
+    inverse=o.matrix_world.inverted()
+    for v in o.data.vertices:
+        point=o.matrix_world@v.co
+        point.y=shell_front(point.x,point.z) if prefix=='Outfit_Shell' else fleece_front(point.x,point.z,.0039)
+        v.co=inverse@point
     target=next(p for p in final if p.name.startswith(prefix+'__') and p.data.materials[0]==mat)
     bpy.ops.object.select_all(action='DESELECT');o.select_set(True);target.select_set(True);bpy.context.view_layer.objects.active=target;bpy.ops.object.join()
 
+# Sculpt a pair of facial expression targets without separate eye meshes or
+# an additional material. Lids travel over the cornea as the blink closes.
+face=next(o for o in final if o.data.materials[0]==skin)
+face.shape_key_add(name='Basis')
+blink=face.shape_key_add(name='Blink')
+smile=face.shape_key_add(name='Smile')
+grip=face.shape_key_add(name='Grip')
+def smooth(t):
+    t=max(0,min(1,t))
+    return t*t*(3-2*t)
+for v in face.data.vertices:
+    x,y,z=v.co
+    if z<.9 and abs(x)>.16:
+        # Curl into a loose running grip, hinging around the knuckles.
+        flex=smooth((.872-z)/.085)
+        inward=math.copysign(1,x)
+        grip.data[v.index].co.x-=inward*flex*.029
+        grip.data[v.index].co.z+=flex*(.022+.2*inward*(.28*inward-x))
+    if z<1.56 or z>1.75 or y>-.058:continue
+    ex=abs(x)-.0325
+    if abs(ex)<.022 and abs(z-1.693)<.018:
+        fall=smooth((.02-abs(ex))/.008)*smooth((.016-abs(z-1.693))/.009)*smooth((-y-.06)/.02)
+        lid=blink.data[v.index].co
+        lid.z+=((1.6911+.00044*ex/.012)-z)*fall
+        lid.y=min(y,y+(-.101+.008*(ex/.016)**2-y)*fall)
+    cheek=math.exp(-((abs(x)-.042)/.025)**2-((z-1.654)/.024)**2)
+    mouth=math.exp(-((abs(x)-.025)/.014)**2-((z-1.617)/.015)**2)
+    delta=smile.data[v.index].co
+    delta.z+=.0036*cheek+.0055*mouth
+    delta.y-=.0021*cheek
+    delta.x+=math.copysign(.0027*mouth,x)
 # Export a single shared skeleton, both outfit sets, compact embedded textures.
 bpy.ops.object.select_all(action='DESELECT');rig.select_set(True)
 for o in final:o.select_set(True)

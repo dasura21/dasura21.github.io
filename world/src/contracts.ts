@@ -2,7 +2,7 @@ import type { RoadVehicle } from './traffic.ts';
 import type { Object3D, Vector3 } from 'three';
 
 // First block: a single ground level. Metres, +Y up, +X east, -Z north.
-export interface CollisionBox { center: [number, number, number]; half: [number, number, number]; dynamic?: boolean }
+export interface CollisionBox { center: [number, number, number]; half: [number, number, number]; dynamic?: boolean; tread?:boolean }
 export interface Exhibit { id: string; title: string; subtitle: string; body: string; position: [number, number, number]; link?: string; linkLabel?: string }
 export interface WorldView {
   colliders: CollisionBox[];

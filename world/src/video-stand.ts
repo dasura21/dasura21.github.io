@@ -6,10 +6,10 @@ export function createVideoStand(scene:THREE.Scene,video?:HTMLVideoElement){
   const metal=new THREE.MeshStandardMaterial({color:0x17232c,metalness:.7,roughness:.3});
   const light=new THREE.MeshBasicMaterial({color:0x79f8ff,toneMapped:false});
   function box(w:number,h:number,d:number,y:number,material:THREE.Material){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);mesh.position.y=y;mesh.castShadow=true;root.add(mesh);return mesh;}
-  box(2.2,.15,1.0,.075,metal);box(.6,1.1,.45,.65,metal);box(4.9,2.9,.3,2,metal);
+  box(2.2,.15,1.0,.075,metal);box(.6,.48,.37,.38,metal);box(4.9,2.9,.3,2,metal);
   const strip=box(4.72,.035,.33,3.4,light);strip.name='Video stand LED frame';
   const screenMaterial=new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false});
-  const screen=new THREE.Mesh(new THREE.PlaneGeometry(4.6,4.6*9/16),screenMaterial);screen.position.set(0,2,.158);root.add(screen);
+  const screen=new THREE.Mesh(new THREE.PlaneGeometry(4.6,4.6*9/16),screenMaterial);screen.position.set(0,2,.161);root.add(screen);
   let poster:THREE.Texture|undefined,texture:THREE.VideoTexture|undefined;
   if(video){
     poster=new THREE.TextureLoader().load(new URL('../media/dasurago-demo-poster.png',document.baseURI).href);poster.colorSpace=THREE.SRGBColorSpace;

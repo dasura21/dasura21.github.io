@@ -54,8 +54,8 @@ test('exported vehicle proportions and hinged doors fit the bounded shared fleet
   const resources=batches.map(mesh=>[mesh.geometry,mesh.material,mesh.instanceMatrix]);
   const matrix=new THREE.Matrix4(),point=new THREE.Vector3();
   const extents=new Map(batches.map(mesh=>{mesh.getMatrixAt(0,matrix);return [mesh,new THREE.Vector3().setFromMatrixScale(matrix)];}));
-  let opened=false;
-  for(const position of [new THREE.Vector3(38,0,5.55),new THREE.Vector3(48,0,5.6),new THREE.Vector3(100,0,5)]){
+  const opened=new Set<string>();
+  for(const position of [...VEHICLE_DISPLAYS.map(v=>new THREE.Vector3(v.x+v.entryOffset,0,5.55)),new THREE.Vector3(100,0,5)]){
     for(let i=0;i<120;i++)traffic.update(i/60,1/60,position);
     for(const mesh of batches){
       if(mesh.name.startsWith('Wacker Drive'))continue;
@@ -72,7 +72,7 @@ test('exported vehicle proportions and hinged doors fit the bounded shared fleet
       for(let d=0;d<VEHICLE_DISPLAYS.length;d++){
         const display=VEHICLE_DISPLAYS[d];if(!mesh.name.startsWith(display.kind))continue;
         mesh.getMatrixAt(mesh.count-1,matrix);
-        if(mesh.name.includes('Door')&&Math.abs(matrix.elements[0])>.05)opened=true;
+        if(mesh.name.includes('Door')&&Math.abs(matrix.elements[0])>.05)opened.add(display.kind);
         const p=mesh.geometry.attributes.position;
         for(let i=0;i<p.count;i++){
           point.fromBufferAttribute(p,i).applyMatrix4(matrix);
@@ -84,7 +84,7 @@ test('exported vehicle proportions and hinged doors fit the bounded shared fleet
     }
     assert.deepEqual(batches.map(mesh=>[mesh.geometry,mesh.material,mesh.instanceMatrix]),resources);
   }
-  assert.ok(opened,'nearby parked doors never opened');
+  assert.deepEqual([...opened].sort(),['cybertruck','semi'],'both door mechanisms should open');
   traffic.dispose();
 });
 

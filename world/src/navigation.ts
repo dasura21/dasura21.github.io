@@ -1,7 +1,8 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
 import { RAIL_LINES, sampleRail } from './transit.ts';
-import { footRoute, type Point } from './missions.ts';
-import type { Exhibit } from './contracts.ts';
+import {createGroundGuide} from './wayfinding.ts';
+import type { Point } from './missions.ts';
+import type { Exhibit, CollisionBox } from './contracts.ts';
 
 const TAU=Math.PI*2;
 function circle(g:CanvasRenderingContext2D,x:number,z:number,r:number,color:string){
@@ -12,14 +13,15 @@ export function location(p:Point){
   if(p.z<-10&&p.z>-50)return Math.abs(p.x-31)<7?'Wabash Bridge':'Chicago River';
   if(p.x< -98&&p.x> -158)return 'West Market';
   if(p.x>150&&p.x<275)return 'Launch Harbor';
-  if(p.z<=-50)return p.x>10&&p.x<27?'River Steps':'North Bank';
+  if(p.z<=-50)return p.x>10&&p.x<29?'River Steps':'North Bank';
   if(p.x<-18&&p.x>-30)return 'Chicago Station';
   if(p.x>35&&p.x<52)return 'Jackson Station';
   if(p.x>=52&&p.x<65)return 'State–Lake';
   return 'The Riverwalk';
 }
-export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibits:Exhibit[],unseen:(id:string)=>boolean){
+export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibits:Exhibit[],colliders:CollisionBox[],unseen:(id:string)=>boolean){
   const g=canvas.getContext('2d')!;
+  const footRoute=createGroundGuide(colliders);
   const dest=new Vector3(),railPoint=new Vector3(),tangent=new Vector3();
   const value=pin.querySelector('span')!;
   const arrow=pin.querySelector('svg')!;
@@ -41,7 +43,7 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
       const y=behind?innerHeight*.47:MathUtils.clamp((.5-.5*dest.y)*innerHeight,top,innerHeight*.66);
       pin.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-50%)';
       arrow.style.transform='rotate('+(off?(behind||Math.abs(dest.x)>.88?side*90:dest.y>0?0:180):180)+'deg)';
-      pin.hidden=dist<2.8&&mode==='foot';
+      pin.hidden=dist<2.8&&mode==='foot'&&route===goal;
     }
     if(time-last<1/20)return;
     last=time;

@@ -3,9 +3,9 @@ import type {CollisionBox,Exhibit} from './contracts';
 import {createWayfindingSign} from './signage.ts';
 
 export const RESEARCH_EXHIBIT:Exhibit={
-  id:'research',title:'Research, with a feedback loop.',subtitle:'04 / STATE–LAKE · UNDERGRADUATE RESEARCH',
-  body:'At UIC, I analyze rheometer data to understand how non-Newtonian materials respond to flow. My work connects Python analysis, repeatability checks, transient response and careful questions about sample preparation. What excites me next is a laboratory that learns: robots handle repeatable experiments, simulations predict what to try, and real measurements continually correct the models. Scientists set the questions and decide what counts as convincing evidence. This pavilion imagines that closed loop—hypothesize, simulate, measure, update.',
-  position:[58,0,.6],link:'../projects/research/index.html',linkLabel:'My research and the future of the lab',
+  id:'research',title:'The automated lab',subtitle:'04 / STATE–LAKE · UNDERGRADUATE RESEARCH',
+  body:'At UIC, I use Python to analyze how non-Newtonian materials flow. In this vision for 2047, the lab robot repeats a measurement, a simulation predicts what should happen next, and the data tells us where the prediction went wrong.',
+  position:[58,0,.6],link:'../projects/research/index.html',linkLabel:'Read the research',
 };
 
 /** Enclosed benchtop demonstration of a future lab, rather than live lab data. */
@@ -22,7 +22,7 @@ export function createResearchLab(scene:THREE.Scene){
   };
   part(cube,white,[0,4.15,0],[10,.25,4.2]);part(cube,purple,[0,4.3,2.06],[9.8,.045,.07]);
   for(const x of [-4.6,4.6]){part(cube,dark,[x,2.02,-1.6],[.16,4.04,.16]);part(cube,white,[x,.02,-1.6],[.4,.04,.4]);}
-  const title=createWayfindingSign('STATE / LAKE','RESEARCH / AUTONOMOUS LABS',8.8,'#c3a2ff');title.position.set(0,3.55,2.12);root.add(title);
+  const title=createWayfindingSign('STATE / LAKE','RESEARCH   /   AUTONOMOUS LABS',4.36,'#c3a2ff');title.position.set(0,3.61,.58);root.add(title);
   part(cube,dark,[0,.56,0],[7.8,1.12,2.3]);part(cube,white,[0,1.17,0],[8,.1,2.45]);
   part(cube,glass,[0,2.0,1.14],[8,1.55,.025]);
   for(const x of [-3.8,3.8])part(cube,glass,[x,2,0],[.025,1.55,2.3]);

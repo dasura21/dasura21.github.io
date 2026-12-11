@@ -1,7 +1,67 @@
 import * as THREE from 'three';
 import {gaitParameters,footPath,softMinimum,ease,WALK_DUTY,RUN_DUTY,WALK_STRIDE,RUN_STRIDE} from './gait.ts';
 
-export interface AvatarMotion { travelX?:number;travelZ?:number;acceleration:number;turnRate:number;lookAhead?:number;grounded?:boolean;verticalVelocity?:number;preparation?:number;airTime?:number;heightAboveGround?:number}
+import type {Footing} from './footing.ts';
+export interface AvatarMotion { footing?:Footing; travelX?:number;travelZ?:number;acceleration:number;turnRate:number;lookAhead?:number;grounded?:boolean;verticalVelocity?:number;preparation?:number;airTime?:number;heightAboveGround?:number}
+
+// Low-frequency tailoring stays in bind coordinates. It follows the garment
+// when skinned and complements the much finer Blender weave normals.
+function tailor(m:THREE.MeshStandardMaterial,storm:{value:number}){
+  const cloth=/Fleece warm|Rain shell|Charcoal woven/.test(m.name);
+  const hair=/hair/.test(m.name),skin=m.name==='Skin warm natural';
+  const reflect=m.name==='Shell taped seams';
+  const fade=m.name==='Sandy blonde hair';
+  if(!cloth&&!hair&&!skin&&!reflect)return;
+  m.customProgramCacheKey=()=>cloth?'outerwear':fade?'hairFade':hair?'blond': skin?'skin':'reflective';
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.rainLight=storm;
+    shader.vertexShader='varying vec3 vRestBody;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n vRestBody=position;');
+    shader.fragmentShader='varying vec3 vRestBody; uniform float rainLight;\n'+shader.fragmentShader;
+    if(fade)shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      // Blend peach stubble into individual blonde fibres before the
+      // silhouette breaks into cards. Brows have their own strip at v=.015.
+      if(vMapUv.y>.065){
+        float height=1.-vMapUv.y;
+        vec3 fuzz=fract(vRestBody*vec3(392.3,622.7,387.5));
+        float grain=fract(dot(fuzz,fuzz.yzx+2.67)*21.87)-.5;
+        float blend=smoothstep(.05,.55,height+.034*grain);
+        vec3 stubble=mix(vec3(.439,.199,.132),vec3(.16,.091,.047),smoothstep(.06,.32,height));
+        diffuseColor.rgb=mix(stubble,diffuseColor.rgb*.87,blend)*(1.+.08*grain);
+      }
+    `);
+    else if(hair)shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      diffuseColor.rgb*=mix(vec3(.75,.74,.76),vec3(.88,.87,.88),smoothstep(1.78,1.856,vRestBody.y));
+    `);
+    if(cloth)shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec3 q=vRestBody;
+      float cuff=sin(q.y*107.+q.z*27.+q.x*48.);
+      float bend=sin(q.y*80.+q.x*12.+q.z*61.+cuff*.85);
+      float waist=1.-smoothstep(.025,.139,abs(q.y-1.047));
+      float knee=1.-smoothstep(.013,.19,abs(q.y-.52));
+      float elbows=smoothstep(.173,.244,abs(q.x))*(1.-smoothstep(.04,.18,abs(q.y-1.15)));
+      float fold=max(max(knee,waist),elbows);
+      float wrinkle=.18*fold*bend+.049*sin(q.y*33.+q.z*28.+q.x*72.+cuff*.42);
+      float ao=(1.-smoothstep(.012,.080,abs(q.y-.944)))*step(q.y,.945);
+      float inseam=step(q.y,.94)*(1.-smoothstep(.02,.105,abs(q.x)));
+      float jacket=step(.946,q.y);
+      float armhole=jacket*smoothstep(1.,1.34,q.y)*(1.-smoothstep(.01,.057,abs(abs(q.x)-.192)));
+      diffuseColor.rgb*=1.+wrinkle-.36*ao-.27*inseam-.28*armhole;
+    `);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      vec3 viewDir=normalize(vViewPosition);
+      float facing=clamp(dot(viewDir,normal),0.,1.);
+      float edge=pow(1.-facing,2.4);
+      vec3 skyBounce=mix(vec3(1.,.83,.62),vec3(.34,.67,1.),rainLight);
+      vec3 neonRim=mix(vec3(1.,.60,.29),mix(vec3(.035,.55,1.28),vec3(1.,.207,.37),smoothstep(-.56,.64,normal.x)),rainLight);
+      float rimWeight=edge*(.48+.52*max(0.,normal.y));
+      ${hair?`totalEmissiveRadiance+=skyBounce*diffuseColor.rgb*.205+neonRim*rimWeight*.061;`:
+        skin?`totalEmissiveRadiance+=diffuseColor.rgb*vec3(.185,.161,.15)*(.89+.28*normal.y)+neonRim*rimWeight*.051;`:
+        reflect?`totalEmissiveRadiance+=mix(skyBounce,neonRim,.41)*(.28+.47*edge);`:
+        `totalEmissiveRadiance+=neonRim*rimWeight*(.128+.24*rainLight)+skyBounce*diffuseColor.rgb*.09;`}
+    `);
+  };
+}
 
 /** Consumes one loaded Blender character; both outfits share anatomy and rig. */
 export function createAvatar(template: THREE.Group) {
@@ -19,6 +79,17 @@ export function createAvatar(template: THREE.Group) {
   const ankles = [bone('Ankle_R'), bone('Ankle_L')];
   const shoulders = [bone('Shoulder_R'), bone('Shoulder_L')];
   const elbows = [bone('Elbow_R'), bone('Elbow_L')];
+  const wrists = [bone('Wrist_R'), bone('Wrist_L')];
+  const rainLight={value:0};
+  const face=root.getObjectByName('Common__Skin_warm_natural') as THREE.SkinnedMesh;
+  const keys=face.morphTargetDictionary,expression=face.morphTargetInfluences;
+  // Use a quick close and slower release, with irregular intervals. Derive
+  // these from simulation time so pausing, the studio and replays agree.
+  const blinkAt=(s:number)=>{
+    const t=s%17;
+    const age=t-(t>=14.32?14.32:t>=9.74?9.74:t>=6.55?6.55:t>=6.2?6.2:2.05);
+    return age>=0&&age<.184?ease(age/.062)*ease((.184-age)/.116):0;
+  };
   const pelvisHeight = pelvis.position.y,pelvisForward=pelvis.position.z,pelvisSide=pelvis.position.x;
   const fleece: THREE.Object3D[] = [], shell: THREE.Object3D[] = [];
   const geometry = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
@@ -32,12 +103,14 @@ export function createAvatar(template: THREE.Group) {
     if (node instanceof THREE.SkinnedMesh) { node.frustumCulled = false; skeletons.add(node.skeleton); }
     geometry.add(node.geometry);
     for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+      if(!materials.has(material)&&material instanceof THREE.MeshStandardMaterial)tailor(material,rainLight);
       materials.add(material);
       for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
     }
   });
   if (!fleece.length || !shell.length) throw new Error('Character is missing a weather outfit');
   const setStorm = (storm: boolean) => {
+    rainLight.value=storm?1:0;
     fleece.forEach(node => { node.visible = !storm; });
     shell.forEach(node => { node.visible = storm; });
   };
@@ -70,7 +143,7 @@ export function createAvatar(template: THREE.Group) {
     resumeAge=1;poseReady=false;
   };
   return {
-    root, setStorm,reset,
+    root, setStorm,reset,solePivots:lastPivot,
     gesture(){gestureTime=0;},
     get phase(){return phase;},
     animate(time: number, speed: number, traveledDistance?: number, motion?: AvatarMotion) {
@@ -157,7 +230,7 @@ export function createAvatar(template: THREE.Group) {
       let height=pelvisHeight-.002+THREE.MathUtils.lerp(walkY,runY,running)*gait
         +Math.sin(time*1.8)*(1-gait)*.0007-(motion?.preparation??0)*.075-landing;
       const desiredHeight=height;
-      const air=grounded?0:ease((motion?.airTime??0)/.10)*ease((motion?.heightAboveGround??.5)/.18);
+      const air=grounded?0:ease((motion?.airTime??0)/.10)*ease((motion?.heightAboveGround??.5)/.34);
       for (let i = 0; i < 2; i++) {
         const cycle = (phase + i * .5) % 1;
         const path=footPath(cycle,duty,stride*stepScale,running);
@@ -246,13 +319,21 @@ export function createAvatar(template: THREE.Group) {
         // body yaw and the actual restart/stop target, before solving the leg.
         localContact.set(hips[i].position.x+foot.lateral+pelvis.position.x-pelvisSide+Math.sin(foot.yaw)*soleZ,
           0,foot.z+pelvis.position.z+Math.cos(foot.yaw)*soleZ).applyAxisAngle(yAxis,root.rotation.y).add(root.position);
+        if(motion?.footing){
+          const x=localContact.x,z0=localContact.z;
+          motion.footing.adjust(localContact,root.position);
+          const dx=localContact.x-x,dz=localContact.z-z0;
+          const c=Math.cos(root.rotation.y),s=Math.sin(root.rotation.y);
+          foot.lateral+=dx*c-dz*s;
+          foot.z+=dx*s+dz*c;
+        }
         const correcting=earlyRelease[i]||Math.abs(motion?.turnRate??0)>.1||settling||resumeAge<.20||Math.abs(motion?.acceleration??0)>.65;
         const pivotSpeed=poseReady&&dt>0?Math.hypot(localContact.x-lastPivot[i].x,localContact.z-lastPivot[i].z)/dt:0;
         const targetClearance=correcting&&!locked[i]&&grounded?Math.min(.050,Math.max(0,pivotSpeed-.2)*.028):0;
         correctiveLift[i]=THREE.MathUtils.damp(correctiveLift[i],targetClearance,targetClearance>correctiveLift[i]?60:26,dt);
         const contactWeight=planted&&locked[i]?0:ease((1-cycle)/.016);
         foot.height=Math.max(foot.height,ankleHeight+correctiveLift[i]*contactWeight);
-        lastPivot[i].copy(localContact);
+        lastPivot[i].copy(localContact);lastPivot[i].y+=foot.height-ankleHeight;
         // Solve pelvis height BEFORE IK. Keeping a small extension reserve
         // prevents the straight-knee singularity and repeated reach-clamp snaps.
         const extension=THREE.MathUtils.lerp(upper+lower-.00005,.864-.004*running,gait);
@@ -293,6 +374,9 @@ export function createAvatar(template: THREE.Group) {
       // The hands trail the trunk on a turn, with a small inward sweep.
       const idle=1-gait;
       const breathe=Math.sin(time*2.05)*idle;
+      const restShift=Math.sin(time*.81+.5)*idle;
+      spine.rotation.y+=.024*breathe-.028*idle;
+      spine.rotation.z+=.018*restShift+.013*idle;
       head.rotation.y=gaze*.55;
       head.rotation.x=-spine.rotation.x*.74+.017*breathe+landing*.28;
       head.rotation.z=turnLean*.45-spine.rotation.z*.22;
@@ -300,15 +384,25 @@ export function createAvatar(template: THREE.Group) {
         const sign=side===0?-1:1;
         const swing=Math.sin((phase+side*.5)*Math.PI*2+Math.PI/2-.16);
         shoulders[side].rotation.y=sign*gait*(.045+.12*running)*(1-swing)*.5-turnLean*.75;
-        shoulders[side].rotation.z+=sign*(.025*idle+.007*breathe+.05*air);
-        elbows[side].rotation.x-=.07*idle+.09*air;
+        shoulders[side].rotation.z+=sign*(-.025*idle+.009*breathe+.05*air);
+        shoulders[side].rotation.x+=idle*(.167+.058*sign)+.028*restShift;
+        elbows[side].rotation.x-=(.14+.056*sign)*idle+.09*air;
+        wrists[side].rotation.set(.128*idle-.084*gait*swing+.079*running,sign*(.16+.13*gait+.12*running),sign*(.049+.017*breathe-.059*running));
+
       }
       gestureTime+=dt;
+      if(keys&&expression){
+        expression[keys.Blink]=blinkAt(time);
+        expression[keys.Grip]=.03+.08*gait+.80*gait*running;
+        expression[keys.Smile]=.13+.09*idle+.74*ease(gestureTime/.29)*ease((1.7-gestureTime)/.63);
+      }
       if(gestureTime<1.05){
         const reach=ease(gestureTime/.32)*ease((1.05-gestureTime)/.39)*(1-.85*gait);
         shoulders[0].rotation.x-=reach*1.00;
         shoulders[0].rotation.z-=reach*.22;
         elbows[0].rotation.x-=reach*(.75+.13*Math.sin(gestureTime*12));
+        wrists[0].rotation.z+=reach*Math.sin(gestureTime*17)*.38;
+        wrists[0].rotation.y-=reach*.66;
         head.rotation.x+=reach*.12;
         spine.rotation.y+=reach*.14;
       }

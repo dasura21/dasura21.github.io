@@ -6,7 +6,7 @@ import { railLength, sampleRail } from './transit.ts';
 // also leave clearance for the six piers along the edge of the channel.
 export const TAXI_ROUTES=[
   {centerX:-34,centerZ:-29.2,halfStraight:46,radius:5.7,height:-.55,offset:87,speed:5.3},
-  {centerX:72,centerZ:-29.2,halfStraight:23,radius:5.7,height:-.55,offset:9,speed:4.6}
+  {centerX:70,centerZ:-29.2,halfStraight:18.4,radius:5.7,height:-.55,offset:9,speed:4.6}
 ] as const;
 export function taxiPosition(index:number,time:number,out=new THREE.Vector3(),tangent=new THREE.Vector3()){
   const line=TAXI_ROUTES[index];
@@ -47,10 +47,20 @@ export function createRiverTaxis(scene:THREE.Scene){
       for(let n=-2;n<=2;n++)add('block',silver,0,2.699,n*1.01-.44,1.97,.012,.032,0,0,0,base);
       add('rod',silver,0,2.85,-1.79,.082,.45,.082,0,0,0,base);
       add('rod',ivory,0,3.086,-1.79,.44,.12,.44,0,0,0,base);
+      // Recessed stern hatch, transom lights and a glazed saloon.
+      add('block',navy,0,1.61,-3.72,2.35,1.43,.05,0,0,0,base);
+      add('block',paint,0,1.56,-3.76,.82,1.54,.052,0,0,0,base);
+      add('round',windowTint,0,1.87,-3.79,.63,.68,.036,0,0,0,base);
+      add('block',silver,.26,1.38,-3.82,.16,.047,.052,0,0,0,base);
+      add('light',0xffedc1,0,2.33,-3.8,1.93,.037,.066,0,0,0,base,1.2+storm);
       // Angled wheelhouse glazing and the bow spray rail.
       add('round',navy,0,1.63,2.98,2.34,1.38,.161,-.35,0,0,base);
       add('block',silver,0,1.68,3.092,.066,1.32,.096,-.35,0,0,base);
       for(const s of [-1,1]){
+        add('block',0x345762,s*.807,1.866,-3.751,.68,.81,.043,0,0,0,base);
+        add('block',silver,s*.82,1.866,-3.78,.026,.83,.04,0,0,0,base);
+        add('light',0xff4640,s*1.044,.831,-3.886,.31,.11,.064,0,0,0,base,1.72);
+        glow(0xff5440,s*1.044,.831,-3.94,1.05,.69,.61,base);
         add('round',paint,s*1.30,.97,-.41,.151,.49,6.07,0,0,0,base);
         add('light',0x56f7ff,s*1.409,1.15,-.38,.025,.049,5.84,0,0,0,base,1+storm);
         add('light',0xffd98c,s*1.333,2.235,-.375,.03,.047,5.91,0,0,0,base,.71+storm*.5);
@@ -100,16 +110,22 @@ export class RiverTour {
   update(camera:THREE.PerspectiveCamera,time:number){
     if(!this.active)return;
     taxiPosition(this.index,time,this.focus,this.course);
-    const side=1.55;
     if(this.deck){
       this.eye.copy(this.focus).addScaledVector(this.course,3.52);this.eye.y+=2.09;
       taxiPosition(this.index,time+2,this.focus,this.course);
       this.focus.y+=2.45;
     }else{
-      // Follow the curve instead of cutting across the corner toward a pier.
-      taxiPosition(this.index,time-(camera.aspect<.77?2.5:2.1),this.eye,this.course);
+      // Hold the stern in frame. As the boat turns, trade a little distance
+      // for height so the camera stays on the river side of the Blue piers.
+      const portrait=THREE.MathUtils.smoothstep(1/camera.aspect,1.04,2.15);
+      const reach=10.65+portrait*3,side=1.45-portrait*1.35;
+      const limit=this.course.z>0?-40.35:-19.65;
+      const straight=Math.abs(this.course.z)<.01?reach:Math.min(reach,(this.focus.z-limit-side*this.course.x)/this.course.z);
+      this.eye.copy(this.focus).addScaledVector(this.course,-straight);
       this.eye.x+=this.course.z*side;this.eye.z-=this.course.x*side;
-      this.eye.y+=4.9;this.focus.y+=1.9;
+      const rise=THREE.MathUtils.smoothstep(reach-straight,0,5);
+      this.eye.y+=5.1+rise*(3.8+portrait*2);
+      this.focus.y+=1.62;
     }
     camera.position.copy(this.eye);camera.lookAt(this.focus);
   }

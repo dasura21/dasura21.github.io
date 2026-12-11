@@ -3,6 +3,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { movementVector, type MoveInput } from './input.ts';
 
+import { RAIL_LINES, TUNNEL_RADIUS } from './transit.ts';
+
+const LOWEST_EYE = Math.max(...RAIL_LINES.map(r=>r.height)) + 1.45 + TUNNEL_RADIUS + .34;
 // The river corridor keeps the lens above the rail tubes and clear of both banks.
 export const SURVEY_LEVELS = [36, 58, 82] as const;
 const clamp = MathUtils.clamp;
@@ -67,7 +70,7 @@ export class SurveyFlight {
       const k=Math.exp(-response*dt);
       for(const axis of ['x','z'] as const){
         const offset=this.position[axis]-target[axis];
-        const rate=clamp(this.velocity[axis],-4,4)+response*offset;
+        const rate=this.velocity[axis]+response*offset;
         this.position[axis]=target[axis]+(offset+rate*dt)*k;
         this.velocity[axis]=(this.velocity[axis]-response*rate*dt)*k;
       }
@@ -92,10 +95,16 @@ export class SurveyFlight {
     this.position.z=clamp(this.position.z,-47,-14);
     const climb = SURVEY_LEVELS[this.level] - this.position.y;
     const maxClimb=8-load*2;
-    const dy=clamp(climb,-maxClimb*dt,maxClimb*dt);
-    this.position.y+=dy;
     if(dt>0){
-      this.velocity.y=MathUtils.damp(this.velocity.y,dy/dt,8,dt);
+      // Ease into a climb and flare before the destination. A reversal keeps
+      // momentum rather than changing the sign of the climb rate in one tick.
+      const desired=clamp(climb*3.8,-maxClimb,maxClimb);
+      const vy=this.velocity.y;
+      this.velocity.y=MathUtils.damp(vy,desired,10,dt);
+      const dy=desired*dt+(vy-this.velocity.y)/10;
+      if((Math.abs(climb)<.002&&Math.abs(this.velocity.y)<.04)||(dy*climb>0&&Math.abs(dy)>=Math.abs(climb))){
+        this.position.y=SURVEY_LEVELS[this.level];this.velocity.y=0;
+      }else this.position.y+=dy;
       this.acceleration.x=MathUtils.damp(this.acceleration.x,clamp((this.velocity.x-oldX)/dt,-35,35),7,dt);
       this.acceleration.z=MathUtils.damp(this.acceleration.z,clamp((this.velocity.z-oldZ)/dt,-35,35),7,dt);
     }
@@ -114,9 +123,11 @@ export class SurveyFlight {
     this.attitude.y=heading;
     // Express the boom in camera space so the aircraft never leaves the
     // frame when banking. Keep the near plane above the highest tube.
-    camera.rotation.set(-this.smoothPitch,heading,assist.reduced?0:this.attitude.z*.09,'YXZ');
-    const boomDistance=camera.aspect<.75?7.1:5.7;
-    this.boom.set(0,.78,boomDistance+(assist.reduced?0:Math.min(.55,this.speed*.025))).applyQuaternion(camera.quaternion);
+    const distance=(camera.aspect<.75?7.1:5.7)+(assist.reduced?0:Math.min(.55,this.speed*.025));
+    const floor=assist.locked?Math.max(LOWEST_EYE,this.position.y-2.4):LOWEST_EYE;
+    const minPitch=Math.asin(clamp((floor-this.position.y)/Math.hypot(.78,distance),-.99,.99))-Math.atan2(.78,distance);
+    camera.rotation.set(-Math.max(this.smoothPitch,minPitch),heading,assist.reduced?0:this.attitude.z*.09,'YXZ');
+    this.boom.set(0,.78,distance).applyQuaternion(camera.quaternion);
     camera.position.copy(this.position).add(this.boom);
   }
 

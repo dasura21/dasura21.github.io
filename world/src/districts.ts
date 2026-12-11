@@ -4,7 +4,7 @@ import {createWayfindingSign} from './signage.ts';
 import {LAUNCH_CYCLE, LAUNCH_SITE, launchPose, stageSeparation} from './launch.ts';
 
 type Triple=[number,number,number];
-type Obstacle=(at:Triple,size:Triple,camera?:boolean)=>void;
+type Obstacle=(at:Triple,size:Triple,camera?:boolean,tread?:boolean)=>void;
 const charcoal=0x17282e,bronze=0x8f6448,linen=0xffedc9,brass=0xe49a53,teal=0x1d715f,
   rose=0xd74b3e,navy=0x295167,slate=0x475763,blue=0x56e2ff;
 function sign(scene:THREE.Object3D,text:string,sub:string,width:number,x:number,y:number,z:number,yaw:number){
@@ -39,11 +39,16 @@ export function createDestinations(scene:THREE.Scene,obstacle:Obstacle){
       add('block',stripe,xx,2.945,z-.19*s,.46,.078,3.34,-.148*s);
       add('block',stripe,xx,2.59,z-1.817*s,.46,.265,.085);
     }
+    for(const side of [-1,1]){
+      add('block',bronze,x+side*2.19,2.941,z-.18*s,.12,.124,3.49,-.148*s);
+      strut(brass,[x+side*2.23,2.17,z-.96*s],[x+side*2.23,2.62,z-1.74*s],.047);
+    }
     add('light',linen,x,2.58,z-1.52*s,4.88,.06,.085,0,0,0,undefined,1.9);
     add('light',0xffbc60,x,.207,z-1.07*s,4.65,.046,.04);
     add('block',bronze,x,2,z+.547*s,4.42,.099,.54);
-    for(let k=-6;k<=6;k++)add('rod',fruit[(k+index+6)%6],x+k*.301,2.181,z+.49*s,.183,.29,.18);
+    for(let k=-6;k<=6;k++)if(Math.abs(k)>1||index===1||index===4)add('rod',fruit[(k+index+6)%6],x+k*.301,2.181,z+.49*s,.183,.29,.18);
     for(let crate=-1;crate<=1;crate++){
+      if(crate===0&&index!==1&&index!==4)continue;
       const cx=x+crate*1.48,cz=z-.5*s;
       add('block',0xc69359,cx,1.205,cz,1.37,.15,.97);
       add('block',0xb57944,cx,1.315,cz-.45*s,1.37,.075,.057);
@@ -59,8 +64,8 @@ export function createDestinations(scene:THREE.Scene,obstacle:Obstacle){
     obstacle([x,1.48,z],[4.72,2.96,2.21]);
     obstacle([x,2.76,z-.37*s],[5,.5,3.06]);
   }
-  for(const x of [-106,-115,-123,-131,-140,-148,-154]){
-    const curve=(t:number)=>4.15+1.11*(2*t-1)**2;
+  for(const x of [-106,-114,-134,-140,-148,-154]){
+    const curve=(t:number)=>3.56+.86*(2*t-1)**2;
     for(const z of [-5.13,5.13]){
       add('rod',charcoal,x,2.7,z,.114,5.42,.114);
       add('rod',bronze,x,.28,z,.26,.57,.26);
@@ -112,7 +117,7 @@ export function createDestinations(scene:THREE.Scene,obstacle:Obstacle){
     harbor.add('block',bronze,xx,h-.07,-1.6,1.74,.125,9.86);
     harbor.add('light',0xffc767,xx+.877,h-.16,-1.6,.025,.038,9.79);
     for(let k=-4;k<=4;k++)harbor.add('block',0xdb9955,xx,h+.014,-1.59+k*1.05,1.58,.028,1.014);
-    obstacle([xx,h/2,-1.6],[1.72,h,10]);
+    obstacle([xx,h/2,-1.6],[1.72,h,10],true,true);
   }
   for(const xx of [155.5,165.9]){
     harbor.add('rod',slate,xx,2.8,4.52,.22,5.6,.22);
@@ -165,11 +170,13 @@ export class HarborCamera {
   }
   update(camera:THREE.PerspectiveCamera,time:number,reduced:boolean){
     const stage=launchPose(time),split=stageSeparation(time);
-    const angle=this.wide?-.23:.26+(reduced?0:.08*Math.sin(time*TAU/LAUNCH_CYCLE));
-    this.focus.set(LAUNCH_SITE.x+stage.drift+32*split,stage.height+25+39*split,LAUNCH_SITE.z+8-9*split);
+    const angle=this.wide?-.115:.26+(reduced?0:.08*Math.sin(time*TAU/LAUNCH_CYCLE));
+    // 28 m booster and 40 m spacecraft. Compensate for the perspective
+    // difference between a closer booster and the receding upper stage.
+    this.focus.set(LAUNCH_SITE.x+stage.drift+32*split,stage.height+34+25*split,LAUNCH_SITE.z+8-9*split);
     const lift=THREE.MathUtils.smoothstep(stage.height,8,70);
-    const distance=(this.wide?128:69)+split*101+(camera.aspect<.76?42:0);
-    camera.position.set(this.focus.x-Math.cos(angle)*distance,Math.max(this.wide?22:9,this.focus.y-21+lift*29),
+    const distance=(this.wide?151:106)+split*117+Math.max(0,.82-camera.aspect)*102;
+    camera.position.set(this.focus.x-Math.cos(angle)*distance,Math.max(this.wide?25:11,this.focus.y-28+lift*31),
       this.focus.z+Math.sin(angle)*Math.min(distance,78));
     camera.lookAt(this.focus);
   }

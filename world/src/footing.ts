@@ -1,0 +1,40 @@
+import {MathUtils,type Vector3} from 'three';
+import type {CollisionBox} from './contracts.ts';
+
+// Render surfaces include a limestone or wood cap and are slightly higher
+// than the simplified Rapier support. Never feed pose corrections to Rapier.
+export function pavingHeight(x:number,z:number){
+  const fromBridge=Math.abs(x-31-132*Math.round((x-31)/132));
+  const gap=Math.max(fromBridge-5.8,Math.abs(z+30)-20.8);
+  return .035-.045*MathUtils.smoothstep(gap,-.34,.29);
+}
+
+export class Footing {
+  private stairs:CollisionBox[]=[];
+  setColliders(boxes:CollisionBox[]){
+    this.stairs=boxes.filter(b=>b.tread);
+  }
+  surface(x:number,z:number,y:number){
+    let h=pavingHeight(x,z);
+    for(const b of this.stairs){
+      const top=b.center[1]+b.half[1];
+      if(top>y+.04||Math.abs(x-b.center[0])>b.half[0]||Math.abs(z-b.center[2])>b.half[2])continue;
+      h=Math.max(h,top+.03);
+    }
+    return h;
+  }
+  // Keep the shoe pivot one toe length outside the next riser. Shorten
+  // the reaching foot along its path; avoid lifting a whole leg up the wall.
+  adjust(p:Vector3,root:Vector3){
+    for(const {center:[x,y,z],half:[w,h,d]} of this.stairs){
+      if(root.y>=y+h+.015||Math.abs(p.x-x)>w+.235||Math.abs(p.z-z)>d+.235)continue;
+      const dx=root.x-x,dz=root.z-z;
+      const alongX=Math.abs(dx)-w>Math.abs(dz)-d;
+      const key=alongX?'x':'z',sign=Math.sign(alongX?dx:dz);
+      const gap=sign*(p[key]-(alongX?x:z))-(alongX?w:d);
+      if(gap>=.235)continue;
+      const stop=.185+.05*Math.exp((gap-.235)/.05);
+      p[key]+=sign*(stop-gap)*(1-MathUtils.smoothstep(root.y,y+h-.06,y+h+.015));
+    }
+  }
+}

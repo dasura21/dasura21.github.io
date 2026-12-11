@@ -1,10 +1,11 @@
+import {createShowroom} from './showroom.ts';
 import { installPostcards } from './postcards';
 import * as THREE from 'three';
 import { RiverSurvey, createSurveyBeacon } from './river-survey';
 import { createSurveyAircraft, SurveyFlight, SURVEY_LEVELS } from './survey-flight';
 import { PlayerInput } from './input';
 import { createWorld } from './world';
-import { createPlayer } from './player';
+import { createPlayer,initPhysics } from './player';
 import { createLens } from './lens.ts';
 import { createAtmosphere } from './atmosphere';
 import { Ambience } from './audio';
@@ -92,6 +93,22 @@ function showError(message:string){$('error-detail').textContent=message;$('erro
 $('retry').addEventListener('click',()=>location.reload());
 
 async function start(){
+  let storage:Storage|undefined;try{storage=localStorage;}catch{}
+  const discovery=createDiscovery(storage);
+  const missions=new Dispatch(storage);
+  const openGuide=()=>{
+    label('guide-progress',discovery.completed+' of '+PROJECT_IDS.length+' projects visited · '+missions.completed+' of '+JOBS.length+' missions complete');
+    $('postcard').hidden=$('show-map').hidden=!playing;
+    label('resume',playing?'Back to the river →':'Back to the title →');
+    guide.showModal();
+    if(playing)syncEnabled();
+  };
+  $('menu-button').addEventListener('click',openGuide);
+  $('controls').addEventListener('click',openGuide);
+  $('resume').addEventListener('click',()=>guide.close());
+  document.querySelectorAll<HTMLButtonElement>('dialog .close').forEach(button=>button.addEventListener('click',()=>button.closest('dialog')!.close()));
+  const guideActions=guide.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLButtonElement>('.settings input,.settings select,[data-exhibit],#reset-discovery');
+  for(const el of guideActions)el.disabled=true;
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
@@ -103,20 +120,23 @@ async function start(){
   installPostcards($<HTMLButtonElement>('postcard'), canvas, () => lens.render(atmosphere.blend),
     () => prefs.storm ? 'After dark · Storm edition' : 'By daylight · Optimistic edition');
   $('load-status').textContent='Loading the city fleet';
-  const assets=await loadWorldAssets((loaded,total)=>$('load-status').textContent=`Loading Blender models · ${loaded} / ${total}`);
+  const [,assets]=await Promise.all([initPhysics(),loadWorldAssets((loaded,total)=>{
+    label('load-status',loaded===total?'Starting the city':'Loading city models · '+loaded+' / '+total);
+  })]);
+  const showroom=createShowroom(renderer,scene,assets);
   const video=$<HTMLVideoElement>('trucking-video');
   const playback=createVideoPlayback(video,message=>$('stand-play').textContent=message);
   const world=createWorld(scene,assets,video);
-  let storage:Storage|undefined;try{storage=localStorage;}catch{}
-  const discovery=createDiscovery(storage);
-  const missions=new Dispatch(storage);
+
   const rail=new RailRide();
   const cruise=new RiverTour();
   const harbor=new HarborCamera();
   const riding=()=>rail.active||cruise.active||harbor.active;
   const updateCrew=createCrew(scene);
+  let district=world.colliders;
+  const withCrew=()=>district.concat(updateCrew.colliders);
   const showOrders=createDispatchScene(scene,missions);
-  const navigate=createNavigation($<HTMLCanvasElement>('map'),$('waypoint'),world.exhibits,id=>discovery.visible(id));
+  const navigate=createNavigation($<HTMLCanvasElement>('map'),$('waypoint'),world.exhibits,world.colliders,id=>discovery.visible(id));
   const titleButton=(id:string,message:string)=>{
     const span=$(id).querySelector('span')!;
     if(span.textContent!==message)span.textContent=message;
@@ -125,8 +145,9 @@ async function start(){
   $('reset-discovery').addEventListener('click',()=>{discovery.reset();guide.close();});
   $('stand-play').addEventListener('click',()=>{playback.toggle();canvas.focus({preventScroll:true});});
   $('load-status').textContent='Preparing David and the walking controls';
-  controller=await createPlayer(scene,camera,world.colliders,world.cameraObstacles,canvas,$('joystick'),$('stick'),assets.character);
+  controller=await createPlayer(scene,camera,withCrew(),world.cameraObstacles,canvas,$('joystick'),$('stick'),assets.character);
   const flight = new SurveyFlight();
+  if(missions.departure)flight.position.copy(missions.departure);
   const survey = new RiverSurvey(), beacon = createSurveyBeacon();
   scene.add(beacon.mesh);
   let surveying=false;
@@ -149,6 +170,7 @@ async function start(){
     canvas.focus({preventScroll:true});
   });
   const {aircraft:surveyAircraft,spin} = createSurveyAircraft();
+  if(flight.position.y)surveyAircraft.position.copy(flight.position);
   scene.add(surveyAircraft);
   const flightInput = new PlayerInput(canvas, $('joystick'), $('stick'));
   flightInput.setSensitivity(prefs.sensitivity);
@@ -249,16 +271,6 @@ async function start(){
   $('rail-switch').addEventListener('click',changeRoute);
   $('rail-camera').addEventListener('click',()=>{if(harbor.active)harbor.wide=!harbor.wide;else if(cruise.active)cruise.deck=!cruise.deck;else rail.facingTrain=!rail.facingTrain;updateControls();});
   addEventListener('blur',clearRun);
-  const openGuide=()=>{
-    label('guide-progress',discovery.completed+' of '+PROJECT_IDS.length+' projects visited · '+missions.completed+' of '+JOBS.length+' missions complete');
-    $('postcard').hidden=$('show-map').hidden=!playing;
-    label('resume',playing?'Back to the river →':'Back to the title →');
-    guide.showModal();syncEnabled();
-  };
-  $('menu-button').addEventListener('click',openGuide);
-  $('controls').addEventListener('click',openGuide);
-  $('resume').addEventListener('click',()=>guide.close());
-  document.querySelectorAll<HTMLButtonElement>('dialog .close').forEach(button=>button.addEventListener('click',()=>button.closest('dialog')!.close()));
   for(const dialog of dialogs)dialog.addEventListener('close',()=>{syncEnabled();focusGame();});
   $('exhibit-back').addEventListener('click',()=>exhibitDialog.close());
   const choose=(id:JobId|null)=>{
@@ -310,11 +322,10 @@ async function start(){
     rail.leave(camera);cruise.leave(camera);harbor.leave(camera);flight.disconnect(camera);
     const interrupted=missions.cancelRace();
     controller.reset(place);nearest=undefined;updateControls();
-    if(!prefs.reduced){
-      const cover=document.createElement('div');
-      cover.className='arrival';document.body.append(cover);
-      cover.addEventListener('animationend',()=>cover.remove(),{once:true});
-    }
+    // Animate the canvas itself. A cancelled or disabled animation cannot
+    // leave an opaque overlay covering the game.
+    if(!prefs.reduced&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      canvas.animate?.([{opacity:.26},{opacity:1}],{duration:430,easing:'ease-out'});
     if(interrupted)announce('Race reset · Return to Pip to start again.');
     else if(place)announce(place.title+' · '+place.detail,1950);
     audio.cue('route');
@@ -323,7 +334,7 @@ async function start(){
     if(guide.open)guide.close();
     const at=flight.active?flight.position:riding()?camera.position:controller.position;
     drawAtlas($<HTMLCanvasElement>('river-map'),at,railTime);
-    label('map-info',missions.job?.id==='relay'&&missions.step?'Travelling to a stop restarts this race.':'Choose a stop to travel there on foot.');
+    label('map-info',missions.job?.id==='relay'&&missions.step?'Travelling to a stop restarts this race.':'Select a stop to travel instantly.');
     const list=$('stops');list.replaceChildren();
     for(const [n,place] of PLACES.entries()){
       const button=document.createElement('button');
@@ -346,18 +357,26 @@ async function start(){
     $('exhibit-title').textContent=item.title;$('exhibit-subtitle').textContent=item.subtitle;$('exhibit-body').textContent=item.body;
     const link=$<HTMLAnchorElement>('exhibit-link');link.hidden=!item.link;
     if(item.link){link.href=item.link;link.textContent=(item.linkLabel||'View the project')+' ↗';}
-    exhibitDialog.showModal();syncEnabled();
+    showroom.open(item.id,prefs.storm,prefs.reduced);
+    exhibitDialog.showModal();exhibitDialog.querySelector('article')!.scrollTop=0;
+    syncEnabled();
     dispatchEvent(new CustomEvent('portfolio:station',{detail:{id:item.id}}));
   };
-  exhibitDialog.addEventListener('close',()=>{if(!exhibitDialog.open)dispatchEvent(new CustomEvent('portfolio:station',{detail:{id:null}}));});
+  exhibitDialog.addEventListener('close',()=>{
+    if(!exhibitDialog.open){
+      showroom.close();
+      dispatchEvent(new CustomEvent('portfolio:station',{detail:{id:null}}));
+    }
+  });
   document.querySelectorAll<HTMLButtonElement>('[data-exhibit]').forEach(button=>button.addEventListener('click',()=>{
     const item=world.exhibits.find(e=>e.id===button.dataset.exhibit);if(item)openExhibit(item);
   }));
   const interact=()=>{
     if(!playing||paused()||riding()||flight.active)return;
+    const target=missions.target?.point;
     if(missions.act(controller.position)){
       audio.cue(missions.job?(missions.step===1?'robot':'link'):'complete');
-      controller.gesture();
+      controller.gesture(target);
       focusGame();
     }else if(nearest)openExhibit(nearest);
   };
@@ -410,6 +429,7 @@ async function start(){
   world.update(0,0,controller.position);controller.update(0,0);
   atmosphere.update(3,0,controller.position);world.setMood(atmosphere.blend);
   lens.render(atmosphere.blend);
+  for(const el of guideActions)el.disabled=false;
   ready=true;$<HTMLButtonElement>('enter').disabled=false;titleButton('enter','Enter the world');
   label('load-status','');
   let previous=performance.now(),time=0,railTime=0,sampleStart=previous,frames=0,totalFrame=0,displayFps=60;
@@ -437,13 +457,18 @@ async function start(){
   renderer.setAnimationLoop((now:number)=>{
     const raw=(now-previous)/1000;previous=now;
     if(!playing||paused()){
+      if(exhibitDialog.open&&!document.hidden&&!contextLost)showroom.update(now);
       playback.setAllowed(exhibitDialog.open&&activeExhibit==='transit'&&!document.hidden&&!contextLost);
       sampleStart=now;totalFrame=frames=0;
       return;
     }
     const dt=Math.min(Math.max(raw,0),.075);
     time+=dt;railTime+=dt*rail.timeScale(railTime,prefs.reduced);
-    world.update(time,dt,controller.position,railTime,riding()?camera.position:flight.active?flight.position:controller.position);controller.setColliders(world.colliders);
+    world.update(time,dt,controller.position,railTime,riding()?camera.position:flight.active?flight.position:controller.position);
+    if(world.colliders!==district){
+      district=world.colliders;
+      controller.setColliders(withCrew());
+    }
     let goal:Point|undefined;
     if(harbor.active){
       harbor.update(camera,time,prefs.reduced);
@@ -463,7 +488,7 @@ async function start(){
       surveyAircraft.rotation.set(flight.attitude.x,flight.attitude.y,flight.attitude.z,'YXZ');
       spin(prefs.reduced?0:time);
       if(missions.job?.kind==='air'){
-        if(missions.fly(flight.position,flight.speed,dt))audio.cue(missions.job?'link':'arrival');
+        if(missions.fly(flight.position,flight.speed,dt,flight.level,flight.verticalSpeed))audio.cue(missions.job?'link':'arrival');
         goal=missions.target?.point;
       }
       if(surveying){

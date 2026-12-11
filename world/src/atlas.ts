@@ -1,15 +1,16 @@
 import {RAIL_LINES,sampleRail} from './transit.ts';
 import {Vector3} from 'three';
+import {STREET_TREES} from './riverwalk.ts';
 import type {Point} from './missions.ts';
 
 export type Place={title:string;detail:string;x:number;z:number;yaw:number;pitch?:number;exhibit?:string};
 export const PLACES:Place[]=[
   {title:'West Market',detail:'Night market',x:-116,z:-.14,yaw:1.55},
-  {title:'Chicago',detail:'Payload drone',exhibit:'drone',x:-23.42,z:4.21,yaw:0,pitch:.04},
-  {title:'LaSalle',detail:'About David',exhibit:'vision',x:0,z:-1.71,yaw:0},
+  {title:'Chicago',detail:'Payload drone',exhibit:'drone',x:-21.87,z:5.76,yaw:-.046,pitch:-.114},
+  {title:'LaSalle',detail:'About David',exhibit:'vision',x:1.45,z:-1.3,yaw:-.054,pitch:-.108},
   {title:'River Steps',detail:'Kinetic garden',x:28,z:-57.4,yaw:1.57},
-  {title:'Jackson',detail:'DasuraGo',exhibit:'transit',x:42.779,z:.12,yaw:0},
-  {title:'State–Lake',detail:'Research lab',exhibit:'research',x:58,z:.44,yaw:0},
+  {title:'Jackson',detail:'DasuraGo',exhibit:'transit',x:45.1,z:2.71,yaw:-.13,pitch:-.127},
+  {title:'State–Lake',detail:'Research lab',exhibit:'research',x:59.32,z:4.32,yaw:-.045,pitch:-.1},
   {title:'Launch Harbor',detail:'Starship lookout',x:158.1,z:-7.02,yaw:-1.26,pitch:-.24},
 ];
 
@@ -39,7 +40,7 @@ export function drawAtlas(canvas:HTMLCanvasElement,at:Point,railTime:number){
     paint('#a1aca8',x-6,-51,12,42);
     paint('#5e696c',x-5,-50,10,40);
   }
-  for(const x of [-157,-130,-83,-56,-43,-30,-15,15,46,59,80,107,134,181]){
+  for(const x of [-157,-130,-83,...STREET_TREES,80,107,134,181]){
     paint('#75977d',x-2,5,4,3);
   }
   const p=new Vector3(),dir=new Vector3();

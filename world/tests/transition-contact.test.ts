@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import {createMotor, createPlayer} from '../src/player.ts';
+import {createWorld} from '../src/world.ts';
 import {loadCharacter} from './load-character.ts';
 
 class InputSurface extends EventTarget {
@@ -105,5 +106,61 @@ test('keyboard turns, reversals, braking and speed changes preserve outsole cont
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);
       else Reflect.deleteProperty(globalThis, name);
     }
+  }
+});
+
+test('landings release tuck before contact and the skinned shoes clear the next stair',async()=>{
+  (await createMotor([])).dispose();
+  const scene=new THREE.Scene(),world=createWorld(scene);
+  const originals=['window','document','Element'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)] as const);
+  const keyboard=new EventTarget(),surface=new InputSurface() as unknown as HTMLCanvasElement;
+  Object.assign(globalThis,{window:keyboard,document:new EventTarget(),Element:InputSurface});
+  const key=(code:string,down:boolean)=>keyboard.dispatchEvent(Object.assign(
+    new Event(down?'keydown':'keyup',{cancelable:true}),{code}));
+  const root=await loadCharacter();
+  const player=await createPlayer(scene,new THREE.PerspectiveCamera(58,1.8),world.colliders,[],surface,surface,surface,root);
+  try{
+    const sole=root.getObjectByName('Common__Rubber_sole') as THREE.SkinnedMesh;
+    const vertices=sole.geometry.getAttribute('position');
+    const pt=new THREE.Vector3();
+    player.setEnabled(true);player.reset({x:25.5,z:-57,yaw:Math.PI*.5});
+    let f=0;
+    const previous=[0,0];
+    const data=[];
+    for(let k=1;k<=4;k++){
+      player.jump();key('KeyW',true);key('ShiftLeft',true);
+      let worst=0,drop=0,dropFrame=0,worstFrame=0;
+      for(let j=0;j<81;j++){
+        if(j===59)key('KeyW',false);
+        player.update(1/60,f++/60);
+        root.updateMatrixWorld(true);sole.skeleton.update();
+        const lowest=[Infinity,Infinity];
+        for(let i=0;i<vertices.count;i++){
+          sole.getVertexPosition(i,pt).applyMatrix4(sole.matrixWorld);
+          const tier=pt.x<15.05?0:Math.max(0,Math.ceil((25.05-pt.x)/2.5));
+          const side=vertices.getX(i)>0?1:0;
+          lowest[side]=Math.min(lowest[side],pt.y);
+          if(pt.y-tier*.4<worst){worstFrame=j;worst=pt.y-tier*.4;}
+        }
+        for(let s=0;s<2;s++){
+          if(previous[s]-lowest[s]>drop){dropFrame=j;drop=previous[s]-lowest[s];}
+          previous[s]=lowest[s];
+        }
+      }
+      data.push({k,worst,worstFrame,drop,dropFrame,x:player.position.x,y:player.position.y});
+    }
+    assert.ok(data.every(t=>Math.abs(t.y-.4*t.k)<.07&&t.worst>-.012&&t.drop<.104),JSON.stringify(data));
+    if(process.env.DASURA_CONTACT_REPORT)console.log(data);
+    // The final sprint runs off the last terrace. Test conversation after a
+    // stationary arrival rather than measuring residual braking on the edge.
+    player.reset({x:25.5,z:-57,yaw:Math.PI*.5});
+    const {x,z}=player.position;
+    player.gesture({x,z:z+5});
+    for(let i=0;i<75;i++)player.update(1/60,f++/60);
+    assert.ok(Math.cos(player.facing)>.99,'turn toward a conversation partner');
+    assert.ok(Math.hypot(player.position.x-x,player.position.z-z)<.02,'a wave must not displace the character');
+  }finally{
+    player.dispose();
+    for(const [key,value] of originals)if(value)Object.defineProperty(globalThis,key,value);else Reflect.deleteProperty(globalThis,key);
   }
 });

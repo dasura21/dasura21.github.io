@@ -134,16 +134,59 @@ test('side-view gait plants the support foot, rolls the ankle and counter-swings
 test('exported fleece has a contrasting raised Patagonia chest patch and wordmark',async()=>{
   const avatar=createAvatar(await loadCharacter());
   try{
-    const count=(name:string,z:number)=>{
-      const mesh=avatar.root.getObjectByName(name) as THREE.Mesh,p=mesh.geometry.attributes.position;let n=0;
-      for(let i=0;i<p.count;i++)if(p.getX(i)>.045&&p.getX(i)<.133&&p.getY(i)>1.319&&p.getY(i)<1.36&&p.getZ(i)>z)n++;
-      return n;
-    };
-    assert.ok(count('Outfit_Fleece__Deep_detail',.131)>=4,'dark chest patch missing or buried');
-    assert.ok(count('Outfit_Fleece__Fleece_warm_cream',.133)>100,'contrasting cream wordmark missing or buried');
+    avatar.root.rotation.y=0;avatar.root.updateMatrixWorld(true);
+    const cloth=avatar.root.getObjectByName('Outfit_Fleece__Fleece_warm_cream') as THREE.SkinnedMesh;
+    const detail=avatar.root.getObjectByName('Outfit_Fleece__Deep_detail') as THREE.SkinnedMesh;
+    const pos=detail.geometry.getAttribute('position');
+    cloth.skeleton.update();cloth.computeBoundingBox();cloth.computeBoundingSphere();
+    const ray=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,0,-1),0,.062);
+    let points=0;
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+      if(x<.045||x>.133||y<1.319||y>1.36||z<.065)continue;
+      ray.ray.origin.set(x,y,z);
+      const hit=ray.intersectObject(cloth,false)[0];
+      assert.ok(hit&&hit.distance>.0004&&hit.distance<.004,'patch floats '+hit?.distance+' m from fleece');
+      points++;
+    }
+    assert.ok(points>=18,'rear and front labels cannot be flat floating quads');
+    const lettering=cloth.geometry.getAttribute('position');
+    let count=0;
+    for(let i=0;i<lettering.count;i++){
+      const x=lettering.getX(i),y=lettering.getY(i),z=lettering.getZ(i);
+      if(x<.049||x>.128||y<1.320||y>1.344||z<.068)continue;
+      ray.ray.origin.set(x,y,z);
+      const back=ray.intersectObject(detail,false)[0];
+      if(back&&back.distance>.00035&&back.distance<.003)count++;
+    }
+    assert.ok(count>100,'embroidered letters must sit just over the chest label');
   }finally{avatar.dispose();}
 });
 
+
+test('the swept blonde top has volume, and animated hands articulate independently of forearms',async()=>{
+  const a=createAvatar(await loadCharacter());
+  try{
+    const locks=a.root.getObjectByName('Outfit_Fleece__Textured_sandy_hair_clumps') as THREE.Mesh;
+    const pos=locks.geometry.getAttribute('position');
+    let high=0;
+    for(let i=0;i<pos.count;i++)if(pos.getY(i)>1.843)high++;
+    assert.ok(high>55,'hair has less than 23 mm silhouette across the crown');
+    const skin=a.root.getObjectByName('Common__Skin_warm_natural') as THREE.SkinnedMesh;
+    const index=skin.geometry.getAttribute('skinIndex'),weight=skin.geometry.getAttribute('skinWeight');
+    for(const side of ['L','R']){
+      const name='Wrist_'+side;
+      const slot=skin.skeleton.bones.findIndex(b=>b.name===name);
+      let influence=0;
+      for(let i=0;i<index.count;i++)if(index.getX(i)===slot&&weight.getX(i)>.8)influence++;
+      assert.ok(influence>60,name+' does not articulate the hand');
+      const wrist=a.root.getObjectByName(name)!;
+      a.animate(0,0,0);const before=wrist.quaternion.clone();
+      for(let i=1;i<=40;i++)a.animate(i/60,4.6,4.6/60);
+      assert.ok(wrist.quaternion.angleTo(before)>.02,'the wrist never relaxed or flexed');
+    }
+  }finally{a.dispose();}
+});
 
 test('neck enters an open folded collar without the old square nape ledge',async()=>{
   const avatar=createAvatar(await loadCharacter());avatar.root.rotation.y=0;
@@ -319,4 +362,32 @@ test('changing direction leads with the gaze and relaxes back into the settled p
     for (let i = 31; i <= 75; i++) avatar.animate(i / 60, 0, 0);
     assert.ok(Math.abs(head.rotation.y) < .001, 'the gaze stayed twisted after release');
   } finally { avatar.dispose(); }
+});
+
+test('the skinned eyelids cover the iris, greetings change the smile and sprinting flexes the fingers',async()=>{
+  const avatar=createAvatar(await loadCharacter());
+  try{
+    avatar.root.rotation.set(0,0,0);
+    const skin=avatar.root.getObjectByName('Common__Skin_warm_natural') as THREE.SkinnedMesh;
+    const iris=avatar.root.getObjectByName('Common__Grey_blue_iris') as THREE.SkinnedMesh;
+    const expression=(name:string)=>skin.morphTargetInfluences![skin.morphTargetDictionary![name]];
+    const pose=(t:number)=>{
+      avatar.animate(t,0,0);
+      avatar.root.updateMatrixWorld(true);
+      const head=avatar.root.getObjectByName('Head')!;
+      const ray=new THREE.Raycaster(head.localToWorld(new THREE.Vector3(.0325,1.692-1.57,.235)),
+        new THREE.Vector3(0,0,-1).transformDirection(head.matrixWorld));
+      return ray.intersectObjects([skin,iris],false)[0]?.object;
+    };
+    assert.equal(pose(2),iris,'neutral gaze hides eye');
+    assert.equal(pose(2.112),skin,'closed lid cuts through the eye');
+    assert.equal(pose(2.35),iris,'the eye did not reopen');
+    const smile=expression('Smile'),grip=expression('Grip');
+    avatar.gesture();
+    for(let i=1;i<=25;i++)avatar.animate(2.35+i/60,0,0);
+    assert.ok(expression('Smile')>smile+.5);
+    for(let i=1;i<=120;i++)avatar.animate(2.8+i/60,4.6,4.6/60);
+    assert.ok(expression('Grip')>grip+.5&&expression('Smile')<smile+.05);
+    for(const amount of skin.morphTargetInfluences!)assert.ok(amount>=0&&amount<=1);
+  }finally{avatar.dispose();}
 });

@@ -13,10 +13,10 @@
   <meta property="og:description" content="Explore David Sura’s vision of Chicago by foot, by rail and by drone.">
   <meta property="og:image" content="https://davidsura.com/2047/art/riverwalk.webp">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23172527'/%3E%3Cpath d='M20 15h12c24 0 24 34 0 34H20z' fill='none' stroke='%23e6bc78' stroke-width='5'/%3E%3C/svg%3E">
-  <script type="module" crossorigin src="./assets/world-B5RauvvI.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/GLTFLoader-ChBV6Xom.js">
+  <script type="module" crossorigin src="./assets/world-DlHfNsDn.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/GLTFLoader-C1i6O9jk.js">
   <link rel="stylesheet" crossorigin href="./assets/GLTFLoader-Cj-PqkTw.css">
-  <link rel="stylesheet" crossorigin href="./assets/world-DW48ENWf.css">
+  <link rel="stylesheet" crossorigin href="./assets/world-BcSg7pp_.css">
 </head>
 <body>
   <canvas id="world" aria-label="Walkable Chicago Riverwalk in 2047. Use the controls below or open the field guide." tabindex="0"></canvas>
@@ -115,7 +115,17 @@
     <div id="mission-list"></div>
     <button id="free-roam" class="text-button">Explore freely</button>
   </dialog>
-  <dialog id="exhibit"><button class="close" aria-label="Close exhibit">×</button><span id="exhibit-subtitle" class="eyebrow"></span><h2 id="exhibit-title"></h2><p id="exhibit-body"></p><div id="trucking-player" hidden><video id="trucking-video" controls muted playsinline loop preload="none" poster="./assets/dasurago-demo-poster-BtDdNCUb.png" aria-label="DasuraGo autonomous trucking simulation walkthrough"></video><p>Play here, then close this panel to watch on the station screen. The recording shows a simulation, not live dispatch.</p></div><a id="exhibit-link" class="primary" hidden></a><button id="exhibit-back" class="text-button">Keep exploring →</button></dialog>
+  <dialog id="exhibit" aria-labelledby="exhibit-title">
+    <button class="close" aria-label="Close exhibit">×</button>
+    <section class="showpiece" aria-label="3D model">
+      <div id="rotator" role="group" tabindex="0" aria-label="Drag or use arrow keys to rotate the model"></div>
+      <div class="case-controls">
+        <span class="rotate-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 16c-5-.4-8-2-8-4.5C2 9 6 7 12 7s10 2 10 4.5c0 2.1-2.7 3.6-6 4M7 12l4 4-4 4"/></svg>Drag to rotate</span>
+        <div id="models"></div><button id="magnify" aria-label="Zoom in">+</button>
+      </div>
+    </section>
+    <article class="case-study"><span id="exhibit-subtitle" class="eyebrow"></span><h2 id="exhibit-title"></h2><p id="exhibit-body"></p><div id="trucking-player" hidden><video id="trucking-video" controls muted playsinline loop preload="none" poster="./assets/dasurago-demo-poster-BtDdNCUb.png" aria-label="DasuraGo autonomous trucking simulation walkthrough"></video><p>Start the video here to play it on Jackson’s outdoor screen.</p></div><a id="exhibit-link" class="primary" hidden></a><button id="exhibit-back" class="text-button">Keep exploring →</button></article>
+  </dialog>
   <audio id="storm-music" preload="none" hidden></audio>
   <output id="diagnostics" hidden aria-label="Development diagnostics"></output>
 </body>

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import RAPIER from '@dimforge/rapier3d-compat';
+import type Rapier from '@dimforge/rapier3d-compat';
 import { SPAWN, type CollisionBox } from './contracts.ts';
 import { PlayerInput, movementVector } from './input.ts';
+import {Footing,pavingHeight} from './footing.ts';
+import {cluster} from './scenery.ts';
 import { createAvatar } from './avatar.ts';
 import {GRAVITY,JUMP_SPEED,PREPARATION_TIME,jumpPreparation} from './jump.ts';
 
@@ -9,7 +11,13 @@ const capsuleRadius = 0.29;
 const capsuleHalfHeight = 0.65;
 const capsuleCentre = capsuleRadius + capsuleHalfHeight;
 const fixedStep = 1 / 60;
-let initialized: Promise<void> | undefined;
+let initialized: Promise<typeof Rapier> | undefined;
+export function initPhysics(){
+  return initialized??=import('@dimforge/rapier3d-compat').then(async({default:engine})=>{
+    await engine.init();
+    return engine;
+  });
+}
 
 function headingError(yaw: number, x: number, z: number) {
   const angle = Math.atan2(x, z) - yaw;
@@ -19,15 +27,15 @@ function headingError(yaw: number, x: number, z: number) {
 /** Shared by the browser controller and headless physics regression tests. */
 export const RIVER_ENTRY:[number,number,number]=[10.8,0,-7.74];
 export async function createMotor(colliders: CollisionBox[], smoothMovement = false, spawn=SPAWN) {
-  await (initialized ??= RAPIER.init());
+  const RAPIER=await initPhysics();
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = fixedStep;
   // Infinite support survives district recycling; vertical movement is swept,
   // rather than pinning height or teleporting a visual-only jumping mesh.
   world.createCollider(new RAPIER.ColliderDesc(new RAPIER.HalfSpace({x:0,y:1,z:0})).setTranslation(0,spawn[1]+.015,0));
   let activeBoxes: CollisionBox[] | undefined;
-  let environmentColliders: RAPIER.Collider[] = [];
-  let dynamicColliders:{box:CollisionBox;collider:RAPIER.Collider;translation:{x:number;y:number;z:number}}[]=[];
+  let environmentColliders: Rapier.Collider[] = [];
+  let dynamicColliders:{box:CollisionBox;collider:Rapier.Collider;translation:{x:number;y:number;z:number}}[]=[];
   const syncDynamicColliders=()=>{
     let changed=false;
     for(const item of dynamicColliders){
@@ -170,7 +178,7 @@ export interface PlayerController {
   readonly phase:number;
   readonly grounded:boolean;
   readonly facing:number;
-  gesture():void;
+  gesture(target?:{x:number;z:number}):void;
   update(dt: number, time: number): void;
   setEnabled(enabled: boolean): void;
   reset(place?:{x:number;z:number;yaw:number;pitch?:number}): void;
@@ -197,6 +205,8 @@ export async function createPlayer(
   input.onInterrupt = () => motor.stop();
   input.onJump=()=>motor.jump();
   const avatar = createAvatar(avatarAsset);
+  const footing=new Footing();footing.setColliders(colliders);
+  const contact=cluster(scene,'Shoes · ambient contact',{shadow:3},true);
   function faceRiver(place?:{yaw:number;pitch?:number}){
     input.yaw=place?.yaw??-1.34;
     input.pitch=place?.pitch??.043;
@@ -220,7 +230,9 @@ export async function createPlayer(
   let firstFrame = true;
   let visualSpeed = 0;
   let turnVelocity = 0;
-  const bodyMotion={travelX:0,travelZ:0,lookAhead:0,acceleration:0,turnRate:0,grounded:true,verticalVelocity:0,preparation:0,airTime:0,heightAboveGround:0};
+  let partner:{x:number;z:number}|undefined;
+  let greetingTime=0;
+  const bodyMotion={footing,travelX:0,travelZ:0,lookAhead:0,acceleration:0,turnRate:0,grounded:true,verticalVelocity:0,preparation:0,airTime:0,heightAboveGround:0};
 
   function limitCamera(candidate: THREE.Vector3) {
     direction.subVectors(candidate, target);
@@ -267,7 +279,7 @@ export async function createPlayer(
     get phase(){return avatar.phase;},
     get grounded(){return motor.grounded;},
     get facing(){return avatar.root.rotation.y;},
-    gesture(){avatar.gesture();},
+    gesture(target){partner=target;greetingTime=1.25;avatar.gesture();},
     update(dt, time) {
       dt = Math.min(0.1, Math.max(0, dt));
       const move = input.getMove();
@@ -275,6 +287,11 @@ export async function createPlayer(
       oldPosition.copy(renderPosition);
       motor.update(dt, enabled ? velocity.x : 0, enabled ? velocity.z : 0);
       avatar.root.position.copy(renderPosition);
+      const floor=footing.surface(renderPosition.x,renderPosition.z,renderPosition.y);
+      // Absorb the collision skin and the small height difference between
+      // the river pavement and bridge deck, independently of camera motion.
+      avatar.root.position.y+=(pavingHeight(renderPosition.x,renderPosition.z)-.033)*
+        (1-THREE.MathUtils.smoothstep(renderPosition.y,.04,.30))+(floor>.1?.011:0);
       const dx = renderPosition.x - oldPosition.x;
       const dz = renderPosition.z - oldPosition.z;
       const actualSpeed = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
@@ -284,15 +301,19 @@ export async function createPlayer(
       bodyMotion.acceleration=dt>0?(visualSpeed-oldSpeed)/dt:0;
       bodyMotion.turnRate=0;
       bodyMotion.grounded=motor.grounded;bodyMotion.verticalVelocity=motor.verticalVelocity;
-      bodyMotion.preparation=motor.preparation;bodyMotion.airTime=motor.airTime;bodyMotion.heightAboveGround=motor.heightAboveGround;
+      bodyMotion.preparation=motor.preparation;bodyMotion.airTime=motor.airTime;bodyMotion.heightAboveGround=motor.verticalVelocity<0
+        ?Math.max(0,renderPosition.y-floor-.015):motor.heightAboveGround;
       // The gaze follows intent while the planted legs finish changing course.
       // Move the body toward its measured path so a blocked player never
       // spins against a wall. Gradual angular acceleration softens reversals.
       const yaw = avatar.root.rotation.y;
       bodyMotion.lookAhead = enabled && Math.hypot(velocity.x, velocity.z) > .15
         ? THREE.MathUtils.clamp(headingError(yaw, velocity.x, velocity.z), -.72, .72) : 0;
-      if (actualSpeed > .05) {
-        const error = headingError(yaw, dx, dz);
+      greetingTime-=dt;
+      if(greetingTime<=0||Math.hypot(move.x,move.forward)>.075)partner=undefined;
+      if (actualSpeed > .05||partner) {
+        const error=partner?headingError(yaw,partner.x-position.x,partner.z-position.z):headingError(yaw,dx,dz);
+        if(partner)bodyMotion.lookAhead=THREE.MathUtils.clamp(error,-.7,.7);
         const targetRate = THREE.MathUtils.clamp(error * 9, -5.2, 5.2);
         const nextRate = THREE.MathUtils.damp(turnVelocity, targetRate, 16, dt);
         let change = (turnVelocity + nextRate) * .5 * dt;
@@ -304,6 +325,16 @@ export async function createPlayer(
         bodyMotion.turnRate = dt > 0 ? change / dt : 0;
       } else turnVelocity = 0;
       avatar.animate(time,visualSpeed,Math.hypot(dx,dz),bodyMotion);
+      contact.clear();
+      const gap=Math.max(0,renderPosition.y-floor);
+      if(renderPosition.y<.1||floor>.1||!motor.grounded){
+        contact.shadow(renderPosition.x,renderPosition.z,1.3+gap,.95+gap,.33/(1+gap*4),floor+.008,avatar.root.rotation.y);
+        for(const sole of avatar.solePivots){
+          const at=footing.surface(sole.x,sole.z,sole.y),lift=Math.max(0,sole.y-at);
+          contact.shadow(sole.x,sole.z,.36+lift,.58+lift,.86/(1+lift*13),at+.009,avatar.root.rotation.y);
+        }
+      }
+      contact.flush();
       // Upward look pivots toward the skyline while lifting the aim point, so
       // the camera can look overhead without burrowing under the pavement.
       const upward = Math.max(0, -input.pitch - 0.1) / 0.65;
@@ -347,9 +378,9 @@ export async function createPlayer(
     jump(){if(enabled)motor.jump();},
     setSensitivity(value) { input.setSensitivity(value); },
     setStorm(value) { avatar.setStorm(value); },
-    setColliders(value) { motor.setColliders(value); },
+    setColliders(value) { motor.setColliders(value);footing.setColliders(value); },
     reset(place) {
-      motor.reset(place);
+      motor.reset(place);partner=undefined;
       input.resetView();
       avatar.root.position.copy(renderPosition);
       faceRiver(place);
@@ -357,6 +388,6 @@ export async function createPlayer(
       avatar.reset();
       firstFrame = true;
     },
-    dispose() { input.dispose(); motor.dispose(); scene.remove(avatar.root); avatar.dispose(); },
+    dispose() { input.dispose(); motor.dispose(); scene.remove(avatar.root); contact.dispose();avatar.dispose(); },
   };
 }

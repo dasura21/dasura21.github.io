@@ -37,6 +37,12 @@ export interface Target {
 type Save = Pick<Storage,'getItem'|'setItem'>;
 const STORAGE_KEY = 'dasura-river-dispatch-v1';
 export const DOCK_TIME = 2.4;
+// Home position clears the longest phone camera boom, including the rotors.
+export const TRAY_REACH=10.55;
+export const TRAY_OUT=.37, WINCH_UP=.74;
+export function trayExtension(phase:number){
+  return MathUtils.smoothstep(phase,0,TRAY_OUT)-MathUtils.smoothstep(phase,WINCH_UP,1);
+}
 const planar = (a:Point,b:Point)=> Math.hypot(a.x-b.x,a.z-b.z);
 const interpolate = (a:number,b:number,t:number)=>MathUtils.lerp(a,b,MathUtils.smoothstep(t,0,1));
 
@@ -63,13 +69,16 @@ export class Dispatch {
         if(job.kind==='air'&&Array.isArray(record?.flipped)&&record.flipped.includes(job.id))this.reversed.add(job.id);
       }
       if(Number.isFinite(record?.best)&&record.best>0)this.best=record.best;
+      this.freight=JOBS.find(j=>j.kind==='air'&&j.id===record?.loaded)??null;
+      if(this.freight)this.checkpoints.set(this.freight.id,1);
       if(record?.free)this.focus=null;
       else this.focus=JOBS.find(j=>j.id===record?.active)??JOBS.find(j=>!this.done(j.id))??null;
+      if(this.freight&&this.focus?.kind==='air')this.focus=this.freight;
     }catch{/* In-memory play remains available when storage is denied. */}
   }
   private save(){
     try{this.storage?.setItem(STORAGE_KEY,JSON.stringify({done:[...this.cleared],flipped:[...this.reversed],best:this.best,
-      free:!this.focus,active:this.focus?.id}));}catch{}
+      free:!this.focus,active:this.focus?.id,loaded:this.freight?.id}));}catch{}
   }
   get job(){return this.focus;}
   get completed(){return this.cleared.size;}
@@ -87,6 +96,7 @@ export class Dispatch {
   get fraction(){return this.transfer/DOCK_TIME;}
   get busy(){return this.transfer>0;}
   get carrying(){return this.freight?.id;}
+  get departure(){return this.freight?this.port(this.freight).point:undefined;}
   get mass(){return this.freight?.id==='power'?1:this.freight?.id==='garden'?.48:this.freight?.id==='mail'?.24:0;}
   get celebration(){return this.done('bridge')||this.progress('bridge')>1;}
   nextMessage(){return this.messages.shift();}
@@ -186,9 +196,9 @@ export class Dispatch {
     const port=this.dock;
     return port&&port.level===level&&Math.abs(position.y-port.point.y)<1.5&&planar(position,port.point)<4.8 ? port.point : undefined;
   }
-  fly(position:Point,speed:number,seconds:number){
+  fly(position:Point,speed:number,seconds:number,level:number,climb:number){
     const pad=this.dock;
-    if(!this.focus||!pad||seconds<=0)return false;
+    if(!this.focus||!pad||seconds<=0||level!==pad.level||Math.abs(climb)>.22)return false;
     // At transfer start the flight controller locks the airframe exactly over
     // the pad. Menus or returning to David suspend the physical transfer.
     if(planar(position,pad.point)>.28||Math.abs(position.y-pad.point.y)>.08||speed>.65)return false;
@@ -197,7 +207,7 @@ export class Dispatch {
     this.transfer=0;
     if(!this.freight){
       this.freight=this.focus;
-      this.checkpoints.set(this.focus.id,1);
+      this.checkpoints.set(this.focus.id,1);this.save();
       this.messages.push('Parcel secured · '+this.dock!.name+' at '+this.dock!.point.y+' m');
       return true;
     }
@@ -214,9 +224,9 @@ export class Dispatch {
     const dock=this.port(job,airborne);
     const point=dock.point;
     const blend=moving?(airborne?1-this.fraction:this.fraction):0;
-    const parkedZ=point.z+(dock.side==='north'?-3.9:3.9);
-    return out.set(interpolate(point.x,aircraft.x,blend),interpolate(point.y-2.72,aircraft.y-1.14,(blend-.46)/.54),
-      interpolate(parkedZ,aircraft.z,blend/.46));
+    const parkedZ=point.z+(dock.side==='north'?-TRAY_REACH:TRAY_REACH);
+    return out.set(interpolate(point.x,aircraft.x,blend/TRAY_OUT),interpolate(point.y-2.72,aircraft.y-1.14,(blend-TRAY_OUT)/(WINCH_UP-TRAY_OUT)),
+      interpolate(parkedZ,aircraft.z,blend/TRAY_OUT));
   }
 }
 

@@ -9,7 +9,7 @@ test('the river flight envelope clears rail tubes and tower portals even at maxi
   const flight=new SurveyFlight(),camera=new PerspectiveCamera(56,390/844,.12,600);
   assert.equal(flight.connect(camera,200),false);
   assert.equal(flight.connect(camera,0),true);
-  const railCeiling=Math.max(...RAIL_LINES.map(line=>line.height+TUNNEL_RADIUS));
+  const railCeiling=Math.max(...RAIL_LINES.map(line=>line.height+1.45+TUNNEL_RADIUS+.12));
   for(const yaw of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
     flight.changeLevel();
     for(let i=0;i<1800;i++){
@@ -32,9 +32,14 @@ test('flight changes height at a bounded rate, pauses at zero time and restores 
   flight.connect(camera,85);flight.changeLevel();
   const still={x:0,forward:0,run:false};
   flight.update(camera,.05,still,0,.3);
-  assert.ok(Math.abs(flight.position.y-36.4)<1e-9);
-  flight.update(camera,0,still,0,.3);assert.ok(Math.abs(flight.position.y-36.4)<1e-9);
-  for(let i=0;i<600;i++)flight.update(camera,.016,still,0,.3);
+  assert.ok(flight.position.y>36&&flight.position.y<36.4);
+  const y=flight.position.y;
+  flight.update(camera,0,still,0,.3);assert.equal(flight.position.y,y);
+  for(let i=0;i<600;i++){
+    const prev=flight.position.y;
+    flight.update(camera,.016,still,0,.3);
+    assert.ok(flight.position.y-prev<=8*.016+.00001&&flight.position.y>=prev);
+  }
   assert.equal(flight.position.y,SURVEY_LEVELS[1]);
   flight.disconnect(camera);
   assert.ok(camera.position.equals(position)&&camera.quaternion.equals(rotation));

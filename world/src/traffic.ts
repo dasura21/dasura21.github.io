@@ -90,8 +90,8 @@ export function stepTraffic(vehicles: RoadVehicle[], dt: number, player: { x: nu
 }
 
 export const VEHICLE_DISPLAYS = [
-  {kind:'cybertruck' as const,x:38,z:3.0,direction:1 as const,length:5.70,height:1.85},
-  {kind:'semi' as const,x:53.5,z:2.7,direction:-1 as const,length:17.7,height:4.25},
+  {kind:'cybertruck' as const,x:38,z:3.0,entryOffset:.05,direction:1 as const,length:5.70,height:1.85},
+  {kind:'semi' as const,x:71.5,z:2.7,entryOffset:-5.45,direction:-1 as const,length:17.7,height:4.25},
 ];
 
 /** Blender bakes each marked wheel vertex's hub height, longitudinal offset and
@@ -151,10 +151,11 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
   const displayColliders:CollisionBox[]=VEHICLE_DISPLAYS.map(display=>({center:[display.x,display.height/2,display.z],half:[display.length/2+.08,display.height/2,display.kind==='semi'?1.41:1.22]}));
   // Entry apertures are at the front of each parked vehicle. Reserve their full
   // door sweep even while closed, so animated doors cannot intersect the player.
-  displayColliders.push(
-    {center:[38.05,1,3],half:[1.45,1,2.48]},
-    {center:[48.05,1.8,2.7],half:[1.60,1.8,2.85]},
-  );
+  const entryPoints=VEHICLE_DISPLAYS.map(v=>new THREE.Vector3(v.x+v.entryOffset,0,v.z));
+  entryPoints.forEach((p,i)=>{
+    const large=VEHICLE_DISPLAYS[i].kind==='semi';
+    displayColliders.push({center:[p.x,large?1.8:1,p.z],half:large?[1.6,1.8,2.85]:[1.45,1,2.48]});
+  });
   const displayCameraObstacles:THREE.Object3D[]=[];
   const proxyMaterial=new THREE.MeshBasicMaterial({visible:false}),proxyGeometry=new THREE.BoxGeometry(1,1,1);
   for(const box of displayColliders){const proxy=new THREE.Mesh(proxyGeometry,proxyMaterial);proxy.position.fromArray(box.center);proxy.scale.set(...box.half.map(x=>x*2) as [number,number,number]);proxy.updateMatrixWorld();root.add(proxy);displayCameraObstacles.push(proxy);}
@@ -172,7 +173,10 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
   });
   // Distant cars have just a body, glass silhouette and running lights.
   // Full bodywork, wheels and doors stay within the close view.
-  const lights=cluster(root,'Wacker Drive light and shade',{block:220,shadow:48,light:230,glow:180},true);
+  const count=vehicles.length;
+  const lights=cluster(root,'Wacker Drive light and shade',{
+    block:count*4,shadow:count+VEHICLE_DISPLAYS.length,light:count*2,glow:count*8
+  },true);
   const finishes=[0xffffff,0x947061,0xffffff,0x5c748a,0xc6b5a9,0xfcfaec];
   let storm=0;
   function lightVehicle(v:RoadVehicle,detailed:boolean){
@@ -215,7 +219,6 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
   const paint=new THREE.Color();
   const pose=new THREE.Object3D(),matrix=new THREE.Matrix4(),hingeMatrix=new THREE.Matrix4(),translation=new THREE.Matrix4();
   const opening=VEHICLE_DISPLAYS.map(()=>0);
-  const entryPoints=[new THREE.Vector3(38.05,0,3),new THREE.Vector3(48.05,0,2.7)];
   const present=(focus=0)=>{
     lights.clear();
     vehicles.forEach((vehicle,index)=>{

@@ -16,6 +16,7 @@ import { createTransit } from './transit.ts';
 import { createLaunchSite } from './launch.ts';
 import {createResearchLab,RESEARCH_EXHIBIT} from './research.ts';
 
+import { createRiverwalk, STREET_TREES } from './riverwalk.ts';
 import { createDestinations } from './districts.ts';
 import { BRIDGE_NODES, CREW } from './missions.ts';
 
@@ -69,8 +70,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     const e = new THREE.Euler().setFromQuaternion(temp.quaternion);
     box(m, a.addScaledVector(delta, 0.5).toArray() as V3, [width, delta.length(), width], [e.x, e.y, e.z]);
   }
-  function collider(p: V3, size: V3, camera = true) {
-    colliders.push({ center: p, half: [size[0] / 2, size[1] / 2, size[2] / 2] });
+  function collider(p: V3, size: V3, camera = true,tread=false) {
+    colliders.push({ center: p, half: [size[0] / 2, size[1] / 2, size[2] / 2],tread });
     if (camera) {
       const proxy = new THREE.Mesh(unit.box, proxyMaterial);
       proxy.position.set(...p); proxy.scale.set(...size); proxy.updateMatrixWorld();
@@ -134,6 +135,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   });
   const updateOuterSkyline=createOuterSkyline(root);
   const river=createRiver(scene);
+  const updateRiverwalk=createRiverwalk(scene);
   // Floating planting beds, inspired by the Riverwalk Jetty. Each folded
   // sedge blade has a dark root, a midrib and a sunlit tip in one shared mesh.
   const reeds:number[]=[],reedColors:number[]=[];
@@ -244,7 +246,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   // Each tread is deep enough to land, stop and line up the next jump.
   for(let tier=0;tier<4;tier++){
     const x=23.8-2.5*tier,height=.40*(tier+1);
-    solid(lightStone,[x,height/2,-57],[2.5,height,5.6]);
+    box(lightStone,[x,height/2,-57],[2.5,height,5.6]);
+    collider([x,height/2,-57],[2.5,height,5.6],true,true);
     box(wood,[x,height+.015,-57],[2.46,.03,5.56]);
     box(warm,[x+1.254,height-.09,-57],[.016,.035,5.25]);
   }
@@ -340,7 +343,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     }
     collider([x, 1, z], [0.7 * scale, 2, 0.7 * scale], false);
   }
-  for (const x of [-56, -43, -30, -15, 15, 46, 59]) {
+  for (const x of STREET_TREES) {
     solid(stoneShade, [x, 0.33, 7], [3.3, 0.66, 2.4]);
     if(!nature)box(leavesDark, [x, 0.7, 7], [3, 0.15, 2.2]);
     for(const dx of [-.8,.8])plantSpecs.push({x:x+dx,z:7,scale:.75,kind:'Shrub',y:.65});
@@ -395,23 +398,26 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     for(const x of [-25.5,-21.5])box(steel,[x,y,-.7],[.035,.035,3.7]);
   }
   sign('PAYLOAD DRONE','DAVID SURA / ENGINEERING ASSEMBLY',[-23.5,.43,1.17],2.7,'#d7f4ed');
-  sign('CHICAGO', 'BLUE LINE / DAVID’S DRONE PROJECT', [-23.5, 3.8, 4.45], 8, '#7dbaff');
+  sign('CHICAGO', 'BLUE LINE   /   PAYLOAD DRONE', [-23.5, 3.75, 1.39], 4.47, '#7dbaff');
+  for(const x of [-24.93,-22.07])box(steel,[x,4.265,1.23],[.063,.42,.07]);
   sign('DASURA 2047', 'A FUTURE WORTH EXPLORING', [-7, 2.2, -8.8], 7);
   // Each station has a recognizable, level-entry pavilion and a single editorial purpose.
   for(const x of [-4.3,4.3]){solid(steel,[x,2.11,-7.7],[.18,4.18,.18]);box(steel,[x,.005,-7.7],[.36,.03,.36]);}
   box(lightStone,[0,4.25,-5.8],[10.4,.3,4.5]);
   box(neon,[0,4.43,-3.54],[10.4,.05,.07]);
   collider([0,4.25,-5.8],[10.4,.3,4.5]);
-  sign('LASALLE','PINK LINE / ABOUT DAVID',[0,3.62,-3.51],8.3,'#f1a4d0');
+  sign('LASALLE','PINK LINE   /   ABOUT DAVID',[0,3.59,-5.87],4.45,'#f1a4d0');
+  for(const x of [-1.42,1.42])box(steel,[x,3.99,-6.02],[.063,.39,.07]);
   for(const x of [37,51]){solid(steel,[x,2.36,-5.7],[.2,4.68,.2]);box(steel,[x,.005,-5.7],[.4,.03,.4]);}
   box(dark,[44,4.78,-3],[16,.25,5.8]);
   box(warm,[44,4.94,-.08],[16,.045,.07]);
   collider([44,4.78,-3],[16,.25,5.8]);
-  sign('JACKSON','RED LINE / DASURAGO · AUTONOMOUS FREIGHT',[44,4.05,-.06],12,'#ff9289');
+  sign('JACKSON','RED LINE   /   DASURAGO',[43.69,4.16,-1.99],4.69,'#ff9289');
+  for(const x of [42.19,45.19])box(steel,[x,4.51,-2.14],[.068,.45,.07]);
   box(steel,[44,.55,-5.2],[8,.12,1]);
   for(const x of [40.5,47.5])box(dark,[x,.3,-5.2],[.15,.6,.8]);
   // Pedestrian-readable exhibit markers.
-  const markerLocations: [number, number, string, string][] = [[0, -6.5, '03', 'LASALLE'], [-23, 3.3, '01', 'CHICAGO'], [36, -5.5, '02', 'JACKSON']];
+  const markerLocations: [number, number, string, string][] = [[-3.49, -6.5, '03', 'LASALLE'], [-26.7, 2.4, '01', 'CHICAGO'], [36, -5.5, '02', 'JACKSON']];
   for (const [x, z, number, title] of markerLocations) {
     solid(dark, [x, 0.8, z], [0.42, 1.6, 0.34]);
     box(neon, [x, 1.66, z], [0.46, 0.045, 0.38]);
@@ -475,9 +481,9 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     get colliders(){return activeColliders;}, cameraObstacles,traffic:traffic?.vehicles??[],
     exhibits: [
       RESEARCH_EXHIBIT,
-      { id: 'vision', title: 'About David.', subtitle: '03 / LASALLE · THE PERSON BEHIND THE PROJECTS', body: 'I’m David Sura, a mechanical engineering student at UIC focused on autonomous systems, structural design and the software that makes complex machines understandable. I’m drawn to puzzles, physics and turning ideas into things that work. Outside engineering: golf, swimming, water polo and Polish cultural dance. Dasura 2047 is my personal vision of a city shaped by ambitious, useful engineering.', position: [0, 0, -5], link: '../index.html#about', linkLabel: 'More about David' },
-      { id: 'drone', title: 'Autonomous Payload Drone.', subtitle: '01 / BLUE LINE · DAVID’S DRONE PROJECT', body: 'This station is dedicated to David’s autonomous payload drone. Inspect the actual project assembly on the display, then open its case study to explore the mechanical design, structural choices, payload requirements and iterative engineering behind the aircraft. The small delivery drones overhead are future-city scenery; the displayed assembly is the project itself.', position: [-23, 0, 2], link: '../projects/drone/index.html', linkLabel: 'Explore the drone project' },
-      { id: 'transit', title: 'DasuraGo.', subtitle: '02 / RED LINE · THE FUTURE OF TRANSPORT', body: 'A connected transport system spans the last mile, city rail and regional freight. Shinkansen-inspired Blue, Pink and Red trains circle the river while Cybercab-inspired vehicles and Tesla Semi-inspired trucks share the road. David’s DasuraGo truck simulation explores the freight side: routing, energy, charging, costs and the handoff between human and autonomous operations.', position: [43, 0, -.8], link: '../projects/dasurago/index.html', linkLabel: 'Explore DasuraGo truck simulation' },
+      { id: 'vision', title: 'David Sura', subtitle: '03 / LASALLE · ABOUT ME', body: 'I study mechanical engineering at UIC. I built this stretch of Chicago to explore a question I keep coming back to. What would it feel like to live alongside the machines I’m designing? You’ll find my drone at Chicago and my freight simulation at Jackson. Away from the workbench, I play water polo, swim, golf and dance Polish folk dances.', position: [0, 0, -5], link: '../portfolio.html#about', linkLabel: 'More about David' },
+      { id: 'drone', title: 'Payload drone', subtitle: '01 / CHICAGO · BLUE LINE', body: 'The challenge was to retrieve a 1–2 kg bucket and fly it back within ten minutes. Rotate this simplified version of my CAD assembly to see how the landing skids leave room for the gripper. The full design review takes you inside all 932 meshes.', position: [-23, 0, 2], link: '../projects/drone/index.html', linkLabel: 'Open the full assembly' },
+      { id: 'transit', title: 'DasuraGo', subtitle: '02 / JACKSON · RED LINE', body: 'Can an electric truck finish a route on time and still have charge to spare? I built DasuraGo to test how payload, terrain and charging stops change that answer. Watch a simulated run below, or rotate the vehicles I imagined for Chicago.', position: [43, 0, -.8], link: '../projects/dasurago/index.html', linkLabel: 'Explore DasuraGo' },
     ],
     setLowQuality(value) { economical=value;river.setLowQuality(value); architecture?.setLowQuality(value); nature?.setLowQuality(value); },
     setReducedMotion(value) { reduced=value;river.setReducedMotion(value); nature?.setReducedMotion(value); transit?.setReducedMotion(value); },
@@ -498,6 +504,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     },
     update(time, dt, player, railTime=time, view=player) {
       updateOuterSkyline(view.x,stormBlend);
+      updateRiverwalk(time,view.x,stormBlend,reduced,economical);
       updateDestinations(time,view.x,economical,reduced);
       river.update(time,stormBlend,view);
       for(const bank of groundBanks)bank.position.x=river.mesh.position.x;
