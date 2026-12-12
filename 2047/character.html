@@ -6,10 +6,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.googletagmanager.com 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob: https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' blob: https://www.googletagmanager.com https://*.google-analytics.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>David Sura · Motion studio · Dasura 2047</title>
-  <script type="module" crossorigin src="./assets/character-C2bm8Mh_.js"></script>
+  <script type="module" crossorigin src="./assets/character-CPW_jnLV.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/assets-Mne6beUd.js">
   <link rel="stylesheet" crossorigin href="./assets/assets-Cj-PqkTw.css">
-  <link rel="stylesheet" crossorigin href="./assets/character-ChGXgjWE.css">
+  <link rel="stylesheet" crossorigin href="./assets/character-CUfGQwoP.css">
 </head>
 <body>
 <main>
@@ -21,6 +21,13 @@
     <canvas id="character" aria-label="David’s 3D character. Drag to rotate or use the view buttons." tabindex="0"></canvas>
     <div id="readout"><span id="motion-preview-status">Loading model</span><span id="speed"></span></div>
     <p id="orbit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8c-6 2-5 9 7 9s15-10 0-10H9m3-3L9 7l3 3"/></svg>Drag to rotate</p>
+    <div id="footfalls" role="group" aria-label="Shoe contact over the last two seconds" hidden>
+      <span>Left</span><strong id="left-phase"></strong>
+      <svg aria-hidden="true" viewBox="0 0 200 8" preserveAspectRatio="none"><path id="left-steps"/></svg>
+      <span>Right</span><strong id="right-phase"></strong>
+      <svg aria-hidden="true" viewBox="0 0 200 8" preserveAspectRatio="none"><path id="right-steps"/></svg>
+      <div><b id="cadence">–</b>steps/min</div>
+    </div>
     <p id="error" hidden>3D preview unavailable. <a href="./">Return to the world</a>.</p>
   </section>
   <section id="panel" aria-label="Studio controls">

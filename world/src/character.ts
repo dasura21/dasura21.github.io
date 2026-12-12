@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadModelAsset } from './assets.ts';
 import { initPhysics } from './player.ts';
+import { HISTORY_SECONDS } from './footfalls.ts';
 import { createStudio, frameStudy, motions, rates, views, type Crop } from './studio.ts';
 
 const byId=(id:string)=>document.getElementById(id)!;
@@ -69,7 +70,21 @@ async function openStudio(){
 
   const [model]=await Promise.all([loadModelAsset('character'),initPhysics()]);
   const studio=await createStudio(scene,model.scene);
-  const walker=studio.walker;
+  const {walker,trace}=studio;
+  const chart=byId('footfalls'),cadence=byId('cadence');
+  const lanes=['left','right'].map((side,i)=>({
+    status:byId(side+'-phase'),path:byId(side+'-steps'),foot:trace.feet[i]
+  }));
+  const updateChart=()=>{
+    const value=trace.cadence?String(trace.cadence):'–';
+    if(cadence.textContent!==value)cadence.textContent=value;
+    const x=(t:number)=>Math.max(0,200*(1+(t-trace.time)/HISTORY_SECONDS)).toFixed(1);
+    for(const {foot,status,path} of lanes){
+      if(status.textContent!==foot.phase)status.textContent=foot.phase;
+      const bars=foot.intervals.map(span=>'M'+x(span.start)+' 4H'+x(span.end)).join('');
+      path.setAttribute('d',bars);
+    }
+  };
   let angle=0,crop:Crop='body',dirty=true;
   const resize=()=>{
     const {clientWidth:w,clientHeight:h}=stage;
@@ -109,7 +124,7 @@ async function openStudio(){
     byId(id).onclick=()=>{angle=i*Math.PI*.5-walker.facing;orient();};
   }
   function focus(value:Crop){
-    crop=value;
+    crop=value;chart.hidden=value!=='feet';
     press('feet',crop==='feet');press('detail',crop==='face');dirty=true;
   }
   byId('detail').onclick=()=>focus(crop==='face'?'body':'face');
@@ -191,6 +206,7 @@ async function openStudio(){
     const value=walker.speed.toFixed(2)+' m/s';
     if(readout.textContent!==label)readout.textContent=label;
     if(speed.textContent!==value)speed.textContent=value;
+    if(!chart.hidden)updateChart();
     renderer.render(scene,camera);
     dirty=false;
   });

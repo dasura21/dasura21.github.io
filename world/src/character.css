@@ -120,3 +120,36 @@ kbd+ kbd{margin-left:9px}
   #panel{gap:5px;padding-top:8px}
   #orbit{display:none}
 }
+
+/* Footwork study. Each lane shows two seconds of contact on the fixed grid. */
+#stage{container-type:size}
+#footfalls{
+  position:absolute;bottom:clamp(9px,3.8cqh,34px);left:50%;transform:translateX(-50%);
+  width:min(504px,calc(100% - 2 * var(--pad)));pointer-events:none;
+  grid-template-columns:auto 4ch minmax(32px,1fr) auto;align-items:center;
+  padding:12px 15px;gap:6px 12px;border:1px solid #153e3e1f;border-radius:13px;
+  font-size:12px;line-height:1.15;background:#f8fbf5e8;box-shadow:0 2px 8px #152e3109;
+  --track:#153e3e22;--hit:#08766b;
+}
+#footfalls:not([hidden]){display:grid}
+.storm #footfalls{--hit:#70eade;--track:#c4e9fd2e;background:#101e34df;border-color:#c4e9fd36}
+#footfalls strong{font-weight:600;color:var(--hit)}
+#footfalls svg{
+  width:100%;height:8px;stroke:var(--hit);stroke-width:6;stroke-linecap:butt;border-radius:3px;
+  background:repeating-linear-gradient(90deg,var(--track) 0 1px,transparent 1px 25%),var(--track);
+}
+#footfalls div{
+  grid-area:1/4/3/5;border-left:1px solid var(--track);text-align:center;
+  padding-left:14px;font-size:11px;font-variant-numeric:tabular-nums;
+}
+#cadence{display:block;font:550 20px/1.15 var(--font-display)}
+@container (max-width:380px) or (max-height:490px) {
+  #footfalls{font-size:11px;gap:4px 8px;padding:7px 10px}
+  #footfalls div{font-size:10px;padding-left:9px}
+  #cadence{font-size:16px}
+}
+@container (max-height:380px){
+  #footfalls{bottom:3px;padding:4px 10px;gap:2px 7px}
+  #footfalls svg{height:6px}
+  #cadence{font-size:14px}
+}

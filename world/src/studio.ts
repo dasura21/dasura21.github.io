@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {createWalker} from './player.ts';
+import {footfalls} from './footfalls.ts';
 
 export const motions=['idle','walk','run'] as const;
 export const views=['front','side','back'] as const;
@@ -16,15 +17,17 @@ export async function createStudio(scene:THREE.Scene,asset:THREE.Group){
   const walker=await createWalker(scene,asset,input);
   walker.reset({x:0,z:0,yaw:-Math.PI});
   walker.setEnabled(true);
+  const trace=footfalls(asset);
   const head=asset.getObjectByName('Head')!,faceTarget=new THREE.Vector3();
   function advance(dt:number){
     if(dt<=0)return;
     elapsed+=dt;
     walker.update(dt,elapsed);
+    trace.record(elapsed,walker.grounded&&walker.speed>.15);
   }
   advance(1/60);
   return {
-    walker,
+    walker,trace,
     paused:false,rate:1 as typeof rates[number],
     get motion(){return motion;},
     get faceTarget(){return head.localToWorld(faceTarget.set(0,.096,.02));},

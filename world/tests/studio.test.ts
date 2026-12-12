@@ -105,3 +105,52 @@ test('a running turn can lock a footprint without dropping the pelvis or ankle i
     });
   }
 });
+
+test('the footwork readout follows rendered outsole contact and simulation time',async t=>{
+  const root=await loadCharacter(),study=await createStudio(new THREE.Scene(),root);
+  t.after(()=>study.walker.dispose());
+  const {trace}=study;
+  const mesh=root.getObjectByName('Common__Rubber_sole') as THREE.SkinnedMesh;
+  const p=new THREE.Vector3(),positions=mesh.geometry.attributes.position;
+  for(const [pace,rate] of [['walk',1],['run',.25]] as const){
+    study.setMotion(pace);study.rate=rate;
+    for(let i=0;i<4*60/rate;i++)study.play(1/60);
+    let bothDown=0,bothUp=0;
+    const seen=new Set();
+    for(let i=0;i<120;i++){
+      study.play(1/60);
+      root.updateMatrixWorld(true);mesh.skeleton.update();
+      const low=[Infinity,Infinity];
+      for(let j=0;j<positions.count;j++){
+        const foot=positions.getX(j)>0?0:1;
+        mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld);
+        low[foot]=Math.min(low[foot],p.y);
+      }
+      for(const [index,foot] of trace.feet.entries()){
+        seen.add(foot.phase);
+        assert.equal(foot.phase==='Air',low[index]>.012);
+        assert.ok(foot.intervals.length<=6,'unbounded contact history');
+      }
+      if(low.every(y=>y<=.012))bothDown++;
+      if(low.every(y=>y>.012))bothUp++;
+    }
+    assert.deepEqual(seen,new Set(['Heel','Toe','Flat','Air']));
+    if(pace==='walk'){
+      assert.ok(bothDown>0&&bothUp===0);
+      assert.ok(Math.abs(trace.cadence-132)<3);
+    }else{
+      assert.ok(bothDown===0&&bothUp>0);
+      assert.ok(Math.abs(trace.cadence-201)<3);
+    }
+  }
+  study.paused=true;
+  const frozen=trace.time;
+  study.play(.1);assert.equal(trace.time,frozen);
+  study.step();assert.ok(Math.abs(trace.time-frozen-1/60)<1e-7);
+  study.walker.jump();for(let i=0;i<24;i++)study.step();
+  assert.ok(trace.feet.every(foot=>foot.phase==='Air'));
+  assert.equal(trace.cadence,0);
+  study.setMotion('idle');for(let i=0;i<200;i++)study.step();
+  assert.ok(trace.feet.every(foot=>foot.phase==='Flat'&&foot.intervals.length===1));
+  assert.equal(trace.cadence,0);
+});
