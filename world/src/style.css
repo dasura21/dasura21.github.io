@@ -94,7 +94,14 @@ h1 img{width:100%;display:block}
 #game-title strong{font:660 23px/1.2 Space,sans-serif;letter-spacing:-.05em}
 #hud{pointer-events:none}
 #hud button,#interaction,#joystick,#flight-panel,#rail-panel,.utilities{pointer-events:auto}
-#assignment{position:absolute;top:calc(var(--top) + 62px);left:var(--left);text-align:left;padding:12px 14px;border-radius:12px;gap:12px;max-width:min(315px,36vw)}
+#objectives{position:absolute;top:calc(var(--top) + 62px);left:var(--left);max-width:min(315px,36vw)}
+#assignment{text-align:left;padding:12px 14px;border-radius:12px;gap:12px;max-width:100%}
+#rewards{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+#rewards button{font-size:12px;border-radius:9px;padding:9px 12px;min-height:38px;font-weight:640}
+#reward-action{background:var(--gold);color:var(--ink)}
+#next-job{justify-content:flex-start;text-align:left}
+#reward-action:hover{background:#ffe2a2}#next-job:hover{background:#294150}
+@media(max-width:600px){#rewards button{font-size:11px;padding:8px 10px;min-height:36px}}
 #assignment>span:nth-child(2){display:flex;flex-direction:column;gap:1px;flex-grow:1}
 #assignment small,.eyebrow,#mission-list small{color:var(--gold);font-size:10px;letter-spacing:.15em;font-weight:680}
 #assignment strong{font:640 17px/1.25 Space,sans-serif;letter-spacing:-.024em}
@@ -104,6 +111,8 @@ h1 img{width:100%;display:block}
 #assignment:hover{border-color:var(--gold)}
 #waypoint{position:absolute;top:0;left:0;display:grid;justify-items:center;gap:4px;will-change:transform}
 #waypoint svg{color:#25170a;fill:var(--gold);height:30px;width:30px;filter:drop-shadow(0 2px 4px #0006)}
+#waypoint.turn svg{fill:var(--ice)}
+#waypoint.turn::before{content:'Turn';border-radius:4px;background:#07202ad9;padding:2px 7px;color:#8bf5fb;font-size:11px;font-weight:650}
 #waypoint svg path:first-child{stroke:white;stroke-width:1}
 #waypoint span,#map-north{background:#07111bbb;padding:2px 5px;border-radius:4px;color:white;font:650 11px/1.4 Space,system-ui,sans-serif}
 button#radar{border-radius:50%}
@@ -129,11 +138,11 @@ kbd{display:inline-grid;place-items:center;border:1px solid #fff7;background:#0b
 #flight-panel strong,#rail-panel strong{font:650 19px Space,sans-serif}
 #flight-panel button,#rail-panel button{height:36px;border-radius:6px;background:#ffffff16}
 #flight-panel button:hover,#rail-panel button:hover{background:#ffffff25}
-#survey-instruction{padding:4px;line-height:1.5}
+#survey-face{color:var(--gold)}
 #sky-trial{color:var(--gold)}
 @media(max-height:460px){
   #flight-panel{grid-template-columns:auto auto;max-width:246px!important}
-  #flight-panel>div,#flight-panel #survey-instruction{grid-column:1/-1}
+  #flight-panel>div,#flight-panel #survey-face{grid-column:1/-1}
   #flight-panel #sky-trial{grid-column:1/-1}
 }
 #flight-panel .lift{font-size:11px;color:#d9f4fc}
@@ -150,7 +159,7 @@ body:not(.flying) #altitude-hint,#thrust{display:none}
   .touch.flying .utilities{left:calc(50% - 18px)}
   #flight-panel .lift{display:none}
 }
-#touch-controls,.touch .desktop-hint,.touch kbd,.riding .desktop-hint,.riding #touch-controls,.riding #assignment,.riding #survey-toggle,.flying #rail-toggle,.flying #jump,.flying #jump-hint{display:none}
+#touch-controls,.touch .desktop-hint,.touch kbd,.riding .desktop-hint,.riding #touch-controls,.riding #objectives,.riding #survey-toggle,.flying #rail-toggle,.flying #jump,.flying #jump-hint{display:none}
 .touch #touch-controls{display:block}
 .flying #boat-toggle,.rail-ride #boat-toggle,.boat-ride #rail-toggle,
 .flying #cab-toggle,.riding:not(.cab-ride) #cab-toggle,
@@ -184,6 +193,9 @@ dialog,#error{color:#f5f4ef;max-height:90dvh;border-radius:20px;outline:none;bac
 #stops button,.map-actions button{text-align:left;justify-content:flex-start;background:#ffffff09;border:var(--stroke);border-radius:10px;padding:11px;line-height:1.3}
 #stops button:is(:hover,:focus-visible),.map-actions button:hover{background:#f7c07311;border-color:var(--gold)}
 #stops button>span{display:grid;gap:2px;font-weight:650}
+#stops button.closest{background:#77e9e11c;border-color:var(--ice)}
+#stops button.closest small{color:var(--ice)}
+#stops button.closest b{background:var(--ice)}
 #stops b{display:grid;place-items:center;font-size:12px;border-radius:20px;background:var(--gold);color:var(--ink);width:23px;height:23px;flex-shrink:0}
 #stops small{color:#beccd5;font-size:11px;font-weight:500}
 .map-actions{display:flex;justify-content:space-between;gap:12px;margin-top:16px}
@@ -233,7 +245,7 @@ body:has(#interaction:not([hidden])) #diagnostics{bottom:178px}
   #game-title strong{font-size:18px}
   .playing .mood-switch span{display:none}
   .playing .mood-switch button{padding:0 10px}
-  #assignment{max-width:44vw}
+  #objectives{max-width:44vw}
   .coordinates{display:none}
 }
 @media(max-width:680px),(max-aspect-ratio:4/5){
@@ -259,8 +271,9 @@ body:has(#interaction:not([hidden])) #diagnostics{bottom:178px}
   .playing .mood-switch{height:40px;left:var(--left);transform:none}
   .playing #game-title{display:none}
   .playing .topbar{justify-content:end}
-  #assignment,#flight-panel,#rail-panel{top:calc(var(--top) + 54px)}
-  #assignment{padding:9px 11px;gap:6px;max-width:calc(100vw - var(--left) - var(--right) - 142px);min-width:128px}
+  #objectives,#flight-panel,#rail-panel{top:calc(var(--top) + 54px)}
+  #objectives{max-width:calc(100vw - var(--left) - var(--right) - 142px);min-width:128px}
+  #assignment{padding:9px 11px;gap:6px}
   #assignment small{font-size:9px}#assignment strong{font-size:15px}
   #job-task{font-size:11px}#assignment>svg,.job-icon{display:none}
   #flight-panel,#rail-panel{padding:7px;gap:5px;min-width:114px;max-width:133px;font-size:11px}
@@ -294,8 +307,9 @@ body:has(#interaction:not([hidden])) #diagnostics{bottom:178px}
   .mood-switch button{height:35px;font-size:12px;padding:0 10px}
   .coordinates,.desktop-hint,.touch #radar{display:none}
   .playing .mood-switch{right:auto}
-  #assignment,#flight-panel,#rail-panel{top:calc(var(--top) + 49px);padding:8px;gap:6px}
-  #assignment{max-width:228px}#assignment strong{font-size:14px}
+  #objectives,#flight-panel,#rail-panel{top:calc(var(--top) + 49px)}
+  #assignment,#flight-panel,#rail-panel{padding:8px;gap:6px}
+  #objectives{max-width:min(228px,41vw)}#assignment strong{font-size:14px}
   #assignment small,.job-icon,#assignment>svg{display:none}
   #job-task{font-size:11px}
   #flight-panel,#rail-panel{min-width:120px;max-width:164px;gap:4px;font-size:11px}

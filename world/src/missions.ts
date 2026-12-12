@@ -1,4 +1,6 @@
 import { Vector3, MathUtils } from 'three';
+import {RELAY, GATE_HALF_WIDTH, RelayClock, loadRun} from './relay.ts';
+export {RELAY} from './relay.ts';
 import { PORTS, TRAY_REACH } from './airspace.ts';
 export { PORTS, TRAY_REACH } from './airspace.ts';
 
@@ -11,7 +13,6 @@ export const CREW = [
 ] as const;
 export const BRIDGE_NODES = [site(26.8,-9.36),site(35,-50.82)];
 export const TERRACES = [site(23.8,-57,.4),site(21.3,-57,.8),site(18.8,-57,1.2),site(16.3,-57,1.6)];
-export const RELAY = [site(-42,-1),site(-52,2),site(-64,-4),site(-78,0),site(-91,-4),site(-102,1),site(-117,-3),site(-131,1.5)];
 export const JOBS = [
   {id:'bridge',kind:'foot',title:'Light the river',description:'Meet Ada and bring both ends of Wabash Bridge back online.'},
   {id:'steps',kind:'foot',title:'A higher calling',description:'Climb the River Steps for Sol and wake the kinetic sculpture.'},
@@ -48,10 +49,10 @@ export class Dispatch {
   private readonly checkpoints = new Map<JobId,number>();
   private readonly messages:string[]=[];
   private focus:Job|null=JOBS[0];
-  private elapsed=0;
+  readonly relay=new RelayClock();
   private transfer=0;
   private freight:Job|null=null;
-  best:number|null=null;
+  get best(){return this.relay.best?.seconds??null;}
   constructor(storage?:Save){
     this.storage=storage;
     try{
@@ -60,7 +61,14 @@ export class Dispatch {
         if(Array.isArray(record?.done)&&record.done.includes(job.id))this.cleared.add(job.id);
         if(job.kind==='air'&&Array.isArray(record?.flipped)&&record.flipped.includes(job.id))this.reversed.add(job.id);
       }
-      if(Number.isFinite(record?.best)&&record.best>0)this.best=record.best;
+      // V1 accepted radius hits before the finish line. Only records from
+      // the fixed starting line include splits and are comparable.
+      this.relay.best=loadRun(record?.sprint);
+      for(const id of ['bridge','steps'] as const){
+        const step=record?.[id];
+        const max=id==='bridge'?BRIDGE_NODES.length:TERRACES.length;
+        if(Number.isInteger(step)&&step>0&&step<=max)this.checkpoints.set(id,step);
+      }
       this.freight=JOBS.find(j=>j.kind==='air'&&j.id===record?.loaded)??null;
       if(this.freight)this.checkpoints.set(this.freight.id,1);
       if(record?.free)this.focus=null;
@@ -69,19 +77,31 @@ export class Dispatch {
     }catch{/* In-memory play remains available when storage is denied. */}
   }
   private save(){
-    try{this.storage?.setItem(STORAGE_KEY,JSON.stringify({done:[...this.cleared],flipped:[...this.reversed],best:this.best,
+    try{this.storage?.setItem(STORAGE_KEY,JSON.stringify({done:[...this.cleared],flipped:[...this.reversed],
+      sprint:this.relay.best,bridge:this.progress('bridge'),steps:this.progress('steps'),
       free:!this.focus,active:this.focus?.id,loaded:this.freight?.id}));}catch{}
   }
   get job(){return this.focus;}
   get completed(){return this.cleared.size;}
   get festival(){return this.completed===JOBS.length;}
+  get suggested(){
+    const next=JOBS.find(job=>!this.done(job.id));
+    // The winch cannot collect a different parcel before this one lands.
+    return next?.kind==='air'&&this.freight?this.freight:next;
+  }
   done(id:JobId){return this.cleared.has(id);}
   progress(id:JobId){return this.checkpoints.get(id)??0;}
   get step(){return this.focus?this.progress(this.focus.id):0;}
-  get clock(){return this.elapsed;}
+  get clock(){return this.relay.elapsed;}
+  get racing(){return this.focus?.id==='relay'&&this.step>0;}
+  startRelay(){
+    if(this.focus?.id!=='relay')return false;
+    this.relay.reset();this.checkpoints.set('relay',1);this.save();
+    return true;
+  }
   cancelRace(){
-    if(this.focus?.id!=='relay'||this.step===0)return false;
-    this.elapsed=0;
+    if(!this.racing)return false;
+    this.relay.reset();
     this.checkpoints.delete('relay');
     return true;
   }
@@ -129,7 +149,8 @@ export class Dispatch {
     switch(job.id){
       case 'bridge':return {point:BRIDGE_NODES[step-1],task:step===1?'Connect the south relay':'Cross the bridge to the north relay',action:'Connect',radius:2.7};
       case 'steps':return {point:TERRACES[step-1],task:'Jump to terrace '+step+' of 4',radius:2.5};
-      case 'relay':return {point:RELAY[step-1],task:'Gate '+step+' of '+RELAY.length+' · '+this.elapsed.toFixed(1)+' s',radius:1.8};
+      case 'relay':return {point:RELAY[step-1],task:!this.clock?'Move to start · 8 gates':
+        (this.relay.missed?'Turn back · Gate ':'Gate ')+step+' / '+RELAY.length+' · '+this.clock.toFixed(1)+' s',radius:GATE_HALF_WIDTH};
     }
   }
   canAct(position:Point){
@@ -141,10 +162,7 @@ export class Dispatch {
     const first=!this.done(job.id);
     let note=job.title+' complete';
     if(job.id==='relay'){
-      const record=this.best===null||this.elapsed<this.best;
-      if(record)this.best=this.elapsed;
-      note=(record?'Personal best':'Finish')+' · '+this.elapsed.toFixed(2)+' s';
-      this.elapsed=0;
+      note=(this.relay.fresh?'Personal best':'Finish')+' · '+this.clock.toFixed(2)+' s';
     }
     if(job.id==='bridge')note='Wabash Bridge is lit. Look back across the river.';
     if(job.id==='steps')note='River Steps online · The garden is in bloom.';
@@ -158,10 +176,10 @@ export class Dispatch {
     if(!this.canAct(position)||!this.focus)return false;
     const id=this.focus.id;
     if(this.step===0){
+      if(id==='relay')return this.startRelay();
       const greeting={
         bridge:'Ada · Connect the two gold relays at Wabash Bridge.',
         steps:'Sol · Land on each glowing step to start the garden.',
-        relay:'Pip · Run through the gold gates. Go!'
       };
       this.messages.push(greeting[id as keyof typeof greeting]);
     }else if(id==='bridge'){
@@ -169,18 +187,23 @@ export class Dispatch {
       this.messages.push('South relay linked · Cross Wabash Bridge.');
     }
     this.checkpoints.set(id,this.step+1);
+    this.save();
     return true;
   }
   walk(position:Point,grounded:boolean,seconds:number){
     if(!this.focus||this.focus.kind==='air'||this.step===0||seconds<=0)return false;
     const id=this.focus.id;
     if(id==='bridge')return false;
-    if(id==='relay')this.elapsed+=Math.min(.1,seconds);
-    const target=this.target!;
-    if(planar(position,target.point)>target.radius)return false;
-    if(id==='steps'&&(!grounded||Math.abs(position.y-target.point.y)>.12))return false;
-    if(this.step===(id==='relay'?RELAY.length:TERRACES.length))return this.finish();
+    if(id==='relay'){
+      if(!this.relay.sample(position,seconds))return false;
+      if(this.step===RELAY.length)return this.finish();
+    }else{
+      const target=this.target!;
+      if(!grounded||Math.abs(position.y-target.point.y)>.12||planar(position,target.point)>target.radius)return false;
+      if(this.step===TERRACES.length)return this.finish();
+    }
     this.checkpoints.set(id,this.step+1);
+    if(id==='steps')this.save();
     return true;
   }
   /** Returns the magnet target only at the proper flight level. */

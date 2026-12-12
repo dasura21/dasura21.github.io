@@ -30,11 +30,13 @@ type Block={left:number;right:number;bottom:number;top:number;near:number;far:nu
  * the aircraft radius, so a flight step needs one lookup per layer. */
 export class AirGrid {
   private readonly buckets=new Map<number,Block[]>();
-  clear(){this.buckets.clear();}
+  readonly footprints:Block[]=[];
+  clear(){this.buckets.clear();this.footprints.length=0;}
   get(x:number,z:number){return this.buckets.get(key(cell(x),cell(z)));}
   box(x:number,y:number,z:number,w:number,h:number,d:number){
     const block={left:x-w*.5,right:x+w*.5,bottom:y-h*.5,top:y+h*.5,near:z-d*.5,far:z+d*.5};
     if(block.top<.6||block.bottom>AIRSPACE.max+10||block.near>AIRSPACE.south+12||block.far<AIRSPACE.north-12)return;
+    if(w>=6&&d>=6&&h>5)this.footprints.push(block);
     for(let a=cell(block.left-2);a<=cell(block.right+2);a++){
       for(let b=cell(block.near-2);b<=cell(block.far+2);b++){
         const id=key(a,b),list=this.buckets.get(id);

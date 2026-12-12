@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PerspectiveCamera,Scene,Vector3} from 'three';
 import {Dispatch,JOBS,RELAY,TERRACES,BRIDGE_NODES,CREW,footRoute,DOCK_TIME} from '../src/missions.ts';
+import {START} from '../src/relay.ts';
 import {SurveyFlight} from '../src/survey-flight.ts';
 import {createDispatchScene} from '../src/dispatch-scene.ts';
 import {createMotor,RIVER_ENTRY} from '../src/player.ts';
@@ -50,8 +51,8 @@ test('the bridge, steps and market are reachable using the production Rapier cap
     }
     assert.ok(job.done('steps'));
     motor.reset();job.select('relay');
-    go(9,2.9);go(-32,2.9);assert.ok(job.act(p));
-    for(const gate of RELAY)go(gate.x,gate.z);
+    go(9,2.9);go(-32,2.9);assert.ok(job.act(p));motor.reset(START);
+    for(const gate of RELAY)go(gate.x-.36,gate.z);
     assert.ok(job.done('relay'));assert.ok(job.best!>18&&job.best!<55);
   }finally{motor.dispose();}
 });
@@ -89,10 +90,17 @@ test('mission contacts are ordered, a missed jump never counts, a replay retains
   route.select('bridge');route.select('steps');
   for(const point of TERRACES)assert.ok(route.walk(point,true,.05));
   assert.equal(route.job,null);
-  for(const dt of [.05,.1,.03]){
+  for(const steps of [250,300,210]){
     route.select('relay');route.act(CREW[2].point);
-    for(const point of RELAY)assert.ok(route.walk(point,true,dt));
-    assert.ok(Math.abs(route.best!-Math.min(.05,dt)*RELAY.length)<.00001);
+    let prev:Vector3=new Vector3().copy(START);
+    for(const point of RELAY){
+      for(let i=1;i<=steps;i++){
+        const p=prev.clone().lerp(point,i/steps);
+        assert.equal(route.walk(p,true,1/60),i===steps);
+      }
+      prev.copy(point);
+    }
+    assert.ok(Math.abs(route.best!-Math.min(250,steps)*RELAY.length/60)<.00001);
   }
   const later=new Dispatch(file);
   assert.equal(later.completed,2);assert.equal(later.best,route.best);

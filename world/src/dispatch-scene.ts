@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BRIDGE_NODES, JOBS, PORTS, RELAY, TERRACES, trayExtension, TRAY_REACH, TRAY_OUT, type Dispatch, type Point } from './missions.ts';
+import {GATE_HALF_WIDTH,START} from './relay.ts';
 import { cluster, TAU } from './scenery.ts';
 
 const dark=0x192d39, steel=0x74919a, enamel=0xd5d8c8, mint=0x4affdf, honey=0xffb54b;
@@ -162,16 +163,22 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
         }
       }
     }
-    if(job==='relay'&&orders.step>0){
+    if(orders.racing){
+      if(orders.step===1){
+        for(let i=0;i<13;i++)add('light',i%2?0xfdf9d8:mint,START.x,.021,START.z+(i-6)*.28,.22,.03,.27);
+      }
       for(let i=orders.step-1;i<Math.min(RELAY.length,orders.step+2);i++){
         const {x,z}=RELAY[i];
         const primary=i===orders.step-1;
         for(const side of [-1,1]){
-          const zz=z+side*1.7;
+          const zz=z+side*GATE_HALF_WIDTH;
           add('light',primary?honey:mint,x,1.21,zz,.088,2.42,.088,0,0,0,undefined,primary?1:.55);
           glow(primary?honey:mint,x,1.2,zz,.82,5.3,.79);
         }
-        add('light',primary?honey:mint,x,.026,z,.16,.029,3.4);
+        add('light',primary?honey:mint,x,.026,z,.16,.029,2*GATE_HALF_WIDTH);
+        if(i===RELAY.length-1){
+          for(let n=0;n<10;n++)add('light',n%2?0xffffff:mint,x,2.48,z+(n-4.5)*.34,.12,.15,.34);
+        }
       }
     }
     activity.flush();

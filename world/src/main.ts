@@ -1,3 +1,5 @@
+import {createPacer} from './runner-ghost.ts';
+import {START,splitText} from './relay.ts';
 import {createPhotoMode} from './photo.ts';
 import {createShowroom} from './showroom.ts';
 import { installPostcards } from './postcards';
@@ -22,7 +24,7 @@ import { createNavigation, location as districtName } from './navigation.ts';
 import { RiverTour, TAXI_ROUTES } from './river-taxis.ts';
 import { CabRide } from './cab.ts';
 import { RailRide } from './rail-ride.ts';
-import {drawAtlas, PLACES, type Place} from './atlas.ts';
+import {drawAtlas, nearestStop, PLACES, type Place} from './atlas.ts';
 import {HarborCamera} from './districts.ts';
 import {launchPose} from './launch.ts';
 import { createVideoPlayback } from './video-stand';
@@ -143,7 +145,7 @@ async function start(){
   let district=world.colliders;
   const withCrew=()=>district.concat(updateCrew.colliders);
   const showOrders=createDispatchScene(scene,missions);
-  const navigate=createNavigation($<HTMLCanvasElement>('map'),$('waypoint'),world.exhibits,world.colliders,id=>discovery.visible(id));
+  const navigate=createNavigation($<HTMLCanvasElement>('map'),$('waypoint'),world.exhibits,world.colliders,id=>discovery.visible(id),world.airspace);
   const titleButton=(id:string,message:string)=>{
     const span=$(id).querySelector('span')!;
     if(span.textContent!==message)span.textContent=message;
@@ -153,6 +155,7 @@ async function start(){
   $('stand-play').addEventListener('click',()=>{playback.toggle();canvas.focus({preventScroll:true});});
   $('load-status').textContent='Preparing David and the walking controls';
   controller=await createPlayer(scene,camera,withCrew(),world.cameraObstacles,canvas,$('joystick'),$('stick'),assets.character);
+  const pacer=createPacer(scene,assets.character,missions.relay);
   const flight = new SurveyFlight(world.airspace);
   if(missions.departure)flight.position.copy(missions.departure);
   const survey = new RiverSurvey(), beacon = createSurveyBeacon();
@@ -164,7 +167,8 @@ async function start(){
     focusGame();
   };
   let surveying=false;
-  const surveyInstruction=$('survey-instruction');
+  const surveyFace=$('survey-face');
+  surveyFace.addEventListener('click',()=>{if(surveying&&survey.target)aimAt(survey.target.point);});
 
   function surveyControls(){
     const button=$('survey-route');
@@ -173,7 +177,7 @@ async function start(){
     pressed('sky-trial',trial.active);
     $('sky-trial').hidden=surveying||!!missions.carrying||missions.busy;
     button.setAttribute('aria-pressed',String(surveying));
-    surveyInstruction.hidden=!surveying;
+    surveyFace.hidden=!surveying||!survey.target;
     beacon.update(survey,camera,flight.active&&surveying);
   }
   $('survey-route').addEventListener('click',()=>{
@@ -183,7 +187,11 @@ async function start(){
     if(surveying&&missions.job?.kind==='air'&&!missions.select(null)){
       surveying=false;announce(missions.nextMessage()!);return;
     }
-    if(surveying)survey.reset();
+    if(surveying){
+      survey.reset();aimAt(survey.target.point);
+      announce('Hover inside each beacon until its ring fills.',2600);
+    }
+    clearReward();
     surveyControls();
     canvas.focus({preventScroll:true});
   });
@@ -193,6 +201,7 @@ async function start(){
   const paintRace=createTrialDisplay(scene,trial,surveyAircraft);
   const toggleTrial=()=>{
     if(!flight.active||paused()||surveying||missions.carrying||missions.busy)return;
+    clearReward();
     if(trial.active)trial.stop();
     else{
       if(missions.job?.kind==='air'&&!missions.select(null))return;
@@ -251,7 +260,44 @@ async function start(){
   },syncEnabled);
   photoDialog.addEventListener('close',()=>world.refreshReflection());
   $('photo').addEventListener('click',photo.open);
+  // Keep a completion action handy without stopping the world or moving
+  // the player until they explicitly choose to replay or view a reward.
+  let reward:JobId|'trial'|null=null;
+  let nextJob:JobId|null=null;
+  function clearReward(){
+    reward=nextJob=null;
+    $('rewards').hidden=true;
+  }
+  function offer(completed:JobId|'trial'){
+    reward=completed;
+    const next=completed==='trial'?null:missions.suggested;
+    nextJob=next?.id??null;
+    $('rewards').hidden=false;
+    const action=completed==='bridge'?'View bridge':completed==='steps'?'View garden':
+      completed==='relay'?'Race again':completed==='trial'?'Retry trial':null;
+    $('reward-action').hidden=!action;label('reward-action',action??'');
+    const verb=next&&missions.progress(next.id)?'Resume':'Next';
+    $('next-job').hidden=!next;label('next-job',next?verb+' · '+next.title:'');
+  }
+  function restartAction(){
+    label('reward-action','Restart race');$('reward-action').hidden=false;
+    $('rewards').hidden=false;$('next-job').hidden=true;
+  }
+  function stageSprint(){
+    clearReward();clearRun();status.classList.remove('show');
+    controller.reset(START);nearest=undefined;restartAction();
+    announce(missions.relay.best?.path.length?'Pip · Beat your blue ghost. Move to start.':'Pip · Run between the gold posts. Move to start.',2250);
+    focusGame();
+  }
+  $('next-job').addEventListener('click',()=>{if(nextJob)choose(nextJob);});
+  $('reward-action').addEventListener('click',()=>{
+    if(reward==='bridge'||reward==='steps')photo.reveal(reward==='bridge'?'bridge':'garden');
+    else if(reward==='trial')toggleTrial();
+    else if(missions.racing||reward==='relay')choose('relay');
+  });
   const updateControls=()=>{
+    clearReward();
+    if(missions.racing&&!riding()&&!flight.active)restartAction();
     world.refreshReflection();
     document.body.classList.toggle('flying',flight.active);
     document.body.classList.toggle('riding',riding());
@@ -356,13 +402,18 @@ async function start(){
   $('exhibit-back').addEventListener('click',()=>exhibitDialog.close());
   const choose=(id:JobId|null)=>{
     if(!missions.select(id)){
-      label('board-intro',missions.nextMessage()!);return;
+      const message=missions.nextMessage()!;
+      if(dispatch.open)label('board-intro',message);else announce(message);
+      return;
     }
-    trial.stop();surveyControls();audio.cue('route');dispatch.close();
+    clearReward();trial.stop();surveyControls();audio.cue('route');dispatch.close();
     if(id){
       const airborne=missions.job!.kind==='air';
       if(airborne)surveying=false;
       if(!setFlight(airborne))return;
+      if(id==='relay'&&(missions.racing||missions.done(id))){
+        missions.startRelay();stageSprint();
+      }
       if(airborne){
         const goal=missions.dock!.point;
         flightInput.yaw=Math.atan2(flight.position.x-goal.x,flight.position.z-goal.z);
@@ -388,7 +439,10 @@ async function start(){
       title.textContent=job.title;
       desc.className='description';
       desc.textContent=job.kind==='air'&&missions.done(job.id)?'Return run · '+missions.port(job).name+' to '+missions.port(job,true).name:job.description;
-      if(job.id==='relay'&&missions.best!==null)desc.textContent+=' Best '+missions.best.toFixed(2)+' s.';
+      if(job.id==='relay'&&(missions.best!==null||missions.racing)){
+        desc.textContent='Return to the start and race again.'+(missions.best?' Best '+missions.best.toFixed(2)+' s.':'');
+      }else if(job.kind==='foot'&&missions.progress(job.id))desc.textContent='Resume · '+(job.id==='bridge'?
+        'Connect the '+(missions.progress(job.id)===1?'south':'north')+' relay.':'Land on terrace '+missions.progress(job.id)+' of 4.');
       action.textContent=missions.done(job.id)?'↻':'→';action.setAttribute('aria-hidden','true');
       copy.append(head,title,desc);row.append(copy,action);row.addEventListener('click',()=>choose(job.id));list.append(row);
     }
@@ -416,14 +470,21 @@ async function start(){
   const openMap=()=>{
     if(guide.open)guide.close();
     const at=flight.active?flight.position:riding()?camera.position:controller.position;
-    drawAtlas($<HTMLCanvasElement>('river-map'),at,railTime);
-    label('map-info',missions.job?.id==='relay'&&missions.step?'Travelling to a stop restarts this race.':'Select a stop to travel instantly.');
+    const target=missions.target;
+    const goal=flight.active?flightGoal():target?.point;
+    const closest=goal&&!flight.active&&missions.job?.kind==='foot'&&!missions.racing?nearestStop(goal):undefined;
+    drawAtlas($<HTMLCanvasElement>('river-map'),at,railTime,goal,closest);
+    label('map-info',trial.active?'Travelling or opening the launch camera ends this flight trial.':
+      missions.racing?'Travelling to a stop ends this race.':
+      closest?target!.task+' · Nearest stop · '+closest.title:
+      flight.active?'Travel on foot. Your drone will wait here.':'Select a stop to travel instantly.');
     const list=$('stops');list.replaceChildren();
     for(const [n,place] of PLACES.entries()){
       const button=document.createElement('button');
       const stop=document.createElement('b'),description=document.createElement('span'),detail=document.createElement('small');
       stop.textContent=String(n+1);description.textContent=place.title;
-      detail.textContent=place.detail;description.append(detail);
+      if(place===closest)button.className='closest';
+      detail.textContent=(place===closest?'Nearest · ':'')+place.detail;description.append(detail);
       button.append(stop,description);button.addEventListener('click',()=>arrive(place));
       list.append(button);
     }
@@ -462,7 +523,10 @@ async function start(){
       return;
     }
     const target=missions.target?.point;
+    const job=missions.job;
     if(missions.act(controller.position)){
+      if(missions.racing){audio.cue('route');stageSprint();return;}
+      if(!missions.job&&job)offer(job.id);
       audio.cue(missions.job?(missions.step===1?'robot':'link'):'complete');
       controller.gesture(target);
       focusGame();
@@ -529,6 +593,12 @@ async function start(){
       label('job-task',flight.atLevel(trial.target.y,3)?'Fly through · '+trial.target.y+' m':flight.altitudeCue(trial.target.y));
       return;
     }
+    if(flight.active&&surveying){
+      label('job-category','River survey  ·  '+Math.min(3,survey.progress+1)+' / 3');
+      label('job-title',survey.target?.name??'Survey complete');
+      label('job-task',survey.target?survey.guidance(flight.position,flight.heading):'Save a postcard in the field guide');
+      return;
+    }
     const job=missions.job;
     const position=flight.active?flight.position:controller.position;
     let task='Choose a mission';
@@ -544,7 +614,7 @@ async function start(){
       }else task=missions.target!.task;
     }
     label('job-category',job?(job.kind==='foot'?'Missions  ·  On foot':'Missions  ·  Drone'):'Missions  ·  '+missions.completed+' / '+JOBS.length);
-    label('job-title',job?.title??'River dispatch');
+    label('job-title',missions.racing?'West bank'+splitText(missions.relay.delta):job?.title??(missions.festival?'Skyline show live':'River dispatch'));
     label('job-task',task);
   };
   renderer.setAnimationLoop((now:number)=>{
@@ -589,7 +659,9 @@ async function start(){
       surveyAircraft.rotation.set(flight.attitude.x,flight.attitude.y,flight.attitude.z,'YXZ');
       spin(prefs.reduced?0:time,flight.speed,flight.verticalSpeed);
       if(missions.job?.kind==='air'){
+        const id=missions.job.id;
         if(missions.fly(flight.position,flight.speed,dt,flight.level,flight.verticalSpeed)){
+          if(!missions.job)offer(id);
           audio.cue(missions.job?'link':'arrival');surveyControls();
         }
         goal=missions.target?.point;
@@ -602,15 +674,17 @@ async function start(){
           if(!trial.active){
             const detail=result==='record'?'Personal best':'Course complete';
             announce(detail+' · '+trial.elapsed.toFixed(2)+' s',4350);
-            surveyControls();audio.cue('complete');
+            surveyControls();offer('trial');audio.cue('complete');
           }else audio.cue('checkpoint');
         }
       }
       if(surveying){
         const count=survey.progress;
-        survey.sample(flight.position,dt);
-        if(count!==survey.progress)audio.cue(survey.target?'checkpoint':'complete');
-        label('survey-instruction',survey.guidance(flight.position,flight.heading));
+        survey.sample(flight.position,dt,Math.hypot(flight.speed,flight.verticalSpeed));
+        if(count!==survey.progress){
+          audio.cue(survey.target?'checkpoint':'complete');
+          surveyControls();
+        }
         beacon.update(survey,camera,true);
         goal=survey.target?.point;
       }
@@ -621,7 +695,11 @@ async function start(){
       $('flight-height').toggleAttribute('disabled',missions.busy);
     }else{
       controller.update(dt,time);
-      if(missions.walk(controller.position,controller.grounded,dt))audio.cue(missions.job?'checkpoint':'complete');
+      const job=missions.job;
+      if(missions.walk(controller.position,controller.grounded,dt)){
+        audio.cue(missions.job?'checkpoint':'complete');
+        if(!missions.job&&job)offer(job.id);
+      }
       if(missions.job?.kind==='foot')goal=missions.target?.point;
     }
     const eye=flight.active?flight.position:riding()?camera.position:controller.position;
@@ -636,6 +714,7 @@ async function start(){
       phase:controller.phase,grounded:controller.grounded,mode:cab.active?'cab':harbor.active?'harbor':flight.active?'drone':rail.active?'train':cruise.active?'taxi':'walk',
       thrust:cab.active?cab.speed/7:flight.active?(flight.speed+Math.abs(flight.verticalSpeed)*1.5)*.042:0,
       traffic:world.traffic,storm:atmosphere.blend,transmitting:missions.busy&&flight.active});
+    pacer(missions.racing&&!riding()&&!flight.active);
     paintRace(camera,flight.active,time,prefs.reduced);
     showOrders(time,dt,atmosphere.blend,eye,surveyAircraft.position,flight.active,prefs.reduced);
     sightline.follow(riding()||flight.active?undefined:controller.renderPosition);
@@ -651,7 +730,7 @@ async function start(){
     $('stand-play').hidden=nearest?.id!=='transit'||!!action;
     label('place-name',cab.active?'Wacker Drive':harbor.active?'Launch Harbor':cruise.active?'Water taxi':rail.active?rail.line.name:flight.active?'Chicago airspace':districtName(eye));
     showObjective(goal);
-    navigate(time,railTime,camera,eye,goal,flight.active?'air':rail.active?'rail':'foot');
+    navigate(time,railTime,camera,eye,goal,flight.active?'air':rail.active?'rail':'foot',!!action);
     if(time>nextNotice){
       const note=missions.nextMessage();
       if(note){announce(note,3200);nextNotice=time+3.3;}

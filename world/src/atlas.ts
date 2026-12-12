@@ -1,7 +1,7 @@
 import {RAIL_LINES,sampleRail} from './transit.ts';
 import {Vector3} from 'three';
 import {STREET_TREES} from './riverwalk.ts';
-import type {Point} from './missions.ts';
+import {CREW,type Point} from './missions.ts';
 
 export type Place={title:string;detail:string;x:number;z:number;yaw:number;pitch?:number;exhibit?:string};
 export const PLACES:Place[]=[
@@ -14,9 +14,16 @@ export const PLACES:Place[]=[
   {title:'Launch Harbor',detail:'Starship lookout',x:158.1,z:-7.02,yaw:-1.26,pitch:-.24},
 ];
 
+export function nearestStop(target:Point){
+  // Disallow a shortcut through the river. All current ground objectives
+  // have a travel stop on their own bank.
+  const distance=(place:Place)=>(place.z< -50)===(target.z< -50)?Math.hypot(target.x-place.x,target.z-place.z):Infinity;
+  return PLACES.reduce((a,b)=>distance(a)<distance(b)?a:b);
+}
+
 /** The overview uses the same world coordinates as the street radar. Render
  * only on open. Road crossings line up with their real 132 m spacing. */
-export function drawAtlas(canvas:HTMLCanvasElement,at:Point,railTime:number){
+export function drawAtlas(canvas:HTMLCanvasElement,at:Point,railTime:number,goal?:Point,closest?:Place){
   const g=canvas.getContext('2d');
   if(!g)return;
   const w=canvas.width,h=canvas.height;
@@ -55,7 +62,7 @@ export function drawAtlas(canvas:HTMLCanvasElement,at:Point,railTime:number){
     g.lineWidth=2.04;g.strokeStyle='#ecf7ff';g.stroke();
   }
   g.fillStyle='#ddf5f7';g.font='bold 5px sans-serif';g.textAlign='center';g.textBaseline='middle';
-  g.fillText('C H I C A G O   R I V E R',-29,-29);
+  g.fillText('C H I C A G O   R I V E R',-146,-29);
   g.fillText('N ↑',182,-82);
   if(at.x>west+4&&at.x<east-4&&at.z>-89&&at.z<27){
     g.fillStyle='#fff';g.strokeStyle='#041b28';g.lineWidth=1.24;
@@ -69,9 +76,27 @@ export function drawAtlas(canvas:HTMLCanvasElement,at:Point,railTime:number){
   const stops=[-131,-56,-13,11,48,90,159];
   PLACES.forEach((place,i)=>{
     const x=stops[i],z=place.z< -50?-78:16;
-    g.strokeStyle='#ffc56a';g.lineWidth=.83;
+    const nearest=place===closest;
+    const color=nearest?'#83e8ea':'#ffce80';
+    g.strokeStyle=color;g.lineWidth=nearest?1.6:.83;
     g.beginPath();g.moveTo(place.x,place.z);g.lineTo(x,z);g.stroke();
-    g.beginPath();g.arc(x,z,7,0,Math.PI*2);g.fillStyle='#ffce80';g.fill();
+    g.beginPath();g.arc(x,z,7,0,Math.PI*2);g.fillStyle=color;g.fill();
     g.fillStyle='#162533';g.font='bold 8px sans-serif';g.fillText(String(i+1),x,z+.45);
   });
+  // Offset the crew names so a player at the meet point can still read them.
+  for(const [i,{point,name,paint:tint}] of CREW.entries()){
+    const [x,z]=[[3,-21],[58,-64],[-49,-16]][i];
+    const color='#'+tint.toString(16).padStart(6,'0');
+    g.strokeStyle=color;g.lineWidth=.72;
+    g.beginPath();g.moveTo(x,z);g.lineTo(point.x,point.z);g.stroke();
+    g.beginPath();g.arc(point.x,point.z,1.85,0,2*Math.PI);g.fillStyle=color;g.fill();
+    g.beginPath();g.roundRect(x-10,z-5.5,20,11,3);g.fillStyle='#0b202b';g.fill();g.stroke();
+    g.fillStyle='#ffffff';g.font='bold 6.4px sans-serif';g.fillText(name,x,z+.37);
+  }
+  if(goal){
+    const x=Math.min(east-7,Math.max(west+7,goal.x)),z=Math.min(24,Math.max(-86,goal.z));
+    g.beginPath();g.moveTo(x,z-5);g.lineTo(x+5,z);g.lineTo(x,z+5);g.lineTo(x-5,z);g.closePath();
+    g.strokeStyle='#092334';g.lineWidth=3;g.stroke();
+    g.strokeStyle='#87fff3';g.lineWidth=1.75;g.stroke();
+  }
 }

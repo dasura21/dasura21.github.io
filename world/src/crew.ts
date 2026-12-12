@@ -54,6 +54,7 @@ export function createCrew(scene:THREE.Scene,environment?:{colliders:readonly Co
     return (!environment||environment.colliders.every(clear))&&colliders.every((box,n)=>n===i||clear(box));
   }
   const white=[0xeff6ed,0xaccbd4,0xe2d8c2,0x767e87];
+  let eyePoint:Point;
   function animate(index:number,x:number,z:number,yaw:number,look:number,walk:number,phase:number,wave:number,time:number,paint:number,full:boolean,storm:number){
     const visitor=index>=CREW.length, ceramic=visitor?white[index%4]:shell;
     const cycle=TAU*phase;
@@ -78,7 +79,10 @@ export function createCrew(scene:THREE.Scene,environment?:{colliders:readonly Co
         add('light',0xbffff9,side*.042,.013,.139,.025,.023,.005,0,0,0,head);
       }
       add('block',joint,0,-.089,.106,.076,.029,.025,.14,0,0,head);
-      glow(teal,0,0,.16,.48,.139,.65+storm*.65,head);
+      // The visor light is already emissive. Avoid a loose billboard over
+      // David's face when a passing robot fades near the player.
+      const flare=THREE.MathUtils.smoothstep(Math.hypot(eyePoint.x-x,eyePoint.z-z),3.6,5.8);
+      if(flare>0)glow(teal,0,0,.16,.48,.139,(.65+storm*.65)*flare,head);
       add('round',joint,0,.382,-.15,.28,.322,.118,0,0,0,body);
       for(let i=0;i<3;i++){
         add('block',silver,0,.31+i*.048,-.214,.177,.017,.012,0,0,0,body);
@@ -132,7 +136,7 @@ export function createCrew(scene:THREE.Scene,environment?:{colliders:readonly Co
     }
   }
   const update=(time:number,dt:number,eye:Point,visitor:Point,dispatch:Dispatch,storm:number,reduced:boolean,low:boolean)=>{
-    robot.clear();
+    robot.clear();eyePoint=eye;
     for(const [i,bot] of CREW.entries()){
       const {x,z}=bot.point;
       const distance=Math.hypot(x-visitor.x,z-visitor.z);

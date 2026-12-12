@@ -1,5 +1,5 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
-import {AIRSPACE} from './survey-flight.ts';
+import {AIRSPACE, type Airspace} from './airspace.ts';
 import { RAIL_LINES, sampleRail } from './transit.ts';
 import {createGroundGuide} from './wayfinding.ts';
 import type { Point } from './missions.ts';
@@ -20,31 +20,38 @@ export function location(p:Point){
   if(p.x>=52&&p.x<65)return 'State–Lake';
   return 'The Riverwalk';
 }
-export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibits:Exhibit[],colliders:CollisionBox[],unseen:(id:string)=>boolean){
+export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibits:Exhibit[],colliders:CollisionBox[],unseen:(id:string)=>boolean,airspace:Airspace){
   const g=canvas.getContext('2d')!;
   const footRoute=createGroundGuide(colliders);
   const dest=new Vector3(),railPoint=new Vector3(),tangent=new Vector3();
   const value=pin.querySelector('span')!;
   const arrow=pin.querySelector('svg')!;
   let last=-1;
-  return function draw(time:number,railTime:number,camera:PerspectiveCamera,p:Point,goal:Point|undefined,mode:'foot'|'air'|'rail'){
-    const route=mode==='foot'&&goal?footRoute(p,goal):goal;
-    pin.hidden=!route;
-    if(route){
-      const dist=Math.hypot(p.x-route.x,p.z-route.z,p.y-route.y);
-      const label=Math.round(dist)+' m';
+  return function draw(time:number,railTime:number,camera:PerspectiveCamera,p:Point,goal:Point|undefined,mode:'foot'|'air'|'rail',canAct=false){
+    const next=mode==='foot'&&goal?footRoute(p,goal):goal;
+    // The last walkable cell is often beside a solid relay or crew member.
+    // A final approach inside that seed radius is already on the right path.
+    const route=next&&goal&&next!==goal&&Math.hypot(next.x-goal.x,next.z-goal.z)>1.5?next:goal;
+    pin.hidden=!route||canAct;
+    if(route&&goal&&!canAct){
+      // The arrow can point at a corner. The number always belongs to the
+      // destination and only an available interaction replaces the marker.
+      const turning=route!==goal;
+      const dist=Math.hypot(p.x-goal.x,p.z-goal.z,p.y-goal.y);
+      const label=(dist<10?dist.toFixed(1):Math.round(dist))+' m'+(turning?' to goal':'');
+      pin.classList.toggle('turn',turning);
       if(value.textContent!==label)value.textContent=label;
       dest.set(route.x,route.y+(mode==='foot'?2.6:1),route.z).applyMatrix4(camera.matrixWorldInverse);
       const behind=dest.z>=0;
       const side=dest.x<0?-1:1;
       dest.applyMatrix4(camera.projectionMatrix);
       const off=behind||Math.abs(dest.x)>.88||Math.abs(dest.y)>.83;
-      const x=behind?(side>0?innerWidth-30:30):MathUtils.clamp((.5+dest.x*.5)*innerWidth,30,innerWidth-30);
+      const margin=turning?48:32;
+      const x=behind?(side>0?innerWidth-margin:margin):MathUtils.clamp((.5+dest.x*.5)*innerWidth,margin,innerWidth-margin);
       const top=innerHeight<460?innerHeight*.38:Math.min(innerHeight*.32,190);
       const y=behind?innerHeight*.47:MathUtils.clamp((.5-.5*dest.y)*innerHeight,top,innerHeight*.66);
       pin.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-50%)';
       arrow.style.transform='rotate('+(off?(behind||Math.abs(dest.x)>.88?side*90:dest.y>0?0:180):180)+'deg)';
-      pin.hidden=dist<2.8&&mode==='foot'&&route===goal;
     }
     if(time-last<1/20)return;
     last=time;
@@ -58,8 +65,17 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
     let bridgeX=31+132*Math.round((p.x-31)/132);
     for(let i=bridgeX-132;i<=bridgeX+132;i+=132){
       g.fillStyle='#899197';g.fillRect(i-6,-50,12,40);
-      g.fillStyle='#27363d';
-      for(const x of [-93,-60,-27,6])for(const z of [32,-100])g.fillRect(i+x,z,27,26);
+    }
+    // Draw the same footprint limits the drone collides with. Highlight
+    // structures at the pilot's current height and mute roofs below it.
+    for(const layer of [airspace.fixed,airspace.district,airspace.skyline,airspace.harbor]){
+      for(const b of layer.footprints){
+        if(b.left>p.x+range||b.right<p.x-range||b.near>p.z+range||b.far<p.z-range)continue;
+        const w=b.right-b.left,d=b.far-b.near;
+        const obstacle=mode==='air'&&p.y>b.bottom-1&&p.y<b.top+1;
+        g.fillStyle=obstacle?'#637682':'#32414b';g.fillRect(b.left,b.near,w,d);
+        g.fillStyle=obstacle?'#92aab2':'#42545e';g.fillRect(b.left,b.near,w,Math.min(d,1.8));
+      }
     }
     if(mode==='air'){
       g.strokeStyle='#cbefec9e';g.lineWidth=1.75;g.setLineDash([5,5]);
@@ -84,7 +100,13 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
       const d=Math.hypot(p.x-route.x,p.z-route.z);
       const q=Math.min(1,(range-13/zoom)/Math.max(d,.01));
       const x=p.x+(route.x-p.x)*q,z=p.z+(route.z-p.z)*q;
-      circle(g,x,z,11/zoom,'#382413');circle(g,x,z,8/zoom,'#ffc863');
+      if(route!==goal&&goal){
+        circle(g,x,z,10/zoom,'#093440');circle(g,x,z,7/zoom,'#8bf5fb');
+        const ratio=Math.min(1,(range-12/zoom)/Math.max(.01,Math.hypot(goal.x-p.x,goal.z-p.z)));
+        circle(g,p.x+(goal.x-p.x)*ratio,p.z+(goal.z-p.z)*ratio,7/zoom,'#ffc863');
+      }else{
+        circle(g,x,z,11/zoom,'#382413');circle(g,x,z,8/zoom,'#ffc863');
+      }
     }
     camera.getWorldDirection(dest);
     g.translate(p.x,p.z);g.rotate(Math.atan2(dest.x,-dest.z));g.scale(1/zoom,1/zoom);

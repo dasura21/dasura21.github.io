@@ -13,6 +13,7 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
   const area=control<HTMLDivElement>('viewfinder');
   const orientation=new Euler(0,0,0,'YXZ');
   const home=camera.quaternion.clone();
+  const savedPosition=camera.position.clone(),savedRotation=camera.quaternion.clone();
   let homeZoom=1,dirty=false;
   let start:{id:number;x:number;y:number;lat:number;lon:number;moved:boolean}|undefined;
   function adjust(){
@@ -32,7 +33,16 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
     if(!dialog.open||!dirty)return;
     dirty=false;render();
   }
-  function open(){
+  function open(scene?:'bridge'|'garden'){
+    savedPosition.copy(camera.position);savedRotation.copy(camera.quaternion);
+    if(scene==='bridge'){
+      // Back up in portrait so the bridge stays in frame.
+      camera.position.set(31-Math.max(35,41/camera.aspect),8,-31);
+      camera.lookAt(31,2.4,-30);
+    }else if(scene==='garden'){
+      camera.position.set(11,3.8,-49+Math.max(0,6/camera.aspect-8));
+      camera.lookAt(11,2.7,-57);
+    }
     home.copy(camera.quaternion);homeZoom=camera.zoom;
     info.textContent='Drag to frame · Tap to hide controls';
     dialog.classList.remove('clean');
@@ -42,7 +52,7 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
   }
   dialog.addEventListener('close',()=>{
     document.body.classList.remove('photographing');
-    camera.quaternion.copy(home);camera.zoom=homeZoom;camera.updateProjectionMatrix();
+    camera.position.copy(savedPosition);camera.quaternion.copy(savedRotation);camera.zoom=homeZoom;camera.updateProjectionMatrix();
     start=undefined;dirty=false;
   });
   zoom.addEventListener('input',adjust);
@@ -99,5 +109,5 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
     else return;
     e.preventDefault();adjust();
   });
-  return {open,draw};
+  return {open:()=>open(),reveal:open,draw};
 }

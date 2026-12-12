@@ -67,7 +67,7 @@ export class SkyTrial{
     this.delta.subVectors(position,this.previous);
     const nearest=THREE.MathUtils.clamp(this.at.subVectors(gate,this.previous).dot(this.delta)/
       Math.max(.00001,this.delta.lengthSq()),0,1);
-    const hit=this.at.copy(this.previous).addScaledVector(this.delta,nearest).distanceToSquared(gate)<=radius**2;
+    const hit=(this.index>0||this.delta.lengthSq()>1e-6)&&this.at.copy(this.previous).addScaledVector(this.delta,nearest).distanceToSquared(gate)<=radius**2;
     if(hit)this.index++;
     if(this.index&&this.elapsed<=recordLimit){
       while(this.samples.length/stride<=Math.floor(this.elapsed*hz)){

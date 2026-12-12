@@ -56,11 +56,14 @@
     <button id="storm" aria-pressed="false" aria-label="Storm" title="Storm"><svg viewBox="0 0 24 24"><path d="M6 17a4.5 4.5 0 0 1-.2-9A6.4 6.4 0 0 1 18 8a4.5 4.5 0 0 1 0 9m-5-6-4 5h6l-5 6"/></svg><span>Storm</span></button>
   </div>
   <section id="hud" hidden aria-label="Exploration controls">
+    <div id="objectives">
     <button id="assignment" class="glass" title="Missions (M)" aria-haspopup="dialog">
       <span class="job-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 1 23 12 12 23 1 12Z"/><path d="M12 8v5m0 2v1"/></svg></span>
       <span><small id="job-category">Missions</small><strong id="job-title">River dispatch</strong><span id="job-task">Choose a mission</span></span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
     </button>
+    <div id="rewards" hidden><button id="reward-action"></button><button id="next-job" class="glass"></button></div>
+    </div>
     <div id="waypoint" hidden aria-hidden="true"><svg viewBox="0 0 32 36"><path d="M16 1 31 16 16 34 1 16Z"/><path d="M10 17l6-6 6 6"/></svg><span></span></div>
     <div id="interaction" hidden><span id="interaction-name"></span><button id="interact"><span>Explore</span> <kbd>E</kbd></button><button id="stand-play" hidden>Play video</button></div>
     <button id="radar" aria-label="Open river map and travel" aria-haspopup="dialog" title="River map and travel (G)"><canvas id="map" width="320" height="320"></canvas><span id="map-north">N</span><span class="map-label">Map ↗</span></button>
@@ -68,7 +71,7 @@
     <div id="flight-panel" class="glass" hidden>
       <div><strong id="flight-altitude">36 m</strong><span id="speed">0 km/h</span></div>
       <div class="lift"><span id="climb-rate">Level</span><span><kbd>Space</kbd> ↑ <kbd>Q</kbd> ↓</span></div>
-      <button id="flight-height" title="Return to a preset or cycle heights (R)">Level 36 m ↕</button><button id="survey-route" aria-pressed="false">Start survey</button><button id="sky-trial" title="Start or end the flight time trial (X)" aria-pressed="false">Time trial</button><span id="survey-instruction" hidden></span>
+      <button id="flight-height" title="Return to a preset or cycle heights (R)">Level 36 m ↕</button><button id="survey-route" aria-pressed="false">Start survey</button><button id="sky-trial" title="Start or end the flight time trial (X)" aria-pressed="false">Time trial</button><button id="survey-face" hidden>Face beacon</button>
     </div>
     <div id="rail-panel" class="glass" hidden>
       <strong id="rail-name">Blue Line</strong><span id="rail-speed"></span>
