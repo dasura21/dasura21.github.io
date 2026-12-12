@@ -138,7 +138,7 @@ test('landings release tuck before contact and the skinned shoes clear the next 
         const lowest=[Infinity,Infinity];
         for(let i=0;i<vertices.count;i++){
           sole.getVertexPosition(i,pt).applyMatrix4(sole.matrixWorld);
-          const tier=pt.x<15.05?0:Math.max(0,Math.ceil((25.05-pt.x)/2.5));
+          const tier=pt.x<14.25?0:THREE.MathUtils.clamp(Math.ceil((25.05-pt.x)/2.5),0,4);
           const side=vertices.getX(i)>0?1:0;
           lowest[side]=Math.min(lowest[side],pt.y);
           if(pt.y-tier*.4<worst){worstFrame=j;worst=pt.y-tier*.4;}
@@ -281,11 +281,12 @@ test('four rapid jump taps register in order and do not hang on a riser or lose 
   player.setEnabled(true);
   let now=0;
   try{
-    for(const hz of [15,20,30,60,90,120])for(const period of [.8,.85,.9]){
+    for(const hz of [15,20,30,60,90,120])for(const period of [.8,.82,.85,.9]){
       const job=new Dispatch();
       job.select('steps');job.act(CREW[1].point);player.reset(job.checkpoint!);
       for(let j=0;j<hz*.4;j++)player.update(1/hz,now+=1/hz);
       key('KeyW');key('ShiftLeft');
+      if(period===.82)for(let j=0;j<.3*hz;j++)player.update(1/hz,now+=1/hz);
       const hops=[0,1,2,3].map(step=>Math.round(step*period*hz));
       const landings:number[]=[];
       for(let i=0;i<hz*4.1;i++){
@@ -302,6 +303,41 @@ test('four rapid jump taps register in order and do not hang on a riser or lose 
       const info=hz+' Hz, '+period+' s, contacts '+landings;
       assert.ok(job.done('steps')&&landings.length>=4,info);
       landings.slice(0,4).forEach((y,i)=>assert.ok(Math.abs(y-.4*(i+1)-.015)<.003,info));
+    }
+  }finally{
+    player.dispose();
+    for(const [k,v] of originals)if(v)Object.defineProperty(globalThis,k,v);else Reflect.deleteProperty(globalThis,k);
+  }
+});
+
+test('dropping past the garden ledge keeps the follow camera above the stone and David in frame',async()=>{
+  (await createMotor([])).dispose();
+  const scene=new THREE.Scene(),world=createWorld(scene),root=await loadCharacter();
+  const originals=['window','document','Element'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)] as const);
+  const keyboard=new EventTarget(),surface=new InputSurface() as unknown as HTMLCanvasElement;
+  Object.assign(globalThis,{window:keyboard,document:new EventTarget(),Element:InputSurface});
+  const key=(code:string,down=true)=>keyboard.dispatchEvent(Object.assign(
+    new Event(down?'keydown':'keyup',{cancelable:true}),{code}));
+  const camera=new THREE.PerspectiveCamera(56,1,.12,600);
+  const player=await createPlayer(scene,camera,world.colliders,world.cameraObstacles,surface,surface,surface,root);
+  player.setEnabled(true);
+  let now=0;
+  try{
+    for(const aspect of [390/844,16/9])for(const hz of [20,60])for(const sprint of [true,false]){
+      camera.aspect=aspect;camera.updateProjectionMatrix();
+      player.reset({x:15.6,z:-57,yaw:Math.PI/2,pitch:.136});
+      player.update(1/hz,now+=1/hz);
+      key('KeyW');key('ShiftLeft',sprint);
+      for(let i=0;i<hz*2.5;i++){
+        const height=camera.position.y;
+        player.update(1/hz,now+=1/hz);
+        camera.updateMatrixWorld();
+        const head=player.renderPosition.clone();head.y+=1.75;head.project(camera);
+        assert.ok(root.visible&&Math.abs(head.y)<.45&&Math.abs(head.x)<.45,'lost the avatar');
+        assert.ok(camera.position.x-player.renderPosition.x>3.6,'boom collapsed against the stair');
+        assert.ok(Math.abs(camera.position.y-height)*hz<2.6,'camera snapped over the lip');
+      }
+      assert.ok(player.grounded&&Math.abs(player.position.y-.03)<.002);
     }
   }finally{
     player.dispose();

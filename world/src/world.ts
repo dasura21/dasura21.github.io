@@ -26,7 +26,7 @@ import {createResearchLab,RESEARCH_EXHIBIT} from './research.ts';
 
 import { createRiverwalk, STREET_TREES } from './riverwalk.ts';
 import { createDestinations } from './districts.ts';
-import { BRIDGE_NODES, CREW } from './missions.ts';
+import { BRIDGE_NODES, CREW, TERRACES } from './missions.ts';
 
 type V3 = [number, number, number];
 type Part = { shape: 'box' | 'cylinder' | 'leaf'; material: THREE.Material; p: V3; s: V3; r?: V3 };
@@ -249,19 +249,23 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     box(lightStone, [x, h + 0.2, z], [w + 0.7, 0.65, d + 0.7]);
   }
 
-  // Broad limestone seating terraces are also a short jump route off Wabash Bridge.
-  // Each tread is deep enough to land, stop and line up the next jump.
-  for(let tier=0;tier<4;tier++){
-    const x=23.8-2.5*tier,height=.40*(tier+1);
-    box(lightStone,[x,height/2,-57],[2.5,height,5.6]);
-    collider([x,height/2,-57],[2.5,height,5.6],true,true);
-    box(wood,[x,height+.015,-57],[2.46,.03,5.56]);
-    box(warm,[x+1.254,height-.09,-57],[.016,.035,5.25]);
-    for(const edge of [-59.8,-54.2]){
-      box(dark,[x,height-.069,edge],[2.49,.116,.031]);
-      box(warm,[x,height-.073,edge],[2.27,.026,.047]);
-      box(stoneShade,[x,.063,edge],[2.48,.102,.036]);
-      for(const dx of [-1.219,0,1.219])box(stoneShade,[x+dx,height*.5,edge],[.021,height-.221,.021]);
+  // The final deck gives a full-speed landing room to brake. Its takeoff
+  // edge and all scoring circles stay at the original jump intervals.
+  const limestone=lightStone.clone();
+  sightline?.guard(limestone);sightline?.guard(wood);
+  for(const [tier,{x:mark,y:height,z}] of TERRACES.entries()){
+    const extra=tier===TERRACES.length-1?.8:0;
+    const x=mark-extra/2,width=2.5+extra;
+    box(limestone,[x,height/2,z],[width,height,5.6]);
+    collider([x,height/2,z],[width,height,5.6],true,true);
+    box(wood,[x,height+.015,z],[width-.04,.03,5.56]);
+    box(warm,[mark+1.254,height-.09,z],[.016,.035,5.25]);
+    for(const edge of [z-2.8,z+2.8]){
+      box(dark,[x,height-.069,edge],[width-.01,.116,.031]);
+      box(warm,[x,height-.073,edge],[width-.23,.026,.047]);
+      box(stoneShade,[x,.063,edge],[width-.02,.102,.036]);
+      const end=width/2-.031;
+      for(const dx of [-end,0,end])box(stoneShade,[x+dx,height*.5,edge],[.021,height-.221,.021]);
     }
   }
   // Put the directions at the start of the route, off the landing surface.

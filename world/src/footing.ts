@@ -23,6 +23,25 @@ export class Footing {
     }
     return h;
   }
+  // A tall tread between the player and the camera can collapse the boom
+  // to first person on a drop. Ease over it as its edge nears the sightline.
+  overlook(root:Vector3,eye:Vector3){
+    const dx=eye.x-root.x,dz=eye.z-root.z;
+    const reach=Math.hypot(dx,dz)||1;
+    let lift=0;
+    for(const {center:[x,y,z],half:[w,h,d]} of this.stairs){
+      const rise=y+h-root.y;
+      if(rise<=.45||Math.abs(x-root.x)>w+reach+1.5||Math.abs(z-root.z)>d+reach+1.5)continue;
+      // Separation along the two tread axes and the boom's normal.
+      const gap=Math.max(
+        Math.abs(x-root.x-dx/2)-w-Math.abs(dx/2),
+        Math.abs(z-root.z-dz/2)-d-Math.abs(dz/2),
+        (Math.abs((x-root.x)*dz-(z-root.z)*dx)-Math.abs(dz)*w-Math.abs(dx)*d)/reach
+      );
+      lift=Math.max(lift,(rise-.45)*(1-MathUtils.smoothstep(gap,.28,1.44)));
+    }
+    return lift;
+  }
   // Keep the shoe pivot one toe length outside the next riser. Shorten
   // the reaching foot along its path; avoid lifting a whole leg up the wall.
   adjust(p:Vector3,root:Vector3,lift:number,rising:boolean){

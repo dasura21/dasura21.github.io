@@ -107,7 +107,7 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
     return false;
   }
   const atRest={x:0,y:0,z:0};
-  // Accept one fresh press during the last eight simulation ticks of
+  // Accept one fresh press during the last nine simulation ticks (150 ms) of
   // descent. A held key never repeats and this never grants an air jump.
   let queuedTicks=0,loadTime=PREPARATION_TIME;
   let grounded=true,verticalVelocity=0,airTime=0,preparing=false,preparationElapsed=0,groundHeight=position.y;
@@ -121,7 +121,7 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
     return true;
   }
   function requestJump(){
-    if(!jump()&&!grounded&&verticalVelocity<0)queuedTicks=8;
+    if(!jump()&&!grounded&&verticalVelocity<0)queuedTicks=9;
   }
   const stop = () => {
     queuedTicks=0;
@@ -317,6 +317,7 @@ export async function createPlayer(
   const origin = new THREE.Vector3();
   let enabled = false;
   let firstFrame = true;
+  let aimHeight = 0;
   let visualSpeed = 0;
   let turnVelocity = 0;
   let partner:{x:number;z:number}|undefined;
@@ -475,10 +476,20 @@ export async function createPlayer(
         target.y + Math.sin(input.pitch) * distance,
         target.z + Math.cos(input.yaw) * Math.cos(input.pitch) * distance,
       );
+      // The boom pivots above the step while our attention stays on the
+      // character. Release the assist when looking up at the trains.
+      const overlook=footing.overlook(renderPosition,desired)*THREE.MathUtils.smoothstep(input.pitch,-.24,-.07);
+      target.y+=overlook*.38;
+      desired.y+=overlook*1.38;
       // Camera proxies have static world transforms or are updated by their
       // owning system. Avoid a full scene traversal before every draw.
       for(const obstacle of obstacles)if(obstacle.matrixWorldNeedsUpdate)obstacle.updateWorldMatrix(true,true);
       limitCamera(desired);
+      // Follow horizontal input without lag, but let a jump play out within
+      // the frame. The lens floats across the lip instead of plunging to
+      // pavement level and snapping back over the ledge.
+      if(firstFrame)aimHeight=renderPosition.y;
+      else aimHeight=THREE.MathUtils.damp(aimHeight,renderPosition.y,11,dt);
       if (firstFrame) { camera.position.copy(desired); firstFrame = false; }
       else {
         // Translate with the avatar immediately. Damping only the remaining
@@ -486,7 +497,7 @@ export async function createPlayer(
         // direction changes and repeatedly rotating the lookAt direction.
         // Only player translation is immediate. A changed skyline aim height
         // belongs to the smoothed orbit and must not teleport the camera up.
-        targetTranslation.subVectors(renderPosition, previousFollowPosition);
+        targetTranslation.subVectors(renderPosition, previousFollowPosition).y=0;
         camera.position.add(targetTranslation).lerp(desired, 1 - Math.exp(-9 * dt));
       }
       limitCamera(camera.position);
@@ -495,6 +506,7 @@ export async function createPlayer(
       const offset=(camera.aspect<.74?.14:.61)*THREE.MathUtils.smoothstep(camera.position.distanceTo(target),1.2,3.5);
       target.x-=Math.cos(input.yaw)*offset;
       target.z+=Math.sin(input.yaw)*offset;
+      target.y+=aimHeight-renderPosition.y-overlook*.48;
       camera.lookAt(target);
       // Near obstacles the collision-safe camera can enter the avatar's head.
       // Hide only that close body, so the view stays usable beside open doors.
