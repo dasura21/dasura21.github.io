@@ -176,6 +176,7 @@ async function start(){
   function surveyControls(){
     const button=$('survey-route');
     const precise=trial.active&&trial.course==='canyon';
+    $('altitude-hint').hidden=precise;
     $('flight-height').hidden=precise;$('canyon-lift').hidden=!precise;
     button.classList.remove('reverse');
     button.textContent=trial.active?'Face gate':missions.dock?'Face pad':surveying?'End survey':'Start survey';
@@ -405,7 +406,7 @@ async function start(){
   }
   const flightGoal=()=>trial.guide??missions.dock?.point??(surveying?survey.target?.point:undefined);
   const changeHeight=()=>{
-    if(flight.active&&!missions.busy)flight.changeLevel(flightGoal()?.y);
+    if(flight.active&&!missions.busy&&!(trial.active&&trial.course==='canyon'))flight.changeLevel(flightGoal()?.y);
     focusGame();
   };
   $('survey-toggle').addEventListener('click',toggleFlight);
@@ -449,11 +450,28 @@ async function start(){
     focusGame();
   };
   $('free-roam').addEventListener('click',()=>choose(null));
+  $('resume-cargo').addEventListener('click',()=>{if(missions.carrying)choose(missions.carrying);});
+  $('recover-cargo').addEventListener('click',()=>{
+    if(!missions.carrying||!missions.departure||missions.busy)return;
+    // A deliberate fast-travel with the load still attached. The winch,
+    // parcel direction and permanent pad ownership remain untouched.
+    flight.recall(missions.departure);
+    choose(missions.carrying);
+    announce('At '+missions.pickup!.name+' · Cargo still aboard',2600);
+  });
   const openBoard=()=>{
     const list=$('mission-list');list.replaceChildren();
     label('mission-count',missions.completed+' / '+JOBS.length);
-    label('board-intro',missions.festival?'The skyline show is live. All routes can be replayed.':
-      missions.carrying?'Cargo secured. Finish the flight before collecting another parcel.':
+    const cargo=JOBS.find(j=>j.id===missions.carrying);
+    $('resume-cargo').hidden=!cargo;
+    $('recover-cargo').hidden=!cargo||missions.busy;
+    if(cargo){
+      label('resume-cargo','Resume · '+cargo.title);
+      label('recover-cargo','Return with cargo to '+missions.pickup!.name);
+    }
+    label('board-intro',missions.busy?'A transfer is in progress. Resume the drone to finish docking.':
+      cargo?'Resume where you left off or fly again from pickup with your parcel aboard.':
+      missions.festival?'All six complete. Watch the skyline show or replay any route.':
       'Help the river crew on foot or fly a delivery drone. Finish all six to light up the skyline.');
     for(const [i,job] of JOBS.entries()){
       const row=document.createElement('button');
@@ -546,6 +564,12 @@ async function start(){
       const target=flightGoal();
       if(target)aimAt(target);
       return;
+    }
+    const visit=missions.encounter(controller.position);
+    if(visit){
+      if(visit.resume){choose(visit.job.id);return;}
+      if(!missions.select(visit.job.id))return;
+      clearReward();
     }
     const target=missions.target?.point;
     const job=missions.job;
@@ -643,7 +667,7 @@ async function start(){
     }
     const job=missions.job;
     const position=flight.active?flight.position:controller.position;
-    let task='Choose a mission';
+    let task=missions.carrying?'Resume delivery':missions.festival?'View skyline show':'Choose a mission';
     if(job){
       if(flight.active&&job.kind==='foot')task='End flight to continue on foot';
       else if(!flight.active&&job.kind==='air')task='Fly drone to continue';
@@ -656,7 +680,7 @@ async function start(){
       }else task=missions.target!.task;
     }
     label('job-category',job?(job.kind==='foot'?'Missions  ·  On foot':'Missions  ·  Drone'):'Missions  ·  '+missions.completed+' / '+JOBS.length);
-    label('job-title',missions.racing?'West bank'+splitText(missions.relay.delta):job?.title??(missions.festival?'Skyline show live':'River dispatch'));
+    label('job-title',missions.racing?'West bank'+splitText(missions.relay.delta):job?.title??(missions.carrying?'Cargo aboard':missions.festival?'All six complete':'River dispatch'));
     label('job-task',task);
   };
   renderer.setAnimationLoop((now:number)=>{
@@ -746,7 +770,7 @@ async function start(){
       label('flight-altitude',Math.round(flight.position.y)+' m');
       label('speed',Math.round(flight.speed*3.6)+' km/h');
       label('flight-height',flight.manual?'Set '+SURVEY_LEVELS[flight.preset(flightGoal()?.y)]+' m ↕':'Level '+SURVEY_LEVELS[flight.level]+' m ↕');
-      label('climb-rate',Math.abs(flight.verticalSpeed)>.35?(flight.verticalSpeed>0?'↑ ':'↓ ')+Math.abs(flight.verticalSpeed).toFixed(1)+' m/s':flight.obstructed?'Hold':flight.manual?'Hover':'Level');
+      label('climb-rate',flight.atBoundary?'Map edge':Math.abs(flight.verticalSpeed)>.35?(flight.verticalSpeed>0?'↑ ':'↓ ')+Math.abs(flight.verticalSpeed).toFixed(1)+' m/s':flight.obstructed?'Hold':flight.manual?'Hover':'Level');
       $('flight-height').toggleAttribute('disabled',missions.busy);
     }else{
       controller.update(dt,time);
@@ -776,10 +800,11 @@ async function start(){
     updateCrew(time,dt,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
     lens.render(atmosphere.blend);
     nearest=flight.active||riding()?undefined:world.exhibits.find(item=>Math.hypot(item.position[0]-controller.position.x,item.position[2]-controller.position.z)<4.2);
-    const action=goal&&!flight.active&&missions.canAct(controller.position)?missions.target?.action:undefined;
+    const visit=!flight.active&&!riding()?missions.encounter(controller.position):undefined;
+    const action=visit?.action??(goal&&!flight.active&&missions.canAct(controller.position)?missions.target?.action:undefined);
     $('interaction').hidden=!nearest&&!action;
     if(action||nearest){
-      label('interaction-name',action?missions.job!.title:nearest!.title);
+      label('interaction-name',visit?.job.title??(action?missions.job!.title:nearest!.title));
       titleButton('interact',action||'Explore');
     }
     $('stand-play').hidden=nearest?.id!=='transit'||!!action;

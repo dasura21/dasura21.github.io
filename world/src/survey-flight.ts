@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { movementVector, type MoveInput } from './input.ts';
 
-import { Airspace, canLaunch, SURVEY_LEVELS } from './airspace.ts';
+import { AIRSPACE, Airspace, canLaunch, SURVEY_LEVELS } from './airspace.ts';
 export { AIRSPACE, canLaunch, SURVEY_LEVELS } from './airspace.ts';
 const clamp = MathUtils.clamp;
 const nearestLevel=(y:number)=>SURVEY_LEVELS.reduce<number>(
@@ -26,6 +26,10 @@ export class SurveyFlight {
   private boomScale=1;
   private blocked=false;
   get obstructed(){return this.blocked;}
+  get atBoundary(){
+    const {x,z}=this.position;
+    return Math.min(x-AIRSPACE.west,AIRSPACE.east-x,z-AIRSPACE.north,AIRSPACE.south-z)<1;
+  }
   atLevel(height:number,tolerance=1.4){return Math.abs(this.position.y-height)<tolerance;}
   altitudeCue(height:number){
     if(this.manual||SURVEY_LEVELS[this.level]!==height)return 'Set '+height+' m';
@@ -71,10 +75,11 @@ export class SurveyFlight {
     return true;
   }
 
-  recall(){
-    this.position.set(0,SURVEY_LEVELS[0],-30);
-    this.velocity.set(0,0,0);
-    this.level=0;this.manual=false;
+  recall(port?:Readonly<{x:number;y:number;z:number}>){
+    if(port)this.position.copy(port);
+    else this.position.set(0,SURVEY_LEVELS[0],-30);
+    this.level=nearestLevel(this.position.y);
+    this.hold();
     this.attitude.set(0,0,0);
     this.firstFrame=true;
   }
@@ -202,8 +207,20 @@ export class SurveyFlight {
       }
     }
     this.cameraPitch=this.firstFrame?pitch:MathUtils.damp(this.cameraPitch,pitch,scale<this.boomScale?22:10,dt);
-    const allowed=probe(this.cameraPitch);
-    this.boomScale=this.firstFrame?allowed:Math.min(allowed,MathUtils.damp(this.boomScale,1,5.5,dt));
+    let allowed=probe(this.cameraPitch);
+    // On a narrow screen, turning away from a facade can force the lens
+    // between the rotors before the pitch spring catches up. Use the
+    // smallest additional tilt with room for the guards and near plane.
+    const fit=clamp(1.5/(distance*camera.aspect*Math.tan(camera.fov*Math.PI/360)),.55,.92);
+    if(allowed<fit&&scale>allowed){
+      const from=this.cameraPitch;
+      for(let n=1;n<=5;n++){
+        this.cameraPitch=MathUtils.lerp(from,pitch,n/5);
+        allowed=probe(this.cameraPitch);
+        if(allowed>=fit)break;
+      }
+    }
+    this.boomScale=this.firstFrame?allowed:Math.min(allowed,Math.max(fit,MathUtils.damp(this.boomScale,1,5.5,dt)));
     camera.position.copy(this.position).addScaledVector(this.boom,this.boomScale);
   }
 

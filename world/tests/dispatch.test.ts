@@ -186,3 +186,38 @@ for(const fps of [20,60,120])test('a pilot can fly all six outbound and return l
     for(let i=0;i<64;i++)paint(15+i*.25,dt,1,zero,flight.position,true,false);
   }
 });
+
+test('in free roam, any nearby crew member can introduce or resume their own mission',()=>{
+  const d=new Dispatch();
+  assert.equal(d.encounter(CREW[2].point),undefined,'do not cover the tracked job');
+  for(const [i,bot] of CREW.entries()){
+    d.select(null);
+    assert.equal(d.encounter({...bot.point,y:4}),undefined);
+    assert.equal(d.encounter({...bot.point,z:bot.point.z+3.2}),undefined);
+    const visit=d.encounter({...bot.point,z:bot.point.z+2.2})!;
+    assert.equal(visit.job,JOBS[i]);
+    assert.ok(!visit.resume);
+    assert.ok(d.select(visit.job.id)&&d.act(bot.point));
+    d.select(null);
+    assert.equal(d.encounter(bot.point)!.resume,i<2,'a timed race restarts at its line');
+  }
+});
+
+test('rejoining a loaded route at pickup keeps cargo attached, destination and flight level intact',()=>{
+  const d=new Dispatch(),f=new SurveyFlight(),c=new PerspectiveCamera();
+  f.connect(c);d.select('power');
+  const from=d.dock!;
+  for(let k=0;k<24;k++)d.fly(from.point,0,.1,from.level,0);
+  assert.equal(d.carrying,'power');
+  const to=d.dock!;
+  d.select(null);
+  f.position.set(-4096,17.23,122);f.disconnect(c);
+  assert.equal(f.atBoundary,true);
+  f.recall(d.departure);
+  assert.ok(f.connect(c));d.select('power');
+  assert.ok(!f.atBoundary&&!f.manual&&f.level===from.level&&f.position.distanceTo(from.point)<.001);
+  assert.ok(f.speed===0&&f.verticalSpeed===0&&d.dock===to&&d.mass===1);
+  assert.ok(Math.abs(d.parcel(JOBS[4],f.position,new Vector3()).distanceTo(f.position)-1.14)<1e-6);
+  for(let k=0;k<24;k++)d.fly(to.point,0,.1,to.level,0);
+  assert.equal(d.done('power'),true);assert.ok(!d.carrying);
+});

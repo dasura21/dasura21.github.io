@@ -204,3 +204,21 @@ test('a boosted descent over the Jackson Cybertruck stops on the flight floor wi
     assert.ok(Math.abs(f.verticalSpeed)<.001);
   }
 });
+
+test('a rapid turn beside the skyline keeps rotor tips in portrait view',()=>{
+  const w=createWorld(new Scene(),assets),f=new SurveyFlight(w.airspace);
+  const camera=new PerspectiveCamera(61,390/844,.12,600);
+  f.position.set(26,8,92);f.connect(camera);
+  const pt=new Vector3();
+  for(let i=0;i<82;i++){
+    w.update(i/30,1/30,new Vector3(),i/30,f.position,f.position);
+    f.update(camera,1/30,{x:0,forward:i<36?1:0,run:true},i<45?Math.PI/2:Math.PI*1.5,.2);
+    if(i<45)continue;
+    camera.updateMatrixWorld();
+    assert.ok(w.airspace.clear(camera.position.x,camera.position.y,camera.position.z,.12));
+    for(const x of [-1.17,1.17])for(const z of [-.94,.94]){
+      pt.set(x,.04,z).add(f.position).project(camera);
+      assert.ok(Math.abs(pt.x)<1&&Math.abs(pt.y)<1&&Math.abs(pt.z)<1,`cropped guard at frame ${i}`);
+    }
+  }
+});

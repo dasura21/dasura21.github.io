@@ -143,7 +143,7 @@ export function createCrew(scene:THREE.Scene,environment?:{colliders:readonly Co
       const aim=distance<14?Math.atan2(visitor.x-x,visitor.z-z):i===0?-1.2:i===1?.8:1.29;
       const diff=aim-angles[i];
       angles[i]+=Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-dt*3.6));
-      const greeting=dispatch.job===JOBS[i]&&dispatch.step===0&&distance<12;
+      const greeting=(dispatch.job===JOBS[i]&&dispatch.step===0&&distance<12)||(!dispatch.job&&distance<6);
       waves[i]=THREE.MathUtils.damp(waves[i],greeting&&time%5<2.4&&!reduced?1:0,6,dt);
       const d=Math.hypot(eye.x-x,eye.z-z,eye.y);
       if(d<(low?54:90))animate(i,x,z,angles[i],Math.sin(diff)*.48,0,0,waves[i],time,bot.paint,d<23,storm);

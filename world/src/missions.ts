@@ -123,7 +123,8 @@ export class Dispatch {
   get fraction(){return this.transfer/DOCK_TIME;}
   get busy(){return this.transfer>0;}
   get carrying(){return this.freight?.id;}
-  get departure(){return this.freight?this.port(this.freight).point:undefined;}
+  get pickup(){return this.freight?this.port(this.freight):undefined;}
+  get departure(){return this.pickup?.point;}
   get mass(){return this.freight?.id==='power'?1:this.freight?.id==='garden'?.48:this.freight?.id==='mail'?.24:0;}
   get celebration(){return this.done('bridge')||this.progress('bridge')>1;}
   nextMessage(){return this.messages.shift();}
@@ -167,6 +168,16 @@ export class Dispatch {
       case 'relay':return {point:RELAY[step-1],task:!this.clock?'Move to start · 8 gates':
         (this.relay.missed?'Turn back · Gate ':'Gate ')+step+' / '+RELAY.length+' · '+this.clock.toFixed(1)+' s',radius:GATE_HALF_WIDTH};
     }
+  }
+  // Free exploration can start a route by meeting the crew in person.
+  // Existing objectives keep priority, including a partially raised load.
+  encounter(position:Point){
+    if(this.focus||Math.abs(position.y)>=1.9)return;
+    const i=CREW.findIndex(b=>planar(position,b.point)<=3.1);
+    if(i<0)return;
+    const job=JOBS[i],bot=CREW[i];
+    const resume=this.progress(job.id)>0;
+    return {job,resume,point:bot.point,action:resume?'Resume route':job.id==='relay'?'Start race':'Talk to '+bot.name};
   }
   canAct(position:Point){
     const dest=this.target;
