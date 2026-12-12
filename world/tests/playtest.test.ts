@@ -133,3 +133,55 @@ test('restarting a sky trial inside the first hoop never starts a clock at rest'
   assert.equal(race.sample(p,0,1/60),'started');
   assert.equal(race.index,1);
 });
+
+test('the staged sky start is still armed if the first impulse carries the drone over the rim',()=>{
+  const trial=new SkyTrial(),p=SKY_GATES[0].clone();
+  p.x+=4.487;
+  trial.start(p);
+  assert.equal(trial.guide,SKY_GATES[1]);
+  p.x+=.05;
+  assert.equal(trial.sample(p,0,1/30),undefined);
+  p.x+=.10;
+  assert.equal(trial.sample(p,0,1/30),'started');
+  assert.equal(trial.index,1);
+});
+
+test('a retry cancels residual boost, and slow finishes keep a time even when there is no room for a ghost',()=>{
+  const save=memory(),trial=new SkyTrial(save),drone=new SurveyFlight(),camera=new PerspectiveCamera();
+  drone.connect(camera);
+  for(let i=0;i<21;i++)drone.update(camera,.03,{x:1,forward:0,run:true},0,.1);
+  const p=drone.position;
+  trial.start(p);
+  assert.ok(trial.staged);
+  drone.hold();
+  for(let i=0;i<100;i++){
+    drone.update(camera,.03,{x:0,forward:0,run:false},0,.1);
+    assert.equal(trial.sample(p,0,.03),undefined);
+  }
+  assert.equal(trial.index,0);
+  for(const gate of SKY_GATES){
+    const from=p.clone();
+    for(let j=1;j<=310;j++)trial.sample(p.lerpVectors(from,gate,j/310),0,.1);
+  }
+  assert.equal(trial.index,10);
+  const later=new SkyTrial(save);
+  assert.equal(later.best?.seconds,trial.elapsed);
+  assert.equal(later.best?.samples.length,0);
+  assert.equal(later.replay(1,new Vector3()),undefined);
+});
+
+test('survey braking prompt allows a 350 ms reaction at boost speed',()=>{
+  for(const hz of [10,15,30,60,120]){
+    const flight=new SurveyFlight(),camera=new PerspectiveCamera(),survey=new RiverSurvey(),dt=1/hz;
+    flight.connect(camera);
+    let cue=Infinity;
+    for(let i=0;i<4*hz&&survey.progress===0;i++){
+      const p=flight.position;
+      flight.update(camera,dt,{x:(i-cue)*dt<.35?1:0,forward:0,run:true},0,.2);
+      if(survey.guidance(p,0,flight.closingSpeed(survey.target.point)).includes('Brake'))cue=Math.min(cue,i);
+      survey.sample(p,dt,flight.speed);
+    }
+    assert.ok(Number.isFinite(cue));
+    assert.equal(survey.progress,1,'missed at '+hz+' Hz');
+  }
+});

@@ -4,6 +4,7 @@ import {PerspectiveCamera,Scene,Vector3,Box3} from 'three';
 import {loadModel} from './load-model.ts';
 import {createWorld} from '../src/world.ts';
 import {SurveyFlight} from '../src/survey-flight.ts';
+import {CANYON_GATES,SkyTrial} from '../src/sky-trial.ts';
 import {Airspace} from '../src/airspace.ts';
 import {createDeliverySimulation} from '../src/delivery-drones.ts';
 import {createLaunchSite} from '../src/launch.ts';
@@ -145,5 +146,46 @@ test('booster wake at the ceiling clears the aircraft gradually instead of snapp
       const delta=f.position.distanceTo(prev);prev.copy(f.position);
       assert.ok(delta*hz<25,'jump '+delta+' m at '+t);
     }
+  }
+});
+
+test('Canyon run clears production towers, taxis and tracks using digital throttle and lift in both weather modes',()=>{
+  const w=createWorld(new Scene(),assets),air=w.airspace;
+  const probe=new Vector3(),v=new Vector3();
+  for(let i=1;i<CANYON_GATES.length;i++){
+    const a=CANYON_GATES[i-1],b=CANYON_GATES[i];
+    const n=Math.ceil(a.distanceTo(b)*8);
+    for(let j=0;j<=n;j++){
+      probe.lerpVectors(a,b,j/n);
+      assert.ok(!air.resolve(probe,v),'blocked segment to ring '+(i+1)+' at '+probe.toArray());
+    }
+  }
+  for(const storm of [0,1])for(const hz of [10,15,30,60,120]){
+    const store=new Map<string,string>();
+    const storage={getItem:(k:string)=>store.get(k)??null,setItem:(k:string,value:string)=>{store.set(k,value);}};
+    const trial=new SkyTrial(storage),flight=new SurveyFlight(air),dt=1/hz;
+    flight.connect(c);trial.start(flight.position,'canyon');
+    let held={...still,climb:0};
+    for(let k=0;k<hz*70&&trial.active;k++){
+      const b=trial.target!,p=flight.position;
+      const dx=p.x-b.x,dz=p.z-b.z,h=Math.hypot(dx,dz);
+      const alt=b.y-p.y-flight.verticalSpeed*.093;
+      // Digital inputs can only be changed every ~110 ms, never by setting a position.
+      if(k%Math.max(1,Math.round(hz*.11))===0)held={
+        x:0,forward:h>flight.speed*.159+.71?1:0,run:h>11||Math.abs(alt)>12,climb:Math.abs(alt)>.64?Math.sign(alt):0
+      };
+      flight.update(c,dt,held,Math.atan2(dx,dz),Math.max(-1.35,Math.min(1.35,.12+Math.atan2(-alt,h))),{storm});
+      assert.ok(!flight.obstructed,'pilot contacted a building at '+p.toArray());
+      assert.ok(air.clear(c.position.x,c.position.y,c.position.z,.12),'camera obstructed at '+c.position.toArray());
+      trial.sample(p,flight.heading,dt);
+    }
+    assert.equal(trial.index,12);
+    const loaded=new SkyTrial(storage);
+    assert.equal(loaded.best,null,'Canyon ghost replaced the Sky time');
+    loaded.start(flight.position,'canyon');
+    assert.equal(loaded.best?.seconds,trial.elapsed);
+    assert.equal(loaded.best?.splits?.length,12);
+    assert.equal(trial.medal,'Gold');
+    assert.ok(loaded.replay(10,probe)!==undefined);
   }
 });

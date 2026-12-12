@@ -139,11 +139,20 @@ kbd{display:inline-grid;place-items:center;border:1px solid #fff7;background:#0b
 #flight-panel button,#rail-panel button{height:36px;border-radius:6px;background:#ffffff16}
 #flight-panel button:hover,#rail-panel button:hover{background:#ffffff25}
 #survey-face{color:var(--gold)}
+#flight-panel #survey-route.reverse{background:#173844;color:#a2f9fb;box-shadow:inset 0 0 0 1px var(--ice)}
+#canyon-lift{display:grid;place-content:center;color:var(--ice);font:650 13px Space,sans-serif;min-height:30px;font-variant-numeric:tabular-nums}
+@media(max-width:720px){#canyon-lift{font-size:12px}}
+#flight-panel #courses{display:grid;gap:5px;justify-content:stretch}
 #sky-trial{color:var(--gold)}
+#canyon-trial{color:#ffac86}
+@media(min-width:720px),(max-height:460px){
+  #flight-panel #courses{grid-template-columns:repeat(2,1fr);grid-column:1/-1}
+  #flight-panel #courses button{padding-inline:9px;font-size:12px}
+  #flight-panel #courses [aria-pressed=true]{grid-column:1/-1}
+}
 @media(max-height:460px){
   #flight-panel{grid-template-columns:auto auto;max-width:246px!important}
   #flight-panel>div,#flight-panel #survey-face{grid-column:1/-1}
-  #flight-panel #sky-trial{grid-column:1/-1}
 }
 #flight-panel .lift{font-size:11px;color:#d9f4fc}
 #flight-panel .lift kbd{font-size:10px;line-height:1.3}
@@ -311,6 +320,7 @@ body:has(#interaction:not([hidden])) #diagnostics{bottom:178px}
   #assignment,#flight-panel,#rail-panel{padding:8px;gap:6px}
   #objectives{max-width:min(228px,41vw)}#assignment strong{font-size:14px}
   #assignment small,.job-icon,#assignment>svg{display:none}
+  .flying #assignment small{display:block;font-size:9px;letter-spacing:.07em}
   #job-task{font-size:11px}
   #flight-panel,#rail-panel{min-width:120px;max-width:164px;gap:4px;font-size:11px}
   #flight-panel button,#rail-panel button{min-height:28px;height:30px;font-size:12px}

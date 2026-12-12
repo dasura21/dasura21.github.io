@@ -30,11 +30,15 @@ export class RiverSurvey {
     }
   }
 
-  guidance(position: Vector3, cameraYaw: number) {
+  guidance(position: Vector3, cameraYaw: number, closingSpeed=0) {
     if (!this.target) return 'Survey complete · 3 of 3 · Save a postcard in the field guide';
     const { point } = this.target;
     const distance = position.distanceTo(point);
     if (distance <= surveyRadius) return this.dwell?'Hold position · '+Math.floor(100*this.fraction)+'%':'Release controls to hover';
+    // Include reaction time and the released-stick coast in SurveyFlight.
+    // At boost the cue is visible roughly 12 m before the centre.
+    if(Math.abs(point.y-position.y)<surveyRadius&&distance<closingSpeed*(.30+1/5.4))
+      return 'Brake now · release to hover';
     if (Math.hypot(point.x - position.x, point.z - position.z) <= surveyRadius)
       return 'Set '+point.y+' m and hold here';
     const bearing = Math.atan2(point.x - position.x, position.z - point.z);

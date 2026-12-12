@@ -41,6 +41,16 @@ export class SurveyFlight {
   private readonly acceleration=new Vector3();
   get speed(){return Math.hypot(this.velocity.x,this.velocity.z);}
   get verticalSpeed(){return this.velocity.y;}
+  closingSpeed(target:{x:number;z:number}){
+    const x=target.x-this.position.x,z=target.z-this.position.z;
+    return (x*this.velocity.x+z*this.velocity.z)/Math.max(.01,Math.hypot(x,z));
+  }
+  // A retry selected inside the start gate is a standing start. Take the
+  // thrust out of the previous lap before we begin listening for movement.
+  hold(){
+    this.velocity.setScalar(0);this.acceleration.setScalar(0);
+    this.manual=Math.abs(SURVEY_LEVELS[this.level]-this.position.y)>.002;
+  }
   get heading(){return this.smoothYaw;}
   private readonly boom = new Vector3();
   private readonly groundPosition = new Vector3();
@@ -155,7 +165,7 @@ export class SurveyFlight {
     const k=this.firstFrame?1:1-Math.exp(-16*dt);
     const angle=yaw-this.smoothYaw;
     this.smoothYaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*k;
-    this.smoothPitch=MathUtils.lerp(this.smoothPitch,clamp(pitch,-.63,.85),k);
+    this.smoothPitch=MathUtils.lerp(this.smoothPitch,clamp(pitch,-1.36,1.36),k);
     const heading=this.smoothYaw,cos=Math.cos(heading),sin=Math.sin(heading);
     const right=this.velocity.x*cos-this.velocity.z*sin;
     const forward=-this.velocity.x*sin-this.velocity.z*cos;

@@ -71,7 +71,11 @@
     <div id="flight-panel" class="glass" hidden>
       <div><strong id="flight-altitude">36 m</strong><span id="speed">0 km/h</span></div>
       <div class="lift"><span id="climb-rate">Level</span><span><kbd>Space</kbd> ↑ <kbd>Q</kbd> ↓</span></div>
-      <button id="flight-height" title="Return to a preset or cycle heights (R)">Level 36 m ↕</button><button id="survey-route" aria-pressed="false">Start survey</button><button id="sky-trial" title="Start or end the flight time trial (X)" aria-pressed="false">Time trial</button><button id="survey-face" hidden>Face beacon</button>
+      <span id="canyon-lift" hidden>Manual lift</span>
+      <button id="flight-height" title="Return to a preset or cycle heights (R)">Level 36 m ↕</button><button id="survey-route" aria-pressed="false">Start survey</button><div id="courses">
+        <button id="sky-trial" title="Sky trial · 10 gates (X)" aria-pressed="false">Time trial</button>
+        <button id="canyon-trial" title="Canyon run · 12 gates with manual altitude (Z)" aria-pressed="false">Canyon run</button>
+      </div><button id="survey-face" hidden>Face beacon</button>
     </div>
     <div id="rail-panel" class="glass" hidden>
       <strong id="rail-name">Blue Line</strong><span id="rail-speed"></span>
@@ -105,7 +109,7 @@
   <dialog id="guide">
     <button class="close" aria-label="Close field guide">×</button><span class="eyebrow">Dasura 2047</span><h2>Field guide</h2>
     <div class="guide-controls"><div><strong>Explore on foot</strong><p>Walk with WASD, arrow keys or the thumbstick. Drag to look around. Hold Shift or tap Run to sprint. Press Space or tap the jump icon. Press E or tap the action by a station or a robot.</p></div>
-    <div><strong>Take to the sky</strong><p>F launches the drone. Steer like walking. Hold Space to climb or Q to descend, or hold the arrows on your right. Release to hover. Shift boosts. R returns to a preset height. Press E to face the next pad or gate. Release near the pad to dock. X starts a time trial. T rides the rails. B boards a water taxi. C takes a Cybercab and requests a stop. M opens missions. Tap the map or press G to travel. V follows Starship. P freezes any scene for a photo. Escape pauses the world.</p></div></div>
+    <div><strong>Take to the sky</strong><p>F launches the drone. Steer like walking. Hold Space to climb or Q to descend, or hold the arrows on your right. Release to hover. Shift boosts. R returns to a preset height. Press E to face your target. Release near a pad to dock or hold still inside a survey ring. X starts the Sky trial. Z starts the Canyon run. Climb and dive between the towers using manual altitude. Cross orange rings in order. A blue ghost follows your best flight. T rides the rails. B boards a water taxi. C takes a Cybercab and requests a stop. M opens missions. Tap the map or press G to travel. V follows Starship. P freezes any scene for a photo. Escape pauses the world.</p></div></div>
     <p id="guide-progress"></p><button id="show-map" class="text-button" hidden>Open the river map →</button>
     <div class="settings"><label>Storm soundtrack <select id="soundtrack"><option value="2093">2093 instrumental mix</option><option value="game">Original game soundtrack</option></select></label><label>Detail <select id="quality"><option value="auto">Automatic</option><option value="high">High</option><option value="low">Low</option></select></label><label>Camera sensitivity <input id="sensitivity" type="range" min="0.4" max="1.8" step="0.1" value="1" aria-label="Camera sensitivity"></label><label class="check"><input id="touch-toggle" type="checkbox"> Show touch controls</label><label class="check"><input id="motion" type="checkbox"> Reduce atmospheric motion</label></div>
     <p class="audio-note">City sound starts when you enter, unless muted. The music button adds a separate soundtrack in a storm. Original score by <a href="https://soundimage.org/" target="_blank" rel="noopener">Eric Matyas</a> · <a href="./music-credits.html">Music credits</a></p>

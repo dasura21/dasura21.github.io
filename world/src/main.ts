@@ -6,7 +6,7 @@ import { installPostcards } from './postcards';
 import {createSightline} from './sightline.ts';
 import * as THREE from 'three';
 import { RiverSurvey, createSurveyBeacon } from './river-survey';
-import {SkyTrial, SKY_GATES, createTrialDisplay} from './sky-trial.ts';
+import {SkyTrial, type Course, createTrialDisplay} from './sky-trial.ts';
 import { createSurveyAircraft, SurveyFlight, SURVEY_LEVELS } from './survey-flight';
 import { PlayerInput } from './input';
 import { createWorld } from './world';
@@ -163,7 +163,10 @@ async function start(){
   const trial=new SkyTrial(storage);
   const aimAt=(point:Point)=>{
     flightInput.yaw=Math.atan2(flight.position.x-point.x,flight.position.z-point.z);
-    flightInput.pitch=.25;
+    const offset=flight.position.y-point.y;
+    const range=Math.hypot(flight.position.x-point.x,flight.position.z-point.z);
+    flightInput.pitch=trial.active&&trial.course==='canyon'?
+      THREE.MathUtils.clamp(.12+Math.atan2(offset,range),-1.35,1.35):.25;
     focusGame();
   };
   let surveying=false;
@@ -172,16 +175,25 @@ async function start(){
 
   function surveyControls(){
     const button=$('survey-route');
+    const precise=trial.active&&trial.course==='canyon';
+    $('flight-height').hidden=precise;$('canyon-lift').hidden=!precise;
+    button.classList.remove('reverse');
     button.textContent=trial.active?'Face gate':missions.dock?'Face pad':surveying?'End survey':'Start survey';
-    label('sky-trial',trial.active?'End time trial':'Time trial');
-    pressed('sky-trial',trial.active);
-    $('sky-trial').hidden=surveying||!!missions.carrying||missions.busy;
+    for(const key of ['sky','canyon'] as const){
+      const active=trial.active&&trial.course===key;
+      const name=key==='sky'?'Time trial':'Canyon run';
+      const id=key+'-trial';
+      $(id).hidden=trial.active&&!active;
+      label(id,active?'End trial':name);
+      pressed(id,active);
+    }
+    $('courses').hidden=surveying||!!missions.carrying||missions.busy;
     button.setAttribute('aria-pressed',String(surveying));
     surveyFace.hidden=!surveying||!survey.target;
     beacon.update(survey,camera,flight.active&&surveying);
   }
   $('survey-route').addEventListener('click',()=>{
-    if(trial.target){aimAt(trial.target);return;}
+    if(trial.guide){aimAt(trial.guide);return;}
     if(missions.dock){aimAt(missions.dock.point);return;}
     surveying=!surveying;
     if(surveying&&missions.job?.kind==='air'&&!missions.select(null)){
@@ -199,20 +211,26 @@ async function start(){
   if(flight.position.y)surveyAircraft.position.copy(flight.position);
   scene.add(surveyAircraft);
   const paintRace=createTrialDisplay(scene,trial,surveyAircraft);
-  const toggleTrial=()=>{
+  const toggleTrial=(course:Course='sky')=>{
     if(!flight.active||paused()||surveying||missions.carrying||missions.busy)return;
     clearReward();
     if(trial.active)trial.stop();
     else{
       if(missions.job?.kind==='air'&&!missions.select(null))return;
-      trial.start(flight.position);
-      aimAt(trial.target!);
-      announce(trial.best?'Beat your blue ghost · '+trial.best.seconds.toFixed(2)+' s':'Cross the first ring to start the timer',2900);
+      trial.start(flight.position,course);
+      const staged=trial.staged;
+      if(staged)flight.hold();
+      aimAt(trial.guide!);
+      const challenge=trial.best?'Best '+trial.best.seconds.toFixed(2)+' s':'Gold under '+trial.info.medals[0]+' s';
+      const cue=staged?'Move to start':course==='sky'?'Cross the start ring':
+        document.body.classList.contains('touch')?'Use ↑ and ↓ to dive and climb':'Q to dive · Space to climb';
+      announce(cue+' · '+challenge,3250);
       audio.cue('route');
     }
     surveyControls();focusGame();
   };
-  $('sky-trial').addEventListener('click',toggleTrial);
+  $('sky-trial').addEventListener('click',()=>toggleTrial());
+  $('canyon-trial').addEventListener('click',()=>toggleTrial('canyon'));
   const flightInput = new PlayerInput(canvas, $('joystick'), $('stick'));
   flightInput.bindAltitude($('climb'),$('descend'));
   flightInput.setSensitivity(prefs.sensitivity);
@@ -292,7 +310,7 @@ async function start(){
   $('next-job').addEventListener('click',()=>{if(nextJob)choose(nextJob);});
   $('reward-action').addEventListener('click',()=>{
     if(reward==='bridge'||reward==='steps')photo.reveal(reward==='bridge'?'bridge':'garden');
-    else if(reward==='trial')toggleTrial();
+    else if(reward==='trial')toggleTrial(trial.course);
     else if(missions.racing||reward==='relay')choose('relay');
   });
   const updateControls=()=>{
@@ -385,7 +403,7 @@ async function start(){
     else rail.next();
     updateControls();
   }
-  const flightGoal=()=>trial.target??missions.dock?.point??(surveying?survey.target?.point:undefined);
+  const flightGoal=()=>trial.guide??missions.dock?.point??(surveying?survey.target?.point:undefined);
   const changeHeight=()=>{
     if(flight.active&&!missions.busy)flight.changeLevel(flightGoal()?.y);
     focusGame();
@@ -541,7 +559,7 @@ async function start(){
       return;
     }
     const keys:Record<string,()=>void>={
-      Escape:openGuide,KeyG:openMap,KeyV:toggleHarbor,KeyM:openBoard,KeyP:photo.open,KeyF:toggleFlight,KeyT:toggleRail,KeyB:toggleBoat,KeyC:toggleCab,KeyX:toggleTrial,KeyE:interact,
+      Escape:openGuide,KeyG:openMap,KeyV:toggleHarbor,KeyM:openBoard,KeyP:photo.open,KeyF:toggleFlight,KeyT:toggleRail,KeyB:toggleBoat,KeyC:toggleCab,KeyX:()=>toggleTrial(),KeyZ:()=>toggleTrial('canyon'),KeyE:interact,
       KeyR:()=>{if(riding())changeRoute();else changeHeight();}
     };
     if(keys[event.code]){event.preventDefault();keys[event.code]();}
@@ -588,15 +606,32 @@ async function start(){
   const frameTimes:number[]=[];
   const showObjective=(goal:Point|undefined)=>{
     if(trial.target){
-      label('job-category','Sky trial  ·  '+(trial.index+1)+' / '+SKY_GATES.length);
-      label('job-title',trial.index?trial.elapsed.toFixed(1)+' s':'Start ring');
-      label('job-task',flight.atLevel(trial.target.y,3)?'Fly through · '+trial.target.y+' m':flight.altitudeCue(trial.target.y));
+      const {name,gates,radius}=trial.info;
+      const height=trial.target.y;
+      const inside=trial.staged;
+      const horizontal=Math.hypot(flight.position.x-trial.target.x,flight.position.z-trial.target.z);
+      const steep=trial.course==='canyon'&&Math.abs(flight.position.y-height)>radius&&
+        horizontal<Math.max(radius,flight.closingSpeed(trial.target)*.45);
+      const altitude=flight.position.y>height?'Dive to ':'Climb to ';
+      const level=trial.course==='sky'?flight.altitudeCue(height):altitude+height+' m';
+      const turn=inside?'':trial.turn;
+      const courseLabel=turn||document.body.classList.contains('touch')?(trial.course==='sky'?'Sky':'Canyon'):name;
+      label('job-category',courseLabel+' · '+(trial.index+1)+'/'+gates.length+(turn?' · '+turn:''));
+      label('job-title',trial.index?trial.elapsed.toFixed(1)+' s'+splitText(trial.split):inside?'Move to start':'Start ring');
+      const cue=steep?'Release forward · '+level.toLowerCase():flight.atLevel(height,radius*.64)?'Fly through · '+height+' m':level;
+      label('job-task',inside?'Next ring · '+trial.guide!.y+' m':cue);
+      return;
+    }
+    if(reward==='trial'&&flight.active){
+      label('job-category',trial.info.name+' · '+trial.medal);
+      label('job-title',trial.elapsed.toFixed(2)+' seconds');
+      label('job-task',trial.best?'Best · '+trial.best.seconds.toFixed(2)+' s':'Course complete');
       return;
     }
     if(flight.active&&surveying){
       label('job-category','River survey  ·  '+Math.min(3,survey.progress+1)+' / 3');
       label('job-title',survey.target?.name??'Survey complete');
-      label('job-task',survey.target?survey.guidance(flight.position,flight.heading):'Save a postcard in the field guide');
+      label('job-task',survey.target?survey.guidance(flight.position,flight.heading,flight.closingSpeed(survey.target.point)):'Save a postcard in the field guide');
       return;
     }
     const job=missions.job;
@@ -666,14 +701,24 @@ async function start(){
         }
         goal=missions.target?.point;
       }
-      $('sky-trial').hidden=surveying||!!missions.carrying||missions.busy;
+      $('courses').hidden=surveying||!!missions.carrying||missions.busy;
       if(trial.active){
         const result=trial.sample(flight.position,flight.heading,dt);
-        goal=trial.target;
+        goal=trial.guide;
+        if(goal){
+          const dx=goal.x-flight.position.x,dz=goal.z-flight.position.z;
+          const behind=dx*Math.sin(flight.heading)+dz*Math.cos(flight.heading)>Math.max(.5,Math.hypot(dx,dz)*.27);
+          $('survey-route').classList.toggle('reverse',behind);
+          if(trial.course==='canyon'){
+            const dy=goal.y-flight.position.y;
+            const touch=document.body.classList.contains('touch');
+            label('canyon-lift',Math.abs(dy)<1.9?'On level':(dy>0?(touch?'↑ ':'Space ↑ '):(touch?'↓ ':'Q ↓ '))+Math.round(Math.abs(dy))+' m');
+          }
+        }
         if(result){
           if(!trial.active){
             const detail=result==='record'?'Personal best':'Course complete';
-            announce(detail+' · '+trial.elapsed.toFixed(2)+' s',4350);
+            announce(detail+' · '+trial.medal+' · '+trial.elapsed.toFixed(2)+' s',4350);
             surveyControls();offer('trial');audio.cue('complete');
           }else audio.cue('checkpoint');
         }

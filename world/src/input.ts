@@ -153,7 +153,7 @@ export class PlayerInput {
     event.preventDefault();
     const sensitivity = (event.pointerType === 'touch' ? 0.006 : 0.004) * this.sensitivity;
     this.yaw -= (event.clientX - this.lastLook.x) * sensitivity;
-    this.pitch = Math.min(0.85, Math.max(-0.75, this.pitch + (event.clientY - this.lastLook.y) * sensitivity));
+    this.pitch = Math.min(this.airborne?1.36:.85, Math.max(this.airborne?-1.36:-.75, this.pitch + (event.clientY - this.lastLook.y) * sensitivity));
     this.lastLook = { x: event.clientX, y: event.clientY };
   };
   private endLook = (event: PointerEvent) => {
