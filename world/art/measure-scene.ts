@@ -37,6 +37,20 @@ for(const eye of [origin,new THREE.Vector3(-38,0,15.5),new THREE.Vector3(25,58,-
     const faces=(m.geometry.index?.count??m.geometry.getAttribute('position').count)/3*(m instanceof THREE.InstancedMesh?m.count:1);
     const name=m.name||m.parent?.name||m.material.name||'other';
     const item=rows[name]??(rows[name]={name,items:0,direct:0,depth:0});
+    if(m instanceof THREE.BatchedMesh){
+      // WebGL multi-draw submits only the active submeshes in this view.
+      const sphere=new THREE.Sphere(),pose=new THREE.Matrix4();
+      for(let i=0;i<m.instanceCount;i++){
+        if(!m.getVisibleAt(i))continue;
+        const type=m.getGeometryIdAt(i);
+        m.getBoundingSphereAt(type,sphere);m.getMatrixAt(i,pose);
+        sphere.applyMatrix4(pose.premultiply(m.matrixWorld));
+        const triangles=m.getGeometryRangeAt(type).count/3;
+        if(primary.intersectsSphere(sphere)){item.direct+=triangles;item.items=1;}
+        if(m.castShadow&&shadow.intersectsSphere(sphere))item.depth+=triangles;
+      }
+      return;
+    }
     if(!m.frustumCulled||primary.intersectsObject(m)){item.direct+=faces;item.items++;}
     if(m.castShadow&&(!m.frustumCulled||shadow.intersectsObject(m)))item.depth+=faces;
   });

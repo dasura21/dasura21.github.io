@@ -1,3 +1,4 @@
+import {createDistantFleet,HUBS} from './distant-fleet.ts';
 import {streetFinish} from './finish.ts';
 import * as THREE from 'three';
 import type { WorldAssets } from './assets.ts';
@@ -191,27 +192,21 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
     const proxy=new THREE.Mesh(proxyGeometry,proxyMaterial);proxy.name=`Road vehicle collision ${index}`;
     proxy.scale.set(box.half[0]*2,box.half[1]*2,box.half[2]*2);root.add(proxy);return proxy;
   });
-  // Distant cars have just a body, glass silhouette and running lights.
-  // Full bodywork, wheels and doors stay within the close view.
+  // Contact shadows and lamps stay in their original batches across both levels of detail.
   const count=vehicles.length;
   const lights=cluster(root,'Wacker Drive light and shade',{
-    block:count*4,shadow:11*(count+VEHICLE_DISPLAYS.length),light:count*2,glow:count*8
+    shadow:11*(count+VEHICLE_DISPLAYS.length),light:count*4,glow:count*8
   },true);
   const finishes=[0xffffff,0x947061,0xffffff,0x5c748a,0xc6b5a9,0xfcfaec];
   let storm=0,detail=FLEET_DETAIL_RADIUS;
   // Wheel patches keep the vehicle grounded even outside the shadow cascade.
-  // Axle locations are in Blender's longitudinal coordinates, from the GLBs.
-  const axles={
-    cybercab:[-1.43,1.43],
-    cybertruck:[-1.9632,1.6718],
-    semi:[-6.92,-3.87,-2.55,6.54,7.78],
-  };
+  const distant=createDistantFleet(root,vehicles,finishes);
   function contact(kind:RoadVehicle['kind'],x:number,z:number,direction:number){
-    for(const axle of axles[kind]){
-      const w=kind==='semi'?(axle>0?1.19:1.12):kind==='cybercab'?.96:.90;
+    for(const axle of HUBS[kind]){
+      const w=kind==='semi'?(axle<0?1.19:1.12):kind==='cybercab'?.96:.90;
       const length=kind==='semi'?1.33:.96;
-      lights.shadow(x-direction*axle,z+w,length,.64,1,.031);
-      lights.shadow(x-direction*axle,z-w,length,.64,1,.031);
+      lights.shadow(x+direction*axle,z+w,length,.64,1,.031);
+      lights.shadow(x+direction*axle,z-w,length,.64,1,.031);
     }
   }
   function lightVehicle(v:RoadVehicle,detailed:boolean){
@@ -221,22 +216,16 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
     const b=roadBounds.get(kind)!;
     const front=x+d*(b.center.z+b.half.z),back=x+d*(b.center.z-b.half.z);
     const w=truck?2.56:cab?1.91:2.05;
-    if(!detailed){
-      if(truck){
-        add('block',0xb4c5c9,x-d*2.22,2.48,z,13,3.32,w);
-        add('block',0xe3e4d7,x+d*6.15,1.98,z,3.81,3.3,w*.95);
-        add('block',0x162f3c,x+d*7.07,2.38,z,2.04,1.29,w*.96);
-      }else{
-        add('block',cab?0xb79552:0x95a1a7,x,.63,z,length,.68,w);
-        add('block',0x284250,x-.18*d,cab?1.12:1.31,z,length*.55,cab?.56:.88,w*.82);
-      }
-      add('block',0x16191c,x,.36,z,length*.81,.46,w*.91);
-    }
     lights.shadow(x,z,length*1.58,w*1.82,.9,.028);
-    if(detailed)contact(kind,x,z,d);
+    contact(kind,x,z,d);
     const brake=v.requestedStop||(v.velocity??v.speed)<v.speed*.82;
     const hi=truck?1.06:cab?.755:1.05;
-    if(!detailed){
+    if(!detailed&&truck){
+      for(const side of [-1,1]){
+        add('light',0xbefaff,front,hi,z+.74*side,.108,.117,.334);
+        add('light',0xff321a,back,1.12,z+.94*side,.07,.118,.34,0,0,0,undefined,brake?2.3:1.12);
+      }
+    }else if(!detailed){
       add('light',0xbefaff,front+d*.018,hi,z,.084,.095,w*.8);
       add('light',0xf32c18,back-d*.018,hi,z,.085,.1,w*.82,0,0,0,undefined,brake?2.3:.94);
     }
@@ -266,6 +255,7 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
       detailed[index]=Number(range<=detail);
       if(range<410)lightVehicle(vehicle,range<=detail);
       pose.position.set(vehicle.x,.025,vehicle.lane);pose.rotation.y=vehicle.direction*Math.PI/2;pose.updateMatrix();poses[index].copy(pose.matrix);
+      distant.set(index,poses[index],range>detail&&range<410);
       const box=roadColliders[index],b=roadBounds.get(vehicle.kind)!;
       box.center[0]=vehicle.x+vehicle.direction*b.center.z;box.center[2]=vehicle.lane-vehicle.direction*b.center.x;
       roadCameraObstacles[index].position.fromArray(box.center);roadCameraObstacles[index].updateMatrixWorld();
@@ -345,6 +335,6 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
         opening[index]=THREE.MathUtils.damp(angle,target,3,delta);
       });present(focusX,viewY,viewZ,defer);
     },
-    dispose(){scene.remove(root);lights.dispose();finishesInUse.forEach(m=>m.dispose());for(const batch of batches){batch.mesh.dispose();batch.wheels?.geometry.dispose();batch.wheels?.material.dispose();}proxyGeometry.dispose();proxyMaterial.dispose();},
+    dispose(){scene.remove(root);lights.dispose();distant.dispose();finishesInUse.forEach(m=>m.dispose());for(const batch of batches){batch.mesh.dispose();batch.wheels?.geometry.dispose();batch.wheels?.material.dispose();}proxyGeometry.dispose();proxyMaterial.dispose();},
   };
 }

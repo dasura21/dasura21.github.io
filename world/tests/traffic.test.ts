@@ -35,6 +35,7 @@ test('traffic headway integration does not depend on vehicle array order', () =>
 });
 
 import * as THREE from 'three';
+import {HUBS,roadProfile} from '../src/distant-fleet.ts';
 import {loadModel} from './load-model.ts';
 import {createTraffic,FLEET_DETAIL_RADIUS,VEHICLE_DISPLAYS} from '../src/traffic.ts';
 import type {WorldAssets} from '../src/assets.ts';
@@ -221,4 +222,62 @@ test('road wheel details stay on their axle and track actual travel in both lane
   const wrapped:RoadVehicle[]=[cab(TRAFFIC_RADIUS-.01)];
   stepTraffic(wrapped,1/30,{x:0,z:4});
   assert.ok(wrapped[0].x<0&&Math.abs(wrapped[0].odometer!-7/30)<1e-7,'district wrap spun the wheel through the map');
+});
+
+test('each distant vehicle matches the exported ride height, silhouette and rolling axles through both detail thresholds',async()=>{
+  const kinds=['cybercab','semi','cybertruck'] as const;
+  const assets=Object.fromEntries(await Promise.all(kinds.map(async kind=>[kind,await loadModel(kind)]))) as unknown as WorldAssets;
+  for(const kind of kinds){
+    const model=assets[kind],near=new THREE.Box3().setFromObject(model);
+    const geometry=roadProfile(kind);geometry.computeBoundingBox();
+    const far=geometry.boundingBox!,p=geometry.attributes.position;
+    assert.ok(p.count/3<=425);
+    assert.ok(Math.abs(far.min.y)<.001&&Math.abs(far.max.y-near.max.y)<.007);
+    assert.ok(Math.abs(far.min.z-near.min.z)<.061&&Math.abs(far.max.z-near.max.z)<.061);
+    const actual=new Set<number>();
+    model.traverse(o=>{
+      if(!(o instanceof THREE.Mesh))return;
+      const a=o.geometry.getAttribute('_axle');
+      if(a)for(let i=0;i<a.count;i++)if(a.getZ(i)>0)actual.add(a.getY(i));
+    });
+    assert.equal(HUBS[kind].length,actual.size);
+    for(const axle of actual){
+      assert.ok(HUBS[kind].some(h=>Math.abs(axle-h)<.001));
+      for(const side of [-1,1]){
+        let onGround=false;
+        for(let i=0;i<p.count;i++)if(p.getX(i)*side>.7&&Math.abs(p.getZ(i)-axle)<.001&&Math.abs(p.getY(i))<.001)onGround=true;
+        assert.ok(onGround,kind+' tyre missed hub '+axle);
+      }
+    }
+    geometry.dispose();
+  }
+  const scene=new THREE.Scene(),fleet=createTraffic(scene,assets);
+  const batched=scene.getObjectByName('Wacker Drive · distant fleet') as THREE.BatchedMesh;
+  const player=new THREE.Vector3(0,0,4),matrix=new THREE.Matrix4();
+  try{
+    assert.equal(batched.instanceCount,fleet.vehicles.length);
+    for(const low of [false,true]){
+      const radius=low?64:FLEET_DETAIL_RADIUS;
+      fleet.setLowQuality(low);
+      for(const kind of kinds){
+        const i=fleet.vehicles.findIndex(v=>v.kind===kind),v=fleet.vehicles[i];
+        const close=scene.children.flatMap(o=>o.children).find(o=>o.name.startsWith(kind+' shared traffic')) as THREE.InstancedMesh;
+        for(const gap of [-.1,.1,410-radius-.01,410-radius+.01,.1,-.1]){
+          const x=v.x+radius+gap;
+          fleet.update(0,0,player,x,0,v.lane);
+          assert.equal(batched.getVisibleAt(i),gap>0&&radius+gap<410);
+          if(batched.getVisibleAt(i)){
+            batched.getMatrixAt(i,matrix);
+            assert.ok(Math.abs(matrix.elements[12]-v.x)<.0001&&Math.abs(matrix.elements[14]-v.lane)<.0001);
+          }
+          let copies=0;
+          for(let k=0;k<close.count;k++){
+            close.getMatrixAt(k,matrix);
+            if(Math.abs(matrix.elements[12]-v.x)<.03&&Math.abs(matrix.elements[14]-v.lane)<.03)copies++;
+          }
+          assert.equal(copies,Number(gap<0),kind+' detail handover');
+        }
+      }
+    }
+  }finally{fleet.dispose();}
 });
