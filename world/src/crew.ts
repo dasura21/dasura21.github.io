@@ -36,9 +36,7 @@ export function createCrew(scene:THREE.Scene,environment?:{colliders:readonly Co
   });
   const robot=cluster(scene,'River crew · articulated service robots',
     {round:312,rod:342,ball:158,block:342,light:126,shadow:55,glow:32},true);
-  robot.batches.forEach(mesh=>{
-    if(!Array.isArray(mesh.material)&&!mesh.material.transparent)sightline?.guard(mesh.material);
-  });
+  sightline?.guardBatches(robot.batches.values());
   const {add,shadow,glow,strut}=robot;
   const root=new THREE.Object3D(),torch=new THREE.Object3D(),visor=new THREE.Object3D(),arm=new THREE.Object3D(),forearm=new THREE.Object3D();
   const pos=new THREE.Vector3();

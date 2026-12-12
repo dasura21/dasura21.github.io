@@ -52,9 +52,7 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch,sightline?
   const garden=createGarden(scene,permanent,sightline);
   permanent.flush();
   const activity=cluster(scene,'Dispatch lights and cargo',{block:90,round:22,rod:20,ball:16,glow:168,light:240,ring:32,shadow:24},true);
-  for(const group of [permanent,activity])for(const {material} of group.batches.values()){
-    if(!Array.isArray(material)&&!material.transparent)sightline?.guard(material,true);
-  }
+  for(const group of [permanent,activity])sightline?.guardBatches(group.batches.values(),true);
   const {add,glow,strut}=activity;
   const cargo=new THREE.Vector3(),pivot=new THREE.Object3D();
   let lightProgress=orders.done('bridge')?1:0;

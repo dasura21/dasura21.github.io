@@ -200,6 +200,35 @@ export function createAvatar(template: THREE.Group) {
   let needsSettle=false,settling=false,settleTime=0,stopTime=0,firstSettleLeg=0;
   let wasGrounded=true,fallSpeed=0,landingTime=1,landingImpact=0;
   let gestureTime=2,leadLeg=0;
+
+  // Solve both ankles before committing either knee. Leave space for
+  // the toe and heel as each shoe passes a turned support foot.
+  function separateShoes(dt:number,canAdjust:boolean){
+    const fixedRight=locked[0]&&wasLocked[0],fixedLeft=locked[1]&&wasLocked[1];
+    // Carry the last split through a simultaneous plant and release.
+    passingShare=fixedRight?0:fixedLeft?1:THREE.MathUtils.damp(passingShare,.5,14,dt);
+    // Two planted soles cannot move apart. Ease in clearance at toe-off.
+    passAge=locked[0]&&locked[1]?0:Math.min(1,passAge+dt/.04);
+    if(!canAdjust||(fixedRight&&fixedLeft))return;
+
+    const [right,left]=feet;
+    const gap=hips[1].position.x-hips[0].position.x+left.lateral-right.lateral;
+    const across=innerReach(right.yaw)+innerReach(-left.yaw);
+    if(gap>=across+.016)return;
+    const near=(1-THREE.MathUtils.smoothstep(Math.abs(right.z-left.z),.25,.41))
+      *(1-THREE.MathUtils.smoothstep(Math.abs(right.height-left.height),.18,.34));
+    const enteringDoubleSupport=passAge===0&&!(wasLocked[0]&&wasLocked[1]);
+    const amount=Math.max(0,-softMinimum(0,gap-across,.005))*near*(enteringDoubleSupport?1:ease(passAge));
+    right.lateral-=passingShare*amount;
+    left.lateral+=(1-passingShare)*amount;
+    // Carry a corrected landing into the next frame's world-space lock.
+    for(let i=0;i<2;i++)if(locked[i]&&!wasLocked[i]){
+      const dx=(i-passingShare)*amount;
+      contacts[i].x+=Math.cos(root.rotation.y)*dx;
+      contacts[i].z-=Math.sin(root.rotation.y)*dx;
+    }
+  }
+
   const reset=()=>{
     gestureTime=2;jumping=false;passingShare=.5;opening=0;passAge=1;
     correctiveLift.fill(0);releaseAge.fill(1);earlyRelease.fill(false);locked.fill(false);phase=gait=lean=turnLean=gaze=runBlend=0;previousTime=undefined;
@@ -478,34 +507,7 @@ export function createAvatar(template: THREE.Group) {
           locked[i]=false;correctiveLift[i]=0;
         }
       }
-      // Solve both ankles before committing either knee. Give each runner
-      // room for its toe and heel as it passes a turned support shoe.
-      const fixedRight=locked[0]&&wasLocked[0],fixedLeft=locked[1]&&wasLocked[1];
-      // At a changeover the incoming shoe can plant on the same frame
-      // that the other releases. Carry the previous split through that frame.
-      passingShare=fixedRight?0:fixedLeft?1:THREE.MathUtils.damp(passingShare,.5,14,dt);
-      // Two planted soles cannot move apart. Ease in their clearance
-      // after the rear foot lifts rather than kicking it sideways on release.
-      passAge=locked[0]&&locked[1]?0:Math.min(1,passAge+dt/.04);
-      if(grounded&&!pivot&&!(fixedRight&&fixedLeft)){
-        const [right,left]=feet;
-        const gap=hips[1].position.x-hips[0].position.x+left.lateral-right.lateral;
-        const across=innerReach(right.yaw)+innerReach(-left.yaw);
-        if(gap<across+.016){
-          const near=(1-THREE.MathUtils.smoothstep(Math.abs(right.z-left.z),.25,.41))
-            *(1-THREE.MathUtils.smoothstep(Math.abs(right.height-left.height),.18,.34));
-          const amount=Math.max(0,-softMinimum(0,gap-across,.005))*near*(wasLocked[0]&&wasLocked[1]||passAge>0?ease(passAge):1);
-          const share=passingShare;
-          right.lateral-=share*amount;
-          left.lateral+=(1-share)*amount;
-          // Carry a corrected landing into the next frame's world-space lock.
-          for(let i=0;i<2;i++)if(locked[i]&&!wasLocked[i]){
-            const dx=(i-share)*amount;
-            contacts[i].x+=Math.cos(root.rotation.y)*dx;
-            contacts[i].z-=Math.sin(root.rotation.y)*dx;
-          }
-        }
-      }
+      separateShoes(dt,grounded&&!pivot);
       for(let i=0;i<2;i++){
         const foot=feet[i],cycle=(phase+i*.5)%1;
         const c=Math.cos(foot.pitch),s=Math.sin(foot.pitch);

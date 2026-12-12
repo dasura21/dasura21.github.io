@@ -9,6 +9,11 @@ export function createSightline(){
     follow(p?:{x:number;y:number;z:number}){
       if(p)actor.value.set(p.x,p.y,p.z,1);else actor.value.w=0;
     },
+    guardBatches(batches:Iterable<{material:Material|Material[]}>,clearLens=false){
+      for(const {material} of batches){
+        if(!Array.isArray(material)&&!material.transparent)this.guard(material,clearLens);
+      }
+    },
     guard(material:Material,clearLens=false){
       if(seen.has(material))return;
       seen.add(material);

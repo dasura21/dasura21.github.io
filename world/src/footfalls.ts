@@ -5,7 +5,7 @@ type Plant={start:number;end:number};
 export const HISTORY_SECONDS=2;
 
 // The web model binds every rubber vertex to one ankle. Measure that
-// actual outsole and cache the local hull once. Reading the vertical row
+// actual outsole and cache its local vertices. Reading the vertical row
 // of the ankle matrix avoids CPU skinning an entire mesh each frame.
 function measureSole(mesh:THREE.SkinnedMesh,ankle:THREE.Object3D){
   const {position,skinIndex,skinWeight}=mesh.geometry.attributes;
