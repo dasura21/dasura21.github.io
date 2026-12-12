@@ -24,6 +24,7 @@ for(const eye of [origin,new THREE.Vector3(-38,0,15.5),new THREE.Vector3(25,58,-
   world.setLowQuality(true);
   world.update(0,0,origin,0,eye);crew(0,0,eye,origin,missions,0,false,true);
   dispatch(0,0,0,eye,aircraft.position,eye.y>0,false);
+  world.prepareView(camera);
   scene.updateMatrixWorld(true);
   sun.updateMatrixWorld();camera.updateMatrixWorld();
   const volume=(c:THREE.Camera)=>new THREE.Frustum().setFromProjectionMatrix(

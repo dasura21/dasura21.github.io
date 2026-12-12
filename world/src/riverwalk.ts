@@ -1,4 +1,5 @@
 import type {Sightline} from './sightline.ts';
+import type {DetailView} from './detail-view.ts';
 import * as THREE from 'three';
 import {cluster,randomSource,TAU} from './scenery.ts';
 
@@ -79,7 +80,7 @@ function tenderHouses(parent:THREE.Object3D){
   };
 }
 
-function quay(parent:THREE.Object3D,sightline?:Sightline){
+function quay(parent:THREE.Object3D,sightline?:Sightline,details?:DetailView){
   const deck=cluster(parent,'Riverside foundry · railings and tree grilles',{block:1320,rod:94,ring:28,shadow:60,light:128,glow:102});
   sightline?.guard(deck.batches.get('block')!.material as THREE.Material);
   const {add,shadow,glow}=deck;
@@ -164,7 +165,7 @@ function quay(parent:THREE.Object3D,sightline?:Sightline){
   }
   deck.flush();
   // The long rail and contact shadows already read at street scale.
-  deck.batches.forEach(m=>m.castShadow=false);
+  deck.batches.forEach(m=>{m.castShadow=false;details?.register(m);});
 }
 
 /** Folded grass and coneflower heads share a single mesh and wind field. */
@@ -222,10 +223,10 @@ function plantings(parent:THREE.Object3D){
   return (clock:number,storm:number,reduced:boolean)=>{t.value=clock;wind.value=reduced?0:.03+storm*.08;};
 }
 
-export function createRiverwalk(scene:THREE.Scene,sightline?:Sightline){
+export function createRiverwalk(scene:THREE.Scene,sightline?:Sightline,details?:DetailView){
   const local=new THREE.Group();local.name='Riverwalk · detail';scene.add(local);
   const clocks=tenderHouses(local),flowers=plantings(local);
-  quay(local,sightline);
+  quay(local,sightline,details);
   return (time:number,x:number,storm:number,reduced:boolean,low:boolean)=>{
     local.visible=Math.abs(x)<(low?113:181);
     if(local.visible){clocks(reduced?0:time);flowers(time,storm,reduced);}

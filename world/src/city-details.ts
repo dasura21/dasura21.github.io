@@ -1,10 +1,11 @@
+import type {DetailView} from './detail-view.ts';
 import * as THREE from 'three';
 import {terraceHeight,type BuildingSpec} from './architecture.ts';
 import {cluster, randomSource} from './scenery.ts';
 
 /** Service roof silhouettes stay put across changes to the facade LOD. Only
  * regenerate when a district is recycled. No additional render per tower. */
-export function createRoofscape(parent:THREE.Object3D){
+export function createRoofscape(parent:THREE.Object3D,details?:DetailView){
   const kit=cluster(parent,'Roof gardens, collectors and Chicago water tanks',
     {block:2500,rod:1280,light:350,glow:128});
   kit.batches.forEach(mesh=>{mesh.castShadow=false;mesh.receiveShadow=false;});
@@ -101,6 +102,7 @@ export function createRoofscape(parent:THREE.Object3D){
       }
     }
     kit.flush();
+    kit.batches.forEach(m=>details?.register(m));
   }
   return {build,group:kit.group,dispose:kit.dispose};
 }

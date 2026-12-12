@@ -1,3 +1,4 @@
+import type {DetailView} from './detail-view.ts';
 import * as THREE from 'three';
 import type {AirGrid} from './airspace.ts';
 import {reflectInRiver} from './river-layer.ts';
@@ -7,7 +8,7 @@ import {cluster,TAU} from './scenery.ts';
  * Three distinctive North Michigan Avenue profiles, adapted to this
  * compressed map. All stonework, clocks and bracing share six batches.
  */
-export function createLandmarks(parent:THREE.Object3D,grid?:AirGrid){
+export function createLandmarks(parent:THREE.Object3D,grid?:AirGrid,details?:DetailView){
   const group=new THREE.Group();group.name='Michigan Avenue · terra cotta, Gothic and steel';parent.add(group);
   const kit=cluster(group,'North Bank · tracery and structure',{block:1780,light:355,rod:150,ring:25,glow:35});
   const {add,strut,glow}=kit;
@@ -193,7 +194,7 @@ export function createLandmarks(parent:THREE.Object3D,grid?:AirGrid){
     glow(0xff4824,x,179,-132,6,6,2.82);
   }
   kit.flush();
-  kit.batches.forEach(m=>m.castShadow=false);
+  kit.batches.forEach(m=>{m.castShadow=false;details?.register(m);});
   let prev=-1;
   return (time:number,x:number,storm:number,reduced:boolean)=>{
     group.visible=Math.abs(x)<542;

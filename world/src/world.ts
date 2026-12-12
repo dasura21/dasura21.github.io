@@ -1,3 +1,4 @@
+import {DetailView} from './detail-view.ts';
 import type {Sightline} from './sightline.ts';
 import {createMarina} from './marina.ts';
 import {Airspace} from './airspace.ts';
@@ -10,7 +11,7 @@ import { createRiver } from './water.ts';
 import { createNature, type PlantSpec } from './nature.ts';
 import { createLandmarks } from './landmarks.ts';
 import { createRoofscape } from './city-details.ts';
-import {createCityGround, createAsphalt, createPavement } from './surfaces.ts';
+import {createCityGround, createAsphalt, createPavement, createTimber } from './surfaces.ts';
 import { createArchitecture, type BuildingSpec } from './architecture.ts';
 import { createWayfindingSign } from './signage.ts';
 import { RAIL_PORTALS } from './rail-portals.ts';
@@ -32,7 +33,7 @@ type Part = { shape: 'box' | 'cylinder' | 'leaf'; material: THREE.Material; p: V
 
 /** Bespoke central district, pooled city extensions and Blender-authored vehicles. */
 export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTMLVideoElement,sightline?:Sightline): WorldView {
-  const airspace=new Airspace();
+  const airspace=new Airspace(),details=new DetailView();
   const firstObject=scene.children.length;
   const root = new THREE.Group();
   root.name = 'Chicago Riverwalk — four discovery stations';
@@ -55,7 +56,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   const dark = mat(0x24363b, 0.54, 0.4), steel = mat(0x4e6667, 0.38, 0.7);
   const rivet=mat(0x8c3527,.5,.4);
   const pavement = createPavement(assets?.nature), asphalt = createAsphalt();
-  const wood = mat(0x956745, 0.88), leaves = mat(0x526e46, 0.98), leavesLight = mat(0x7a8c56, 1);
+  const wood = createTimber(), leaves = mat(0x526e46, 0.98), leavesLight = mat(0x7a8c56, 1);
   const leavesDark = mat(0x314c3c, 1), trunk = mat(0x514936, 0.95);
   const white = mat(0xe6ebdf), gold = mat(0xb79d60, 0.34, 0.7);
   const neon = new THREE.MeshStandardMaterial({ color: 0xc5fff2, emissive: 0x70e8cc, emissiveIntensity: 0.7, roughness: 0.5 });
@@ -138,7 +139,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     airspace.skyline.clear();airspace.skyline.capture(blocks);
   });
   const river=createRiver(scene);
-  const updateRiverwalk=createRiverwalk(scene,sightline);
+  const updateRiverwalk=createRiverwalk(scene,sightline,details);
   // Floating planting beds, inspired by the Riverwalk Jetty. Each folded
   // sedge blade has a dark root, a midrib and a sunlit tip in one shared mesh.
   const reeds:number[]=[],reedColors:number[]=[];
@@ -256,14 +257,25 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     collider([x,height/2,-57],[2.5,height,5.6],true,true);
     box(wood,[x,height+.015,-57],[2.46,.03,5.56]);
     box(warm,[x+1.254,height-.09,-57],[.016,.035,5.25]);
+    for(const edge of [-59.8,-54.2]){
+      box(dark,[x,height-.069,edge],[2.49,.116,.031]);
+      box(warm,[x,height-.073,edge],[2.27,.026,.047]);
+      box(stoneShade,[x,.063,edge],[2.48,.102,.036]);
+      for(const dx of [-1.219,0,1.219])box(stoneShade,[x+dx,height*.5,edge],[.021,height-.221,.021]);
+    }
   }
-  sign('RIVER STEPS','JUMP TO THE LOOKOUT',[16.3,2.5,-59.7],2.8);
-  box(steel,[16.3,1.97,-59.7],[.11,.72,.11]);
+  // Put the directions at the start of the route, off the landing surface.
+  sign('RIVER STEPS','LAND IN THE GOLD CIRCLES',[25.5,1.8,-60.55],2.8,'#ffc578');
+  for(const x of [24.604,26.396]){
+    box(steel,[x,.91,-60.706],[.105,1.84,.123]);
+    box(dark,[x,.064,-60.706],[.295,.151,.298]);
+  }
+  collider([25.5,1.03,-60.64],[2.8,2.1,.33]);
 
   // North-bank Chicago silhouettes: terracotta clock towers and Gothic crown.
   facade(-12, -86, 22, 16, 42, lightStone);
   facade(-15, -85, 10, 10, 59, lightStone, 3.4);
-  const updateLandmarks=createLandmarks(root,airspace.fixed);
+  const updateLandmarks=createLandmarks(root,airspace.fixed,details);
   facade(-30, -89, 10, 12, 43, lightStone);
   // The narrow office annex steps back to a louvred rooftop plant room.
   box(stoneShade, [-30,43.02,-89],[7.96,.41,8.31]);
@@ -347,7 +359,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     collider([x, 1, z], [0.7 * scale, 2, 0.7 * scale], false);
   }
   for (const x of STREET_TREES) {
-    solid(stoneShade, [x, 0.33, 7], [3.3, 0.66, 2.4]);
+    box(stoneShade, [x, 0.33, 7], [3.3, 0.66, 2.4]);
+    collider([x,.52,7],[3.3,1.04,2.4]);
     if(!nature)box(leavesDark, [x, 0.7, 7], [3, 0.15, 2.2]);
     for(const dx of [-.8,.8])plantSpecs.push({x:x+dx,z:7,scale:.75,kind:'Shrub',y:.65});
     tree(x, 7, 1.05);
@@ -359,7 +372,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   for (const x of [-54, -37, -17, 4, 22, 44, 60]) tree(x, -65, 1.2);
   // Low planted islands give the riverside a generous, optimistic public realm.
   for (const x of [-48, 17, 53]) {
-    solid(stone, [x, 0.3, -4.77], [6, 0.6, 3]);
+    box(stone, [x, 0.3, -4.77], [6, 0.6, 3]);
+    collider([x,.57,-4.77],[6,1.14,3]);
     for (let i = 0; i < 6; i++){
       plantSpecs.push({x:x-2.5+i,z:-4.77,scale:1.1,kind:'Shrub',y:.6});
       if(!nature)part('leaf', i % 2 ? leavesLight : leaves, [x - 2.5 + i, 0.9, -4.77], [1.4, 1, 2.4]);
@@ -465,7 +479,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   const endless = createEndlessDistrict(scene, {stone:lightStone,shade:stoneShade,pavement,asphalt,glass,windows,steel,dark,leaves,trunk,warm,truss:rivet},Boolean(architecture),Boolean(nature));
   let stormBlend=0;
   const shopLights=createFrontages(scene);
-  const roofs=architecture&&createRoofscape(scene);
+  const roofs=architecture&&createRoofscape(scene,details);
   function populateDistrict(){
     shopLights(endless.centreTile*CITY_TILE_WIDTH,stormBlend);
     airspace.district.clear();
@@ -528,6 +542,10 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       { id: 'drone', title: 'Payload drone', subtitle: '01 / CHICAGO · BLUE LINE', body: 'The challenge was to retrieve a 1–2 kg bucket and fly it back within ten minutes. Rotate this simplified version of my CAD assembly to see how the landing skids leave room for the gripper. The full design review takes you inside all 932 meshes.', position: [-23, 0, 2], link: '../projects/drone/index.html', linkLabel: 'Open the full assembly' },
       { id: 'transit', title: 'DasuraGo', subtitle: '02 / JACKSON · RED LINE', body: 'Can an electric truck finish a route on time and still have charge to spare? I built DasuraGo to test how payload, terrain and charging stops change that answer. Watch a simulated run below, or rotate the vehicles I imagined for Chicago.', position: [43, 0, -.8], link: '../projects/dasurago/index.html', linkLabel: 'Explore DasuraGo' },
     ],
+    prepareView(camera){
+      const frustum=details.prepare(camera,economical);
+      if(frustum)traffic?.pack(frustum);
+    },
     refreshReflection:river.invalidate,
     setLowQuality(value) { economical=value;traffic?.setLowQuality(value);river.setLowQuality(value); architecture?.setLowQuality(value); nature?.setLowQuality(value); },
     setReducedMotion(value) { reduced=value;river.setReducedMotion(value); nature?.setReducedMotion(value); transit?.setReducedMotion(value); },
@@ -542,6 +560,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       neon.emissiveIntensity = 0.7 + stormBlend * 2;
       pavement.roughness = 1 - stormBlend * .56;
       pavement.metalness = 0;
+      wood.roughness = .83 - stormBlend * .52;
       cityGround.wet.value=stormBlend;
       cityGround.material.roughness=.95-stormBlend*.56;
       asphalt.roughness = 0.9 - stormBlend * 0.65;
@@ -569,7 +588,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       nature?.setWind(time,stormBlend);
       nature?.update(view);
       deliveries.update(dt,player,pilot);
-      traffic?.update(time,dt,player,view.x,view.y,view.z);transit?.update(railTime,dt,view);launch?.update(time,dt,view);
+      traffic?.update(time,dt,player,view.x,view.y,view.z,economical);transit?.update(railTime,dt,view);launch?.update(time,dt,view);
     },
   };
 }

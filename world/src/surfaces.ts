@@ -117,6 +117,40 @@ export function createPavement(template?:THREE.Group){
   return material;
 }
 
+/** Planks are measured in metres. One material covers both directions of
+ * decking, the benches and the narrow rails on the planters. */
+export function createTimber(){
+  const wood=new THREE.MeshStandardMaterial({color:0xb98258,roughness:.83});
+  wood.name='Riverwalk · oiled ash';
+  wood.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 lumber;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vec3 lumberSize=vec3(1.);
+      #ifdef USE_INSTANCING
+        lumberSize=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+      #endif
+      vec3 plank=transformed*lumberSize;
+      vec2 axis=lumberSize.z>lumberSize.x?plank.zx:plank.xz;
+      lumber=vec2(axis.x,abs(normal.y)>.5?axis.y:plank.y);
+      #ifdef USE_INSTANCING
+        lumber.x+=instanceMatrix[3].x*1.38;
+      #endif`);
+    shader.fragmentShader='varying vec2 lumber;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      float row=lumber.y/.164+.5;
+      float board=fract(sin(floor(row)*52.4+17.32)*4193.34);
+      float local=fract(row)-.5;
+      float footprint=max(fwidth(row),.0001);
+      float cut=1.-smoothstep(.479-min(.29,footprint)*.5,.49+min(.29,footprint)*.5,abs(local));
+      float nearBoard=1.-smoothstep(.18,.71,footprint);
+      float ripple=sin(lumber.x*3.14+board*18.)*.31+sin(lumber.x*1.57+board*32.);
+      float growth=(local+.038*ripple)*31.+ripple*local;
+      float grain=.08*sin(growth)+.055*sin(2.2*growth+ripple)+.046*cos(6.1*growth);
+      float edges=.86+.14*smoothstep(.0,.096,.5-abs(local));
+      float timber=mix(.95,(.84+.35*board+grain*(1.-smoothstep(.016,.068,footprint)))*edges,nearBoard);
+      diffuseColor.rgb*=timber*mix(1.,.19+.81*cut,nearBoard);`);
+  };
+  return wood;
+}
+
 /** Mip-filtered aggregate and rubber wear interrupt the smooth grazing
  * reflection. The marks are continuous across the recycled street tiles. */
 export function createAsphalt(){

@@ -125,7 +125,7 @@ async function start(){
   camera.position.set(0,3.8,10);camera.lookAt(0,1.2,0);
   const lens=createLens(renderer,scene,camera);
   const atmosphere=createAtmosphere(scene,renderer);
-  installPostcards($<HTMLButtonElement>('postcard'), canvas, () => lens.render(atmosphere.blend),
+  installPostcards($<HTMLButtonElement>('postcard'), canvas, () => drawWorld(),
     () => prefs.storm ? 'After dark · Storm edition' : 'By daylight · Optimistic edition');
   $('load-status').textContent='Loading the city fleet';
   const [,assets]=await Promise.all([initPhysics(),loadWorldAssets((loaded,total)=>{
@@ -137,6 +137,10 @@ async function start(){
   const sightline=createSightline();
   const world=createWorld(scene,assets,video,sightline);
 
+  function drawWorld(){
+    world.prepareView(camera);
+    lens.render(atmosphere.blend);
+  }
   const rail=new RailRide();
   const cruise=new RiverTour();
   const harbor=new HarborCamera();
@@ -250,7 +254,7 @@ async function start(){
       world.update(time,0,cab.active?cab.passenger:controller.position,railTime,eye,surveyAircraft.position);
       atmosphere.update(0,time,eye,audio.lightning);
       updateCrew(time,0,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
-      lens.render(atmosphere.blend);
+      drawWorld();
     }
   };
   const quality=()=>{
@@ -291,7 +295,7 @@ async function start(){
       atmosphere.update(0,time+elapsed,camera.position);
       if(view==='skyline')skyShow(true,elapsed,camera);
     }else world.refreshReflection();
-    lens.render(atmosphere.blend);
+    drawWorld();
   },syncEnabled,()=>prefs.reduced);
   photoDialog.addEventListener('close',()=>{
     if(screening)surveyAircraft.visible=true;
@@ -661,7 +665,7 @@ async function start(){
 
   world.update(0,0,controller.position);controller.update(0,0);
   atmosphere.update(3,0,controller.position);world.setMood(atmosphere.blend);
-  lens.render(atmosphere.blend);
+  drawWorld();
   for(const el of guideActions)el.disabled=false;
   ready=true;$<HTMLButtonElement>('enter').disabled=false;titleButton('enter','Enter the world');
   label('load-status','');
@@ -833,7 +837,7 @@ async function start(){
     skyShow(missions.festival,prefs.reduced?0:time);
     sightline.follow(riding()||flight.active?undefined:controller.renderPosition);
     updateCrew(time,dt,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
-    lens.render(atmosphere.blend);
+    drawWorld();
     nearest=flight.active||riding()?undefined:world.exhibits.find(item=>Math.hypot(item.position[0]-controller.position.x,item.position[2]-controller.position.z)<4.2);
     const visit=!flight.active&&!riding()?missions.encounter(controller.position):undefined;
     const action=visit?.action??(goal&&!flight.active&&missions.canAct(controller.position)?missions.target?.action:undefined);

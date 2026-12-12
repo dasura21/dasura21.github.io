@@ -4,6 +4,20 @@ import {saveJPEG} from './postcards.ts';
 
 type SceneView='bridge'|'garden'|'skyline';
 
+export function frameReward(camera:PerspectiveCamera,scene:SceneView){
+  if(scene==='skyline')frameSkyline(camera);
+  else if(scene==='bridge'){
+    camera.position.set(31-Math.max(35,41/camera.aspect),8,-31);
+    camera.lookAt(31,2.4,-30);
+  }else{
+    // Leave room for the outer petals and the person on the far edge
+    // of the fourth tread, including the narrow portrait crop.
+    const distance=Math.max(8.7,1+5.56/(camera.aspect*Math.tan(camera.fov*Math.PI/360)));
+    camera.position.set(12.65+.25*distance,3.44,-57+.968*distance);
+    camera.lookAt(12.65,2.59,-57);
+  }
+}
+
 /** Pause the simulation, keep the real camera in its collision-safe spot and
  * rotate the lens. All output comes from the current WebGL canvas. */
 export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamera,frame:HTMLCanvasElement,
@@ -48,16 +62,7 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
     freeze.hidden=view!=='skyline';
     play(view==='skyline'&&!reduced());
     savedPosition.copy(camera.position);savedRotation.copy(camera.quaternion);
-    if(scene==='skyline')frameSkyline(camera);
-    else if(scene==='bridge'){
-      // Back up in portrait so the bridge stays in frame.
-      camera.position.set(31-Math.max(35,41/camera.aspect),8,-31);
-      camera.lookAt(31,2.4,-30);
-    }else if(scene==='garden'){
-      const distance=Math.max(8.7,6.4/camera.aspect);
-      camera.position.set(12.1+.34*distance,3.22,-57+.94*distance);
-      camera.lookAt(12.1,2.66,-57);
-    }
+    if(scene)frameReward(camera,scene);
     home.copy(camera.quaternion);homeZoom=camera.zoom;
     info.textContent=scene==='skyline'?'Skyline show · All six complete':'Drag to frame · Tap to hide controls';
     dialog.classList.remove('clean');
@@ -125,5 +130,12 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
     else return;
     e.preventDefault();adjust();
   });
-  return {open:()=>open(),reveal:open,draw,refresh(){dirty=true;draw(0);}};
+  return {open:()=>open(),reveal:open,draw,refresh(){
+    if(view&&view!=='skyline'){
+      frameReward(camera,view);
+      home.copy(camera.quaternion);
+      reset();
+    }
+    dirty=true;draw(0);
+  }};
 }
