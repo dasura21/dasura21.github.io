@@ -17,7 +17,9 @@ export async function measureGait(speed:number){
   const knee=avatar.root.getObjectByName('Knee_R')!,ankle=avatar.root.getObjectByName('Ankle_R')!;
   const head=avatar.root.getObjectByName('Head')!;
   const world=new THREE.Vector3(),point=new THREE.Vector3();
-  const samples:{root:number;head:number;pelvis:number;knee:number;ankleZ:number;sole:number}[]=[];
+  const hip=avatar.root.getObjectByName('Hip_R')!;
+  const hipPoint=new THREE.Vector3(),kneePoint=new THREE.Vector3();
+  const samples:{root:number;head:number;pelvis:number;knee:number;thigh:number;phase:number;ankleZ:number;sole:number}[]=[];
   const pelvis=avatar.root.getObjectByName('Pelvis')!;
   let lastZ=motor.renderPosition.z,visualSpeed=0;
   for(let frame=0;frame<hz*8;frame++){
@@ -34,7 +36,11 @@ export async function measureGait(speed:number){
       soles.getVertexPosition(i,point).applyMatrix4(soles.matrixWorld);
       sole=Math.min(sole,point.y-avatar.root.position.y);
     }
-    samples.push({root:z,head:head.getWorldPosition(world).z,pelvis:pelvis.position.y,knee:knee.rotation.x,ankleZ:ankle.getWorldPosition(world).z,sole});
+    hip.getWorldPosition(hipPoint);knee.getWorldPosition(kneePoint);
+    // Thigh inclination in the world sagittal plane. This excludes the
+    // separate spine lean, and is not a clinical pelvic reference angle.
+    const thigh=Math.atan2(kneePoint.z-hipPoint.z,hipPoint.y-kneePoint.y);
+    samples.push({phase:avatar.phase,thigh,root:z,head:head.getWorldPosition(world).z,pelvis:pelvis.position.y,knee:knee.rotation.x,ankleZ:ankle.getWorldPosition(world).z,sole});
   }
   const series=(key:keyof typeof samples[number])=>samples.map(s=>s[key]);
   const sole=series('sole'),pelvisY=series('pelvis'),kneeAngles=series('knee'),ankleSpeed=derivative(series('ankleZ'));
@@ -42,6 +48,8 @@ export async function measureGait(speed:number){
   const result={speed,rootSpeed:limits(derivative(series('root'))),headForwardSpeed:limits(derivative(series('head'))),
     pelvisHeight:limits(pelvisY),pelvisVPeak:magnitude(derivative(pelvisY)),pelvisAPeak:magnitude(derivative(derivative(pelvisY))),
     kneeDegrees:limits(kneeAngles.map(a=>a*180/Math.PI)),kneeAngularVPeak:magnitude(derivative(kneeAngles)),kneeAngularAPeak:magnitude(derivative(derivative(kneeAngles))),
+    thighDegrees:limits(series('thigh').map(v=>v*180/Math.PI)),
+    loadingKneeDegrees:limits(samples.filter(s=>s.phase>=.05&&s.phase<.20).map(s=>s.knee*180/Math.PI)),
     ankleForwardSpeed:limits(ankleSpeed),shoeClearance:limits(sole),shoeBelow12mmPct:+(100*contacts).toFixed(1)};
   motor.dispose();avatar.dispose();return result;
 }

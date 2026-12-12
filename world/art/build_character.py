@@ -51,8 +51,8 @@ eye=material('Eye ivory',(.268,.248,.218),.48)
 iris=material('Grey blue iris',(.023,.052,.061),.305)
 dark=material('Deep detail',(.025,.026,.026),.75)
 trousers=material('Charcoal woven trousers',(.059,.071,.083),.8,'shell',12)
-shoe=material('Charcoal trail shoe',(.055,.065,.077),.67)
-sole=material('Rubber sole',(.16,.17,.168),.92)
+shoe=material('Charcoal trail shoe',(.048,.069,.081),.71)
+sole=material('Rubber sole',(.34,.356,.35),.9)
 fleece=material('Fleece warm cream',(.58,.53,.44),.95,'fleece',16)
 teal=material('Patagonia muted teal trim',(.035,.145,.15),.85)
 shell=material('Rain shell graphite',(.076,.102,.129),.48,'shell',14)
@@ -141,8 +141,13 @@ def limb_weights(side,arm_limb=False):
                 return {'Spine':spine,f'Shoulder_{side}':1-spine}
             if p.z<1.03:return {f'Elbow_{side}':1}
             t=max(0,min(1,(p.z-1.16)/.13+.5));return {f'Shoulder_{side}':t,f'Elbow_{side}':1-t}
+        if p.z>.76:
+            # Above the crotch the leg blends into the seat. Let the hip
+            # stop carrying fabric once it is hidden under the waistband.
+            seat=.91*eased(.766,.954,p.z)
+            return {f'Hip_{side}':1-seat,'Pelvis':seat}
         if p.z<.22:
-            t=max(0,min(1,(p.z-.17)/.12+.5));return {f'Knee_{side}':t,f'Ankle_{side}':1-t}
+            t=eased(.078,.158,p.z);return {f'Knee_{side}':t,f'Ankle_{side}':1-t}
         t=max(0,min(1,(p.z-.53)/.16+.5));return {f'Hip_{side}':t,f'Knee_{side}':1-t}
     return f
 
@@ -276,11 +281,11 @@ def surface(x,z):
     return hit.y if hit else -.075
 for side in [-1,1]:
     centre_eye=joint_centre('joint-l-eye' if side>0 else 'joint-r-eye');ex,ey,ez=anatomy(centre_eye)
-    ellipsoid('Anatomical eyeball',(ex,ey,ez-.0028),(.0139,.0119,.0123),eye,fixed('Head'),20,12)
+    ellipsoid('Anatomical eyeball',(ex,ey,ez-.0028),(.0139,.0119,.0123),eye,fixed('Head'),16,9)
     # Iris discs sit on the spherical corneal surface; lids cover their rim.
     ex+=side*.00092
-    ellipsoid('Iris',(ex,ey-.01167,ez-.0024),(.00642,.00105,.00656),iris,fixed('Head'),20,8)
-    ellipsoid('Pupil',(ex,ey-.01265,ez-.0024),(.00316,.00045,.00316),dark,fixed('Head'),14,7)
+    ellipsoid('Iris',(ex,ey-.01167,ez-.0024),(.00642,.00105,.00656),iris,fixed('Head'),16,6)
+    ellipsoid('Pupil',(ex,ey-.01265,ez-.0024),(.00316,.00045,.00316),dark,fixed('Head'),12,6)
     ellipsoid('Small corneal catchlight',(ex-.00163,ey-.01293,ez-.00069),(.00063,.00029,.00061),eye,fixed('Head'),8,4)
     # Lower, mostly straight brows match the reference; individual short strokes
     # break up the edge without the former drawn-on raised eyebrow tube.
@@ -400,9 +405,17 @@ for i in range(390):
 # Garments have shaped shoulder/chest/waist volumes and small folds where fabric
 # gathers at elbows, cuffs and waist. Each garment becomes one skinned mesh.
 torso=[(.94,.164,.091,0),(.956,.176,.10,0),(.982,.179,.105,0),(1.02,.177,.103,0),(1.08,.179,.108,0),(1.16,.189,.116,0),(1.25,.205,.121,0),(1.34,.224,.119,0),(1.41,.228,.110,0),(1.447,.223,.100,0),(1.465,.206,.092,0),(1.49,.145,.070,0),(1.505,.068,.047,0)]
+def jacket_weights(p):
+    # Tie each side of the hem to the underlying thigh. Blend back to the
+    # spine up the torso so raising one knee lifts only the adjacent cuff.
+    spine=max(0,min(1,(p.z-1.14)/.28+.5))
+    lift=.46*(1-eased(.924,1.052,p.z))*(.19+.81*eased(.0,.078,abs(p.x)))
+    left=eased(-.042,.042,p.x)
+    return {'Spine':spine,'Pelvis':1-spine-lift,'Hip_L':left*lift,'Hip_R':(1-left)*lift}
+
 for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(True,shell,shelltrim,'Outfit_Shell',.006)]:
     start=len(meshes)
-    jacket=loft('Tailored jacket',[(z,w+extra,d+extra,y) for z,w,d,y in torso],mat,blend('Spine','Pelvis',1.14,.28),32,fold=.0025 if not weather else .0035)
+    jacket=loft('Tailored jacket',[(z,w+extra,d+extra,y) for z,w,d,y in torso],mat,jacket_weights,32,fold=.0025 if not weather else .0035)
     # Short tension folds at the waist and shoulder blades catch the rim key.
     for v in jacket.data.vertices:
         x,y,z=v.co
@@ -443,7 +456,7 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
     bm=bmesh.new();bm.from_mesh(collar.data)
     bmesh.ops.delete(bm,geom=[f for f in bm.faces if len(f.verts)>4],context='FACES')
     bm.to_mesh(collar.data);bm.free()
-    loft('Hem',[(.927,.179+extra,.107+extra,0),(.938,.185+extra,.114+extra,0),(.966,.185+extra,.116+extra,0),(.979,.176+extra,.106+extra,0)],mat,fixed('Pelvis'),32)
+    loft('Hem',[(.927,.179+extra,.107+extra,0),(.938,.185+extra,.114+extra,0),(.966,.185+extra,.116+extra,0),(.979,.176+extra,.106+extra,0)],mat,jacket_weights,32)
     # Sculpt an arcuate rear shoulder yoke on the side the follow camera
     # actually sees. Project the piping to the jacket, including cloth folds.
     yoke=[]
@@ -476,7 +489,7 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
             for j in range(steps):
                 points.append(garment_point(x1+(x2-x1)*j/steps,z1+(z2-z1)*j/steps))
         points.append(garment_point(*nodes[-1]))
-        curve(name,points,radius,thread,blend('Spine','Pelvis',1.14,.28),4)
+        curve(name,points,radius,thread,jacket_weights,4)
     for side in [-1,1]:
         follow('Raglan seam',[(side*.055,1.495),(side*.13,1.45),(side*.204,1.37)],.0016,trim)
         follow('Pocket welt',[(side*.10,1.19),(side*.132,1.08),(side*.135,1.035)],.0024,trim)
@@ -584,6 +597,59 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
             ellipsoid('Cord lock',cord[-1],(.004,.004,.009),dark,fixed('Spine'),7,4)
     for o in meshes[start:]:o['outfit']=prefix
 
+def trail_runner(side,x):
+    # Cross sections in millimetres from the heel to the toe. Shape the
+    # instep independently of the rolling outsole used by the foot solver.
+    ankle=fixed(f'Ankle_{side}')
+    ellipsoid('Rubber outsole',(x,-.048,.026),(.047,.124,.020),sole,ankle,20,8)
+    # forward, half-width, midsole rim, upper crown
+    sections=[(-75,13,54,91),(-68,37,53,117),(-43,51,51,131),(-12,54,49,124),
+              (22,51,48,126),(48,50,46,130),(75,55,43,109),(102,59,40,88),
+              (130,57,38,79),(150,49,39,74),(165,33,42,67),(171,12,46,59)]
+    # Join both sidewalls around the bottom. The dark lower bevel and
+    # reflective foam follow the rocker without breaking its contact arc.
+    bands={m:([],[]) for m in [dark,sole,shoe]}
+    for j,(s,w,rim,top) in enumerate(sections):
+        base=29-20*math.sqrt(max(0,1-((s-48)/124)**2))
+        border=[(.80,base),(1,base+5),(1.01,rim-5),(.97,rim),
+                (.985,rim+(top-rim)*.27),(.86,rim+(top-rim)*.67),(.55,top-4),(0,top)]
+        row=[(x-w*f*.001,-s*.001,h*.001) for f,h in border]
+        row+=[(x+w*f*.001,-s*.001,h*.001) for f,h in reversed(border[:-1])]
+        if j==0 or j==len(sections)-1:
+            verts,faces=bands[dark]
+            cap=tuple(range(len(verts),len(verts)+len(row)))
+            faces.append(cap if j==0 else cap[::-1])
+            verts.extend(row)
+        if j:
+            for k in range(len(row)):
+                i=min(k,len(row)-2-k)
+                m=dark if i<=0 or i==3 else sole if i<=2 else shoe
+                if i>=4 and (j<=2 or j>=10):m=dark
+                verts,faces=bands[m]
+                a=len(verts);n=(k+1)%len(row)
+                verts.extend([previous[k],previous[n],row[n],row[k]])
+                faces.append((a,a+3,a+2,a+1))
+        previous=row
+    for m,(verts,faces) in bands.items():
+        mesh('Sculpted runner',verts,faces,m,ankle)
+    # A low sock closes the cuff when rolling through a strong toe-off.
+    loft('Sock',[(.082,.039,.045,0),(.115,.043,.049,0),(.166,.045,.050,0)],dark,limb_weights(side),12,centre_x=x)
+    curve('Heel loop',[(x,.065,.095),(x,.080,.133),(x,.076,.137),(x,.054,.108)],.004,sole,ankle,4)
+    # Crossed laces over the sloped vamp with the ends tucked into the upper.
+    for a,b in [(5,6),(6,7),(7,8)]:
+        s0,_,_,h0=sections[a];s1,_,_,h1=sections[b]
+        for sign in [-1,1]:
+            curve('Cross lace',[(x+sign*.031,-s0*.001,(h0-4)*.001),
+                (x,-(s0+s1)*.0005,(h0+h1)*.0005+.0028+sign*.0009),
+                (x-sign*.031,-s1*.001,(h1-4)*.001)],.0024,sole,ankle,4)
+    # Reflective heel and lateral reinforcement strips sit on the quarter.
+    sign=math.copysign(1,x)
+    for first in [2,4]:
+        curve('Quarter seam',[(x+sign*sections[k][1]*f*.001,-sections[k][0]*.001,
+            (sections[k][2]*(1-t)+sections[k][3]*t)*.001)
+            for k,f,t in [(first,.972,.22),(first+1,.875,.67),(first+2,.57,.94)]],
+            .0026,sole,ankle,4)
+
 # Shared trousers/boots, connected at the pelvis and deforming through knees.
 # Carry the inseam up into a curved seat. The bottom ring sits inside the
 # two thighs and the outside corners flex with each leg during a full stride.
@@ -594,10 +660,10 @@ def seat_weight(p):
     return {'Pelvis':1-bend,('Hip_R' if p.x<0 else 'Hip_L'):bend}
 loft('Trouser pelvis',[
     (.856,.086,.017,.006),(.866,.119,.039,.008),(.878,.148,.061,.01),
-    (.898,.164,.088,.01),(.922,.170,.102,.008),(.955,.168,.099,.004),
-    (.983,.161,.091,0)],trousers,seat_weight,28,fold=.002)
+    (.898,.164,.088,.01),(.922,.170,.102,.008),(.955,.165,.091,.003),
+    (.983,.155,.084,0)],trousers,seat_weight,28,fold=.002)
 for side,x in [('R',-.103),('L',.103)]:
-    loft('Trouser leg',[(.095,.054,.062,.008),(.117,.059,.065,.005),(.15,.065,.070,0),(.19,.059,.065,0),(.22,.068,.072,0),(.33,.073,.079,.006),(.41,.072,.082,.009),(.46,.068,.075,0),(.49,.073,.078,0),(.516,.067,.074,-.004),(.545,.073,.085,-.006),(.59,.075,.083,-.004),(.68,.085,.086,0),(.79,.091,.094,.004),(.87,.092,.100,.008),(.93,.086,.098,.004),(.96,.08,.093,0)],trousers,limb_weights(side),20,centre_x=x,fold=.0037)
+    loft('Trouser leg',[(.123,.051,.054,.003),(.139,.055,.058,.003),(.152,.052,.056,0),(.175,.061,.064,0),(.206,.063,.069,0),(.33,.073,.079,.006),(.41,.072,.082,.009),(.46,.068,.075,0),(.49,.073,.078,0),(.516,.067,.074,-.004),(.545,.073,.085,-.006),(.59,.075,.083,-.004),(.68,.085,.086,0),(.79,.091,.094,.004),(.87,.092,.100,.008),(.93,.078,.082,.002),(.96,.065,.069,0)],trousers,limb_weights(side),20,centre_x=x,fold=.0037)
     # Compression folds around the back of the knee and boot opening break
     # up the cylindrical trouser silhouette when the leg flexes.
     leg=meshes[-1]
@@ -611,19 +677,15 @@ for side,x in [('R',-.103),('L',.103)]:
         # Narrow the stance at the inseam as fabric joins the seat.
         if height>.69:v.co.x-=x*.18*min(1,(height-.69)/.21)
         v.co.z+=.011*math.sin(41*v.co.x+11*height)*math.exp(-((height-.49)/.19)**2)
-    curve('Outer trouser seam',[(x+math.copysign(w,x),.01,z) for w,z in [(.062,.14),(.069,.24),(.075,.34),(.069,.49),(.076,.57),(.088,.71),(.081,.83),(.076,.93)]],.0018,shoe,limb_weights(side),3)
-    # Rear welt pockets and the stitched heel counter are leg-weighted.
-    inset=math.copysign(.014,x)
-    for h in [.778,.836]:
-        curve('Back pocket edge',[(x-inset+delta,.011+math.sqrt(max(.01,1-(delta/.089)**2))*.099,h+delta*inset) for delta in [-.047,-.022,0,.022,.047]],.0021,shoe,limb_weights(side),4)
-    # Shoe extends toward -Y, low toe box and heel collar, separate matte sole.
-    ellipsoid('Trail shoe',(x,-.045,.068),(.059,.122,.059),shoe,fixed(f'Ankle_{side}'),20,10)
-    ellipsoid('Rubber outsole',(x,-.048,.026),(.061,.124,.020),sole,fixed(f'Ankle_{side}'),20,8)
-    # Stacked trail midsole and heel counter above the rolling outsole.
-    loft('Cushioned midsole',[(.027,.059,.112,-.049),(.042,.063,.122,-.049),(.055,.061,.118,-.048)],shoe,fixed(f'Ankle_{side}'),16,centre_x=x)
-    curve('Heel pull',[(x-.014,.066,.059),(x,.082,.106),(x+.014,.066,.059)],.004,sole,fixed(f'Ankle_{side}'),4)
-    curve('Shoe welt',[(x-.05,-.13,.039),(x,-.169,.037),(x+.05,-.13,.039)],.002,sole,fixed(f'Ankle_{side}'))
-    for y in [-.04,-.06,-.08,-.10]:curve('Lace',[(x-.025,y,.112),(x+.025,y-.008,.112)],.0018,dark,fixed(f'Ankle_{side}'))
+    # Follow the actual deformed rings so stitching cannot float above a
+    # thigh in a crouch. Each trouser row repeats the UV seam at vertex 20.
+    sign=math.copysign(1,x)
+    def stitch(j,i):
+        p=leg.data.vertices[j*21+i].co
+        return tuple(p+Vector((math.sin(i*math.pi/10),-math.cos(i*math.pi/10),0))*.0003)
+    curve('Outer trouser seam',[stitch(j,5 if x>0 else 15) for j in range(1,16)],.0011,dark,limb_weights(side),3)
+    curve('Welt pocket',[stitch(13,i) for i in range(8,13)],.00165,dark,limb_weights(side),4)
+    trail_runner(side,x)
     # The hand uses the same CC0 human topology as the face. Reorient
     # the metacarpals from the source rest pose to a natural palms-in stance.
     prefix='joint-'+side.lower()+'-'
@@ -641,16 +703,59 @@ for side,x in [('R',-.103),('L',.103)]:
     hfaces=[f for f in groups['body'] if all(i in keep for i in f)]
     hids=sorted(set(i for f in hfaces for i in f))
     hi={v:i for i,v in enumerate(hids)}
-    points=[]
+    # Rebuild the finger centre lines from the four joints of each
+    # digit. Bend along each arc, rotating its thickness with the tip.
+    fingers=[]
+    for k in (2,3,4,5):
+        path=[]
+        for j in range(1,5):
+            delta=joint_centre(prefix+f'finger-{k}-{j}')-wrist
+            path.append(Vector((delta.dot(inward),delta.dot(across),delta.dot(down))))
+        fingers.append(path)
+    def hand_pose(p,closed):
+        u,a,d=p
+        # Oppose the thumb across the index finger as the hand closes.
+        if a>.49 and u>.23 and d<1.12:
+            w=eased(.25,.84,a)*eased(.17,.45,u)
+            a-=w*(.080+.215*closed)
+            u+=w*(.03+.076*closed)
+            d+=w*(.045+.063*closed)
+        elif d>.9:
+            path=min(fingers,key=lambda f:min((p-q).length_squared for q in f))
+            base=path[0]
+            length=math.hypot(path[-1].z-base.z,path[-1].x-base.x)
+            # Flex the smaller fingers further. Both expression poses use
+            # the same crease, so blending Grip keeps the knuckles in place.
+            pinky=eased(-.33,.38,-base.y)
+            start=.18+.475*closed+.10*pinky
+            arc=.70+1.15*closed+.19*pinky
+            t=max(0,(d-base.z)/(path[-1].z-base.z))
+            if t>0:
+                scale=eased(.92,1.33,d)
+                old_u,old_d=u,d
+                part=min(2,sum(d>q.z for q in path[1:-1]))
+                lo,hi=path[part:part+2]
+                axis=lo.lerp(hi,(d-lo.z)/(hi.z-lo.z))
+                angle=start+t*arc
+                r=length/arc
+                offset=u-axis.x
+                u=base.x+r*(math.cos(start)-math.cos(angle))+offset*math.cos(angle)
+                d=base.z+r*(math.sin(angle)-math.sin(start))-offset*math.sin(angle)
+                u=old_u+(u-old_u)*scale
+                d=old_d+(d-old_d)*scale
+                a*=1-.30*eased(.94,1.79,old_d)
+        return Vector((sign*(.28-u*.088),-.086*a-.008*d,.931-.089*d))
+    points=[];flexion=[]
     sign=math.copysign(1,x)
     for v in hids:
-        u,a,d=coords[v]
-        # Ease the distal phalanges in toward the palm, with a small
-        # stagger between the four fingertips. Bury the wrist inside the cuff.
-        curl=max(0,d-1.12)**2
-        points.append((sign*(.28-u*.088-.024*curl),-.086*a-.008*d,.931-.089*d+.012*curl))
+        p=Vector(coords[v])
+        points.append(hand_pose(p,0))
+        flexion.append(hand_pose(p,1)-points[-1])
     hand=mesh('Anatomical hand',points,[[hi[i] for i in f] for f in hfaces],skin,
               blend(f'Elbow_{side}',f'Wrist_{side}',.925,.039))
+    # Keep the second pose aligned through decimation and material joins.
+    flex=hand.data.attributes.new('finger_flex','FLOAT_VECTOR','POINT')
+    for attr,delta in zip(flex.data,flexion):attr.vector=delta
     triangles=sum(len(f)-2 for f in hfaces)
     if triangles>884:
         dec=hand.modifiers.new('Hand silhouette','DECIMATE')
@@ -759,11 +864,7 @@ def smooth(t):
 for v in face.data.vertices:
     x,y,z=v.co
     if z<.9 and abs(x)>.16:
-        # Curl into a loose running grip, hinging around the knuckles.
-        flex=smooth((.872-z)/.085)
-        inward=math.copysign(1,x)
-        grip.data[v.index].co.x-=inward*flex*.029
-        grip.data[v.index].co.z+=flex*(.022+.2*inward*(.28*inward-x))
+        grip.data[v.index].co+=face.data.attributes['finger_flex'].data[v.index].vector
     if z<1.56 or z>1.75 or y>-.058:continue
     ex=abs(x)-.0325
     if abs(ex)<.022 and abs(z-1.693)<.018:
@@ -777,6 +878,7 @@ for v in face.data.vertices:
     delta.z+=.0036*cheek+.0055*mouth
     delta.y-=.0021*cheek
     delta.x+=math.copysign(.0027*mouth,x)
+face.data.attributes.remove(face.data.attributes['finger_flex'])
 # Export a single shared skeleton, both outfit sets, compact embedded textures.
 bpy.ops.object.select_all(action='DESELECT');rig.select_set(True)
 for o in final:o.select_set(True)

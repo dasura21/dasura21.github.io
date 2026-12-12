@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {gaitParameters,footPath,softMinimum,ease,WALK_DUTY,RUN_DUTY,WALK_STRIDE,RUN_STRIDE} from './gait.ts';
+import {gaitParameters,footPath,softMinimum,ease,WALK_DUTY,RUN_DUTY,RUN_STRIDE} from './gait.ts';
 
 import {GRAVITY} from './jump.ts';
 import type {Footing} from './footing.ts';
@@ -13,6 +13,11 @@ function soleHeight(c:number,s:number){
 }
 function rollPivot(pitch:number,c:number,s:number){
   return pitch>=0?.048-.172*(1-c)-.079*s:.048+.076*(1-c)-.079*s;
+}
+
+function innerReach(yaw:number){
+  const inward=Math.sin(yaw);
+  return 0.061*Math.abs(Math.cos(yaw))+Math.max(0.17*inward,-0.084*inward);
 }
 
 // Low-frequency tailoring stays in bind coordinates. It follows the garment
@@ -145,6 +150,7 @@ export function createAvatar(template: THREE.Group) {
   };
   setStorm(false);
   let previousTime: number | undefined, phase = 0, gait = 0, lean = 0, turnLean = 0, gaze = 0, runBlend=0, stepScale=1;
+  const wasLocked=[false,false];
   const contacts=[new THREE.Vector3(),new THREE.Vector3()];
   const locked=[false,false],contactYaw=[0,0];
   // Offset the start of recovery from the actual toe-off point on a turn.
@@ -160,6 +166,7 @@ export function createAvatar(template: THREE.Group) {
   const feet=Array.from({length:2},()=>({lateral:0,z:0,height:0,pitch:0,yaw:0}));
   const settleFrom=feet.map(foot=>({...foot}));
   const takeoff=feet.map(foot=>({...foot}));
+  let passingShare=.5,opening=0,passAge=1;
   let launchPhase=0,landingShift=0,jumping=false;
   const resumeFrom=Array.from({length:2},()=>({pitch:0})),resumeWorld=[new THREE.Vector3(),new THREE.Vector3()];
   const resumeLocal=new THREE.Vector3();let resumeAge=1,poseReady=false;
@@ -167,7 +174,7 @@ export function createAvatar(template: THREE.Group) {
   let wasGrounded=true,fallSpeed=0,landingTime=1,landingImpact=0;
   let gestureTime=2,leadLeg=0;
   const reset=()=>{
-    gestureTime=2;jumping=false;
+    gestureTime=2;jumping=false;passingShare=.5;opening=0;passAge=1;
     correctiveLift.fill(0);releaseAge.fill(1);earlyRelease.fill(false);locked.fill(false);phase=gait=lean=turnLean=gaze=runBlend=0;previousTime=undefined;
     stepScale=1;needsSettle=settling=false;settleTime=stopTime=0;wasGrounded=true;fallSpeed=0;landingTime=1;
     previousRoot.copy(root.position);travelHeading.set(0,0);
@@ -265,7 +272,10 @@ export function createAvatar(template: THREE.Group) {
         const response=1-Math.exp(-24*dt);
         travelHeading.x+=(motion.travelX-travelHeading.x)*response;
         travelHeading.y+=(motion.travelZ-travelHeading.y)*response;
-        const length=Math.max(.8,travelHeading.length()),yaw=root.rotation.y;
+        // On a reversal the filtered vector crosses zero before speed catches
+        // up. Shorten the free step through that crossing to avoid a whip.
+        const threshold=.12+.21*THREE.MathUtils.smoothstep(speed,.22,1.1);
+        const length=-softMinimum(-threshold,-travelHeading.length(),.018),yaw=root.rotation.y;
         pathX=(Math.cos(yaw)*travelHeading.x-Math.sin(yaw)*travelHeading.y)/length;
         pathZ=(Math.sin(yaw)*travelHeading.x+Math.cos(yaw)*travelHeading.y)/length;
       }
@@ -273,7 +283,7 @@ export function createAvatar(template: THREE.Group) {
       runBlend=THREE.MathUtils.damp(runBlend,target.run,8,dt);
       const running=runBlend;
       const duty=THREE.MathUtils.lerp(WALK_DUTY,RUN_DUTY,running);
-      const stride=THREE.MathUtils.lerp(WALK_STRIDE,RUN_STRIDE,running);
+      const stride=THREE.MathUtils.lerp(target.walkStride,RUN_STRIDE,running);
       gait = THREE.MathUtils.damp(gait, walking, 12, dt);
       // Use shorter, quicker steps while braking or pivoting. The body can
       // turn at nearly zero ground speed; its feet still need to exchange support.
@@ -299,8 +309,8 @@ export function createAvatar(template: THREE.Group) {
       // One continuous load/unload per footfall. Walking rises over the
       // planted leg; running compresses during support and rises toward flight.
       const stepAngle=phase*4*Math.PI;
-      const walkY=-.042-.037*Math.cos(stepAngle-.89);
-      const runY=-.131-.022*Math.cos(stepAngle-1.22);
+      const walkY=-.019-.026*Math.cos(stepAngle+.027);
+      const runY=-.086-.016*Math.cos(stepAngle-.23);
       // When a second jump uses the landing compression, taper the
       // impact pose before pushing off again instead of stacking two dips.
       if((motion?.preparation??0)>0&&landingTime<.34)landingImpact*=Math.exp(-24*dt);
@@ -315,6 +325,10 @@ export function createAvatar(template: THREE.Group) {
       const air=grounded?0:ease(age/.16)*ease(remaining/.245);
       const armAir=grounded?0:ease(age/.23)*ease(remaining/.36);
       const liftBlend=grounded?1:ease(age/.18);
+      // Steering stops on the chosen heading. Let the trailing foot ease
+      // back under the pelvis instead of snapping the whole stance closed.
+      const width=Math.min(1,Math.abs(motion?.stepRate??0)/3.2);
+      opening=THREE.MathUtils.damp(opening,width,width>opening?48:24,dt);
       for (let i = 0; i < 2; i++) {
         const cycle = (phase + i * .5) % 1;
         const path=footPath(cycle,duty,stride*stepScale,running);
@@ -322,12 +336,13 @@ export function createAvatar(template: THREE.Group) {
         // changes. The recovering ankle can then descend onto that fixed point.
         const planted=path.planted||(cycle>.955-.023*turnDemand&&(turnDemand>.08||brakeDemand>.10));
         const resting=!moving&&!needsSettle&&!settling;
-        const side=i===0?-1:1,reachX=path.z*gait*pathX;
+        const side=i===0?-1:1,reachX=path.z*pathX;
         const reach=side*reachX>0?.128:.020;
         let contactX=resting?0:reach*Math.tanh(reachX/reach);
-        const opening=Math.min(1,Math.abs(motion?.stepRate??0)/3.2);
-        contactX+=side*.043*opening;
-        const contactZ=resting?-.025:path.z*gait*pathZ,lift=resting?0:path.lift*gait;
+        // Bring the stance under the body in a straight line. Open out on
+        // a cut to leave room for the planted leg to turn.
+        contactX+=side*(.048*opening-(.024+.011*running)*gait*(1-opening));
+        const contactZ=resting?-.025:path.z*pathZ,lift=resting?0:path.lift*gait;
         // Heel strike -> flat support -> toe-off. A single ankle bone rolls
         // the rigid shoe while its actual ellipsoidal outsole stays on ground.
         let pitch=resting?0:path.pitch*gait;
@@ -343,6 +358,7 @@ export function createAvatar(template: THREE.Group) {
         const soleZ=rollPivot(pitch,c,s);
         const ankleHeight=soleHeight(c,s);
         let lateral=contactX-(pelvis.position.x-pelvisSide),z=contactZ-(soleZ-.048)-pelvis.position.z,footYaw=0;
+        wasLocked[i]=locked[i];
         // Store contact in the world, not in the turning torso's coordinates.
         // This preserves a planted shoe during acceleration and direction changes.
         const restLateral=lateral,restZ=z;
@@ -356,7 +372,7 @@ export function createAvatar(template: THREE.Group) {
           footYaw=releaseYaw[i]*remaining;
           contacts[i].set(hips[i].position.x+contactX+localContact.x+Math.sin(footYaw)*soleZ,0,
             contactZ+.048+localContact.z+(Math.cos(footYaw)-1)*soleZ).applyAxisAngle(yAxis,root.rotation.y).add(root.position);
-          contactYaw[i]=root.rotation.y+footYaw;locked[i]=true;releaseAge[i]=1;
+          contactYaw[i]=root.rotation.y+footYaw;locked[i]=true;
         }
         if(locked[i]){
           localContact.copy(contacts[i]).sub(root.position).applyAxisAngle(yAxis,-root.rotation.y);
@@ -377,11 +393,14 @@ export function createAvatar(template: THREE.Group) {
           }
         }
         let recoveryLift=0;
-        if(!locked[i]&&releaseAge[i]<releaseTime[i]){
+        if(releaseAge[i]<releaseTime[i]){
           const remaining=1-ease(releaseAge[i]/releaseTime[i]);
-          localContact.copy(releaseOffset[i]).applyAxisAngle(yAxis,-root.rotation.y);
-          lateral=restLateral+localContact.x*remaining;z=restZ+localContact.z*remaining;
-          footYaw=releaseYaw[i]*remaining;
+          // Reserve the landing point on a cut while the ankle finishes its arc.
+          if(!locked[i]){
+            localContact.copy(releaseOffset[i]).applyAxisAngle(yAxis,-root.rotation.y);
+            lateral=restLateral+localContact.x*remaining;z=restZ+localContact.z*remaining;
+            footYaw=releaseYaw[i]*remaining;
+          }
           // A corrective step should clear the ground as it changes direction.
           recoveryLift=.06*Math.min(1,releaseOffset[i].length()/.18)*4*remaining*(1-remaining);
           releaseAge[i]+=dt;
@@ -431,6 +450,39 @@ export function createAvatar(template: THREE.Group) {
           foot.height=ankleHeight+(swing?.062*weight:0);
           locked[i]=false;correctiveLift[i]=0;
         }
+      }
+      // Solve both ankles before committing either knee. Give each runner
+      // room for its toe and heel as it passes a turned support shoe.
+      const fixedRight=locked[0]&&wasLocked[0],fixedLeft=locked[1]&&wasLocked[1];
+      // At a changeover the incoming shoe can plant on the same frame
+      // that the other releases. Carry the previous split through that frame.
+      passingShare=fixedRight?0:fixedLeft?1:THREE.MathUtils.damp(passingShare,.5,14,dt);
+      // Two planted soles cannot move apart. Ease in their clearance
+      // after the rear foot lifts rather than kicking it sideways on release.
+      passAge=locked[0]&&locked[1]?0:Math.min(1,passAge+dt/.04);
+      if(grounded&&!pivot&&!(fixedRight&&fixedLeft)){
+        const [right,left]=feet;
+        const gap=hips[1].position.x-hips[0].position.x+left.lateral-right.lateral;
+        const across=innerReach(right.yaw)+innerReach(-left.yaw);
+        if(gap<across+.016){
+          const near=(1-THREE.MathUtils.smoothstep(Math.abs(right.z-left.z),.25,.41))
+            *(1-THREE.MathUtils.smoothstep(Math.abs(right.height-left.height),.18,.34));
+          const amount=Math.max(0,-softMinimum(0,gap-across,.005))*near*(wasLocked[0]&&wasLocked[1]||passAge>0?ease(passAge):1);
+          const share=passingShare;
+          right.lateral-=share*amount;
+          left.lateral+=(1-share)*amount;
+          // Carry a corrected landing into the next frame's world-space lock.
+          for(let i=0;i<2;i++)if(locked[i]&&!wasLocked[i]){
+            const dx=(i-share)*amount;
+            contacts[i].x+=Math.cos(root.rotation.y)*dx;
+            contacts[i].z-=Math.sin(root.rotation.y)*dx;
+          }
+        }
+      }
+      for(let i=0;i<2;i++){
+        const foot=feet[i],cycle=(phase+i*.5)%1;
+        const c=Math.cos(foot.pitch),s=Math.sin(foot.pitch);
+        const soleZ=rollPivot(foot.pitch,c,s),ankleHeight=soleHeight(c,s);
         // Near the ground, an unplanted foot that must travel sideways needs
         // clearance. Measure the intended sole pivot in world space, including
         // body yaw and the actual restart/stop target, before solving the leg.
@@ -448,26 +500,28 @@ export function createAvatar(template: THREE.Group) {
         const correcting=earlyRelease[i]||Math.abs(motion?.turnRate??0)>.1||settling||resumeAge<.20||Math.abs(motion?.acceleration??0)>.65;
         const pivotSpeed=poseReady&&dt>0?Math.hypot(localContact.x-lastPivot[i].x,localContact.z-lastPivot[i].z)/dt:0;
         const targetClearance=!pivot&&correcting&&!locked[i]&&grounded?Math.min(.050,Math.max(0,pivotSpeed-.2)*.028):0;
-        correctiveLift[i]=THREE.MathUtils.damp(correctiveLift[i],targetClearance,targetClearance>correctiveLift[i]?60:26,dt);
-        // Committing the horizontal footprint early must not snap the ankle
-        // down. Continue unloading the lift through the remaining swing.
+        // Anticipate contact before damping. An unlocked shoe may still
+        // be sliding sideways at phase zero on a restart. Keep its lift
+        // continuous through heel strike and any early horizontal lock.
         const fade=THREE.MathUtils.smoothstep(opening,.08,.55);
-        const contactWeight=path.planted&&locked[i]?0:ease((1-.028*fade-cycle)/(.080+.022*fade));
-        foot.height=Math.max(foot.height,ankleHeight+correctiveLift[i]*contactWeight);
+        const contactWeight=cycle<duty?ease(cycle/.082):ease((1-.028*fade-cycle)/(.080+.022*fade));
+        const clearance=targetClearance*contactWeight;
+        correctiveLift[i]=THREE.MathUtils.damp(correctiveLift[i],clearance,clearance>correctiveLift[i]?60:58,dt);
+        foot.height=Math.max(foot.height,ankleHeight+correctiveLift[i]);
         lastPivot[i].copy(localContact);lastPivot[i].y+=foot.height-ankleHeight;
         // Solve pelvis height BEFORE IK. Keeping a small extension reserve
         // prevents the straight-knee singularity and repeated reach-clamp snaps.
-        const extension=THREE.MathUtils.lerp(upper+lower-.00005,.864-.004*running,gait);
+        const extension=THREE.MathUtils.lerp(upper+lower-.00005,.863+.001*running,gait);
         const verticalReach=Math.sqrt(Math.max(.01,extension**2-foot.lateral**2-foot.z**2));
-        if(!path.planted && moving && grounded && !settling){
+        if(cycle>=duty && moving && grounded && !settling){
           // Flex the recovering leg as it approaches full extension. Let support
           // control body height while preserving heel strike and toe-off exactly.
           const release=ease((cycle-duty)/.075)*ease((1-cycle)/.075)*resumeBlend;
           const minimumFoot=desiredHeight-verticalReach+.012+.020*running;
-          foot.height+=release*(.17+.12*running)*(minimumFoot-softMinimum(minimumFoot,foot.height,.024));
+          foot.height+=release*(.118+.24*running)*(minimumFoot-softMinimum(minimumFoot,foot.height,.024));
         }
         const ceiling=foot.height+verticalReach;
-        height=softMinimum(height,ceiling,THREE.MathUtils.lerp(.0001,.030-.012*running,gait));
+        height=softMinimum(height,ceiling,THREE.MathUtils.lerp(.0001,.0165+.0035*running,gait));
       }
       pelvis.position.y=height;
       for(let i=0;i<2;i++){
@@ -476,7 +530,7 @@ export function createAvatar(template: THREE.Group) {
         // outward tracking on the inside step. The hips share turning load
         // with the ankles and the knee bends toward the toe during a cut.
         const sign=i===0?-1:1;
-        const pole=foot.yaw*.57+sign*(turnDemand*.122+.196*(1-THREE.MathUtils.smoothstep(sign*lateral,-.102,-.026)));
+        const pole=foot.yaw*.57+sign*(opening*.122+.196*(1-THREE.MathUtils.smoothstep(sign*lateral,-.102,-.026)));
         const c=Math.cos(pole),s=Math.sin(pole);
         const offset=c*lateral-s*z,forward=c*z+s*lateral;
         const sagittalY=-Math.hypot(y,offset);

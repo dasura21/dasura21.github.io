@@ -5,6 +5,8 @@ import {gaitParameters,footPath} from '../src/gait.ts';
 import {createAvatar} from '../src/avatar.ts';
 import {loadCharacter} from './load-character.ts';
 import {measureGait} from '../art/analyze-locomotion.ts';
+import {sweepShoes} from '../art/analyze-shoes.ts';
+import {createWalker} from '../src/player.ts';
 
 test('walking has double support and running has a flight phase at a plausible cadence',()=>{
   const walk=gaitParameters(1.7),run=gaitParameters(4.6);
@@ -92,8 +94,81 @@ test('the rendered stride avoids repeated vertical impacts at walking and runnin
   for(const speed of [1.7,4.6]){
     const sample=await measureGait(speed);
     assert.deepEqual(sample.rootSpeed,[speed,speed]);
+    assert.ok(sample.loadingKneeDegrees[1]<(speed<2?28:59),'too much crouch in early stance');
+    assert.ok(sample.thighDegrees[1]<(speed<2?40:71),'excessive high-knee pose');
     assert.ok(sample.pelvisAPeak<32,`sharp pelvis acceleration at ${speed} m/s: ${sample.pelvisAPeak}`);
     assert.ok(sample.kneeAngularAPeak<(speed<2?220:900),`sharp knee acceleration: ${sample.kneeAngularAPeak}`);
     assert.ok(sample.shoeClearance[0]>=.004,'sole penetrates its support plane');
   }
+});
+
+test('partial thumbstick steps shorten without collapsing the knees or stalling the cadence',async()=>{
+  const root=await loadCharacter();
+  let speed=0,time=0;
+  const input={yaw:0,pitch:0,getMove:()=>({x:0,forward:speed/4.6,run:true})};
+  const walker=await createWalker(new THREE.Scene(),root,input);
+  const pelvis=root.getObjectByName('Pelvis')!,knee=root.getObjectByName('Knee_R')!;
+  try{
+    walker.setEnabled(true);
+    const hz=120;
+    for(speed of [.17,.3,.45,.6,.85,1.2,1.7]){
+      walker.reset({x:0,z:0,yaw:-Math.PI});
+      for(let i=0;i<2*hz;i++)walker.update(1/hz,time+=1/hz);
+      let low=Infinity,high=-Infinity,turns=0,phase=walker.phase,flexion=knee.rotation.x;
+      for(let i=0;i<6*hz;i++){
+        walker.update(1/hz,time+=1/hz);
+        const y=pelvis.position.y,angle=knee.rotation.x;
+        low=Math.min(low,y);high=Math.max(high,y);
+        assert.ok(angle<65*Math.PI/180,`deep crouch at ${speed} m/s`);
+        assert.ok(Math.abs(angle-flexion)*hz<10,`knee speed spike at ${speed} m/s`);
+        turns+=(walker.phase-phase+1)%1;
+        phase=walker.phase;flexion=angle;
+      }
+      const stepsPerMinute=turns*2*60/6;
+      assert.ok(stepsPerMinute>45&&stepsPerMinute<135,`cadence at ${speed} m/s: ${stepsPerMinute}`);
+      assert.ok(high-low<.08&&high-low<speed*.05,`pelvis travel at ${speed} m/s: ${high-low}`);
+    }
+  }finally{walker.dispose();}
+});
+
+test('the landing footprint leaves room for both shoes through a cut or partial stop',async()=>{
+  const sweep=await sweepShoes([60],[1.4,1.7,3.9],[45,0],[1.12,1.12+.127*4]);
+  assert.equal(sweep.hits,0,JSON.stringify(sweep.first));
+});
+
+test('a stopped sprint can turn and restart without a sideways or vertical ankle snap',async()=>{
+  const root=await loadCharacter();
+  let speed=0,time=0;
+  const input={yaw:0,pitch:0,getMove:()=>({x:0,forward:speed/4.6,run:true})};
+  const walker=await createWalker(new THREE.Scene(),root,input);
+  const ankles=['Ankle_R','Ankle_L'].map(n=>root.getObjectByName(n)!);
+  const local=new THREE.Matrix4(),point=new THREE.Vector3();
+  try{
+    walker.setEnabled(true);
+    // Quarter speed in the motion studio resolves a 120 Hz screen at
+    // dt=1/480. A true snap doubles its speed if we halve dt again.
+    const cases=[
+      {pace:4.6,start:2.05,wait:.45,angle:90},
+      {pace:.45,start:1.84,wait:.38,angle:90},
+      {pace:1.7,start:2.552,wait:0,angle:90},
+      {pace:4.6,start:1.84,wait:.73,angle:-90},
+      {pace:4.6,start:1.84,wait:.38,angle:180},
+    ];
+    for(const hz of [120,480,960])for(const {pace,start,wait,angle} of cases){
+      const dt=1/hz,advance=()=>walker.update(dt,time+=dt);
+      speed=0;walker.reset({x:0,z:0,yaw:-Math.PI});walker.update(1/60,time+=1/60);
+      speed=pace;for(let i=0;i<Math.round(start*hz);i++)advance();
+      speed=0;for(let i=0;i<Math.round(wait*hz);i++)advance();
+      const previous=ankles.map(()=>new THREE.Vector3());
+      input.yaw+=angle*Math.PI/180;speed=pace;
+      for(let i=0;i<.69*hz;i++){
+        advance();root.updateMatrixWorld(true);local.copy(root.matrixWorld).invert();
+        ankles.forEach((ankle,leg)=>{
+          point.setFromMatrixPosition(ankle.matrixWorld).applyMatrix4(local);
+          if(i>0)assert.ok(point.distanceTo(previous[leg])*hz<(pace<=1.7?8:11),`ankle jump at ${hz} Hz, ${pace} m/s, ${angle}° on frame ${i}`);
+          previous[leg].copy(point);
+        });
+      }
+    }
+  }finally{walker.dispose();}
 });
