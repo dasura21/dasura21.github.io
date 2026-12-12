@@ -9,11 +9,11 @@ export function createSightline(){
     follow(p?:{x:number;y:number;z:number}){
       if(p)actor.value.set(p.x,p.y,p.z,1);else actor.value.w=0;
     },
-    guard(material:Material){
+    guard(material:Material,clearLens=false){
       if(seen.has(material))return;
       seen.add(material);
       const previous=material.onBeforeCompile,key=material.customProgramCacheKey();
-      material.customProgramCacheKey=()=>key+'-sightline';
+      material.customProgramCacheKey=()=>key+(clearLens?'-cutaway':'-sightline');
       material.onBeforeCompile=(shader,renderer)=>{
         previous.call(material,shader,renderer);
         shader.uniforms.rider=actor;
@@ -24,12 +24,14 @@ export function createSightline(){
           if(rider.w>.5 && cameraPosition.y>0.){
             vec3 ray=rider.xyz-cameraPosition;
             float t=dot(crowdRay.xz,ray.xz)/max(dot(ray.xz,ray.xz),.01);
-            if(t>0. && t<.988){
+            ${clearLens?'float nearLens=1.-smoothstep(.52,1.67,length(crowdRay));':''}
+            if(${clearLens?'nearLens>0. || ':''}(t>0. && t<.988)){
+              t=clamp(t,0.,1.);
               vec3 gap=crowdRay-t*ray;
               float radius=length(vec2(length(gap.xz),max(abs(gap.y-.98*t)-.73*t,0.)));
-              float mask=1.-smoothstep(.045+.30*t,.22+.51*t,radius);
+              float mask=1.-smoothstep(${clearLens?'.09+.40*t,.26+.67*t':'.045+.30*t,.22+.51*t'},radius);
               float pattern=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
-              if(pattern<mask*.93)discard;
+              if(pattern<${clearLens?'max(nearLens,mask)':'mask*.93'})discard;
             }
           }`);
       };

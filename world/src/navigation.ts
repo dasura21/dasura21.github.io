@@ -16,6 +16,7 @@ export function location(p:Point){
   if(p.x>150&&p.x<275)return 'Launch Harbor';
   if(p.z<=-50)return p.x>10&&p.x<29?'River Steps':'North Bank';
   if(p.x<-18&&p.x>-30)return 'Chicago Station';
+  if(Math.abs(p.x-1.45)<4.5)return 'LaSalle Station';
   if(p.x>35&&p.x<52)return 'Jackson Station';
   if(p.x>=52&&p.x<65)return 'State–Lake';
   return 'The Riverwalk';

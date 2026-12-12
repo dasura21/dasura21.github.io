@@ -450,7 +450,9 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   const research=createResearchLab(scene);
   for(const item of research.colliders)collider(item.center,[item.half[0]*2,item.half[1]*2,item.half[2]*2]);
 
-  collider([11,1.1,-57],[2.24,2.2,2.24]);
+  // The pedestal is solid to visitors. The camera can pass through it,
+  // with the same local cutaway as the bridge truss and robot crews.
+  collider([11,1.1,-57],[2.24,2.2,2.24],false);
   // Low planted borders behind the kinetic garden leave a continuous
   // walking lane past the rear of the stairs on the north bank.
   for(const x of [7.2,14.8]){

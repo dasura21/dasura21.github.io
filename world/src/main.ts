@@ -180,7 +180,7 @@ async function start(){
   const updateCrew=createCrew(scene,world,sightline);
   let district=world.colliders;
   const withCrew=()=>district.concat(updateCrew.colliders);
-  const showOrders=createDispatchScene(scene,missions);
+  const showOrders=createDispatchScene(scene,missions,sightline);
   const skyShow=createSkylineShow(scene);
   const navigate=createNavigation($<HTMLCanvasElement>('map'),$('waypoint'),world.exhibits,world.colliders,id=>discovery.visible(id),world.airspace);
   const titleButton=(id:string,message:string)=>{

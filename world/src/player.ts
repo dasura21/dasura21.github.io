@@ -317,7 +317,7 @@ export async function createPlayer(
   const origin = new THREE.Vector3();
   let enabled = false;
   let firstFrame = true;
-  let aimHeight = 0;
+  let aimHeight = 0,ledgeLift=0;
   let visualSpeed = 0;
   let turnVelocity = 0;
   let partner:{x:number;z:number}|undefined;
@@ -479,8 +479,11 @@ export async function createPlayer(
       // The boom pivots above the step while our attention stays on the
       // character. Release the assist when looking up at the trains.
       const overlook=footing.overlook(renderPosition,desired)*THREE.MathUtils.smoothstep(input.pitch,-.24,-.07);
+      // Clear the lip promptly on a drop. Once past it, ease out over the
+      // next few metres so a sprint past either side has no second dip.
+      ledgeLift=firstFrame?overlook:Math.max(overlook,THREE.MathUtils.damp(ledgeLift,overlook,1.85,dt));
       target.y+=overlook*.38;
-      desired.y+=overlook*1.38;
+      desired.y+=ledgeLift*1.38;
       // Camera proxies have static world transforms or are updated by their
       // owning system. Avoid a full scene traversal before every draw.
       for(const obstacle of obstacles)if(obstacle.matrixWorldNeedsUpdate)obstacle.updateWorldMatrix(true,true);
@@ -506,7 +509,7 @@ export async function createPlayer(
       const offset=(camera.aspect<.74?.14:.61)*THREE.MathUtils.smoothstep(camera.position.distanceTo(target),1.2,3.5);
       target.x-=Math.cos(input.yaw)*offset;
       target.z+=Math.sin(input.yaw)*offset;
-      target.y+=aimHeight-renderPosition.y-overlook*.48;
+      target.y+=aimHeight-renderPosition.y-overlook*.38-ledgeLift*.1;
       camera.lookAt(target);
       // Near obstacles the collision-safe camera can enter the avatar's head.
       // Hide only that close body, so the view stays usable beside open doors.

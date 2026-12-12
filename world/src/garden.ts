@@ -1,3 +1,4 @@
+import type {Sightline} from './sightline.ts';
 import * as THREE from 'three';
 import {TAU,type cluster} from './scenery.ts';
 
@@ -22,7 +23,7 @@ function blade(){
   surface.computeVertexNormals();
   return surface;
 }
-export function createGarden(scene:THREE.Scene,base:Parts){
+export function createGarden(scene:THREE.Scene,base:Parts,sightline?:Sightline){
   const steel=0x324257,bronze=0xc88848,trim=0xf6c687;
   // A recessed drum carries the spindle. All the moving surfaces clear
   // head height even when a visitor walks under the outermost petals.
@@ -64,6 +65,7 @@ export function createGarden(scene:THREE.Scene,base:Parts){
       totalEmissiveRadiance+=mix(gold,led,.77)*(rib+rim+smoothstep(.85,1.,t))*(.15+finish.x*(.65+finish.y*1.65));
     `);
   };
+  sightline?.guard(metal,true);
   const flowers=new THREE.InstancedMesh(blade(),metal,counts);
   flowers.name='Sol · River lotus';
   flowers.position.set(11,0,-57);

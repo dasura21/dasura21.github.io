@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Matrix4,PerspectiveCamera,Scene,Vector3,Box3,InstancedMesh} from 'three';
 import {ContactClock,spatialMix} from '../src/soundscape.ts';
+import {location} from '../src/navigation.ts';
 import {Dispatch,JOBS,PORTS} from '../src/missions.ts';
 import {SurveyFlight} from '../src/survey-flight.ts';
 import {createDispatchScene} from '../src/dispatch-scene.ts';
@@ -121,6 +122,7 @@ test('all seven map destinations are clear of walls and within range of the righ
   try{
     for(const place of PLACES){
       motor.reset(place);
+      assert.ok(location(motor.position).startsWith(place.title),'wrong district at '+place.title);
       w.update(0,1/60,motor.position);motor.setColliders(w.colliders);
       for(let j=0;j<25;j++)motor.update(1/60,0,0);
       assert.ok(Math.abs(place.x-motor.position.x)<.01&&Math.abs(place.z-motor.position.z)<.01,place.title+' blocked');

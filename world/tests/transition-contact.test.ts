@@ -321,6 +321,20 @@ test('dropping past the garden ledge keeps the follow camera above the stone and
       }
       assert.ok(player.grounded&&Math.abs(player.position.y-.03)<.002);
     }
+    for(const z of [-55.35,-58.65])for(const side of [true,false])for(const sprint of [true,false]){
+      const south=z>-57,hz=60;
+      player.reset({x:side?15:16.88,z,yaw:side?(south?Math.PI:0):Math.PI/2,pitch:.136});
+      player.update(1/hz,now+=1/hz);
+      key(side?(south?'KeyD':'KeyA'):'KeyW');key('ShiftLeft',sprint);
+      for(let frame=0;frame<8*hz&&player.position.x>5;frame++){
+        const orientation=camera.quaternion.clone(),height=camera.position.y;
+        player.update(1/hz,now+=1/hz);
+        assert.ok(root.visible&&camera.position.distanceTo(player.renderPosition)>3.6,'view collapsed on pedestal');
+        assert.ok(camera.quaternion.angleTo(orientation)<.04,'sudden rotation at the sculpture');
+        if(player.renderPosition.x<11)assert.ok(Math.abs(camera.position.y-height)*hz<2.6,'sharp dip leaving steps');
+      }
+      assert.ok(player.position.x<=5,'no clear path beside the garden');
+    }
   }finally{
     player.dispose();
   }

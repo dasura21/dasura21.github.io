@@ -1,3 +1,4 @@
+import type {Sightline} from './sightline.ts';
 import * as THREE from 'three';
 import {createGarden} from './garden.ts';
 import { BRIDGE_NODES, CENTER_RADIUS, JOBS, PORTS, RELAY, TERRACES, trayExtension, TRAY_REACH, TRAY_OUT, type Dispatch, type Point } from './missions.ts';
@@ -11,7 +12,7 @@ const parcelColors=[0xf8a137,0x56a7ce,0x6bc787];
 /** The six air berths sit just outside controlled airspace. Only a locked
  * drone can summon a tray. Counterweights and support arms stay on the bank
  * side, so another level never requires flying through a delivery platform. */
-export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
+export function createDispatchScene(scene:THREE.Scene,orders:Dispatch,sightline?:Sightline){
   const depot=cluster(scene,'Aerial freight berths',{round:24,block:128,rod:60,ring:20,light:120,glow:36});
   for(const [i,p] of PORTS.entries()){
     const {x,y,z}=p.point,side=p.side==='north'?-1:1,baseZ=z+side*(TRAY_REACH+1);
@@ -48,9 +49,12 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
     permanent.add('block',dark,x,y+1.29,z,.51,.105,.49);
     permanent.shadow(x,z,1.2,.81,.7,.05);
   }
-  const garden=createGarden(scene,permanent);
+  const garden=createGarden(scene,permanent,sightline);
   permanent.flush();
   const activity=cluster(scene,'Dispatch lights and cargo',{block:90,round:22,rod:20,ball:16,glow:168,light:240,ring:32,shadow:24},true);
+  for(const group of [permanent,activity])for(const {material} of group.batches.values()){
+    if(!Array.isArray(material)&&!material.transparent)sightline?.guard(material,true);
+  }
   const {add,glow,strut}=activity;
   const cargo=new THREE.Vector3(),pivot=new THREE.Object3D();
   let lightProgress=orders.done('bridge')?1:0;
