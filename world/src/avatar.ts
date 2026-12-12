@@ -449,17 +449,17 @@ export function createAvatar(template: THREE.Group) {
         const pivotSpeed=poseReady&&dt>0?Math.hypot(localContact.x-lastPivot[i].x,localContact.z-lastPivot[i].z)/dt:0;
         const targetClearance=!pivot&&correcting&&!locked[i]&&grounded?Math.min(.050,Math.max(0,pivotSpeed-.2)*.028):0;
         correctiveLift[i]=THREE.MathUtils.damp(correctiveLift[i],targetClearance,targetClearance>correctiveLift[i]?60:26,dt);
-        // Feather the corrective lift out before the next heel plant,
-        // including early lock on a direction change.
+        // Committing the horizontal footprint early must not snap the ankle
+        // down. Continue unloading the lift through the remaining swing.
         const fade=THREE.MathUtils.smoothstep(opening,.08,.55);
-        const contactWeight=planted&&locked[i]?0:ease((1-.028*fade-cycle)/(.016+.086*fade));
+        const contactWeight=path.planted&&locked[i]?0:ease((1-.028*fade-cycle)/(.080+.022*fade));
         foot.height=Math.max(foot.height,ankleHeight+correctiveLift[i]*contactWeight);
         lastPivot[i].copy(localContact);lastPivot[i].y+=foot.height-ankleHeight;
         // Solve pelvis height BEFORE IK. Keeping a small extension reserve
         // prevents the straight-knee singularity and repeated reach-clamp snaps.
         const extension=THREE.MathUtils.lerp(upper+lower-.00005,.864-.004*running,gait);
         const verticalReach=Math.sqrt(Math.max(.01,extension**2-foot.lateral**2-foot.z**2));
-        if(!planted && moving && grounded && !settling){
+        if(!path.planted && moving && grounded && !settling){
           // Flex the recovering leg as it approaches full extension. Let support
           // control body height while preserving heel strike and toe-off exactly.
           const release=ease((cycle-duty)/.075)*ease((1-cycle)/.075)*resumeBlend;
@@ -528,7 +528,7 @@ export function createAvatar(template: THREE.Group) {
       gestureTime+=dt;
       if(keys&&expression){
         expression[keys.Blink]=blinkAt(time);
-        expression[keys.Grip]=.03+.08*gait+.80*gait*running;
+        expression[keys.Grip]=.18+.115*gait+.64*gait*running;
         expression[keys.Smile]=.13+.09*idle+.74*ease(gestureTime/.29)*ease((1.7-gestureTime)/.63);
       }
       if(gestureTime<1.05){

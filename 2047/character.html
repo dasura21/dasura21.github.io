@@ -3,17 +3,70 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self'; img-src 'self' data: blob: https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' blob: https://www.googletagmanager.com https://*.google-analytics.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.googletagmanager.com 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob: https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' blob: https://www.googletagmanager.com https://*.google-analytics.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>David — Dasura 2047 character</title>
-  <script type="module" crossorigin src="./assets/character-B5NSRbaD.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/assets-CRBE-69v.js">
+<title>David Sura · Motion studio · Dasura 2047</title>
+  <script type="module" crossorigin src="./assets/character-DBYQWEqJ.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/assets-DXokGCe7.js">
   <link rel="stylesheet" crossorigin href="./assets/assets-Cj-PqkTw.css">
-  <link rel="stylesheet" crossorigin href="./assets/character-B6MYBFJz.css">
+  <link rel="stylesheet" crossorigin href="./assets/character-DN8Kbwu4.css">
 </head>
 <body>
-<canvas id="character" aria-label="David's 3D character. Drag to rotate or use the view buttons." tabindex="0"></canvas>
-<header><a href="./">← Explore Dasura 2047</a><span>CHARACTER STUDY / 01</span></header>
-<main><p class="eyebrow">DAVID SURA</p><h1>Dressed for<br>what comes next.</h1><p id="outfit">Cream Patagonia fleece, teal trim.<br>A brighter Chicago.</p><div class="modes" aria-label="Outfit"><button id="day" aria-pressed="true">Optimistic</button><button id="rain" aria-pressed="false">Storm</button></div></main>
-<footer><div class="views" aria-label="Motion preview"><button id="idle-preview" aria-pressed="true">Stand</button><button id="walk-preview" aria-pressed="false">Walk</button><button id="run-preview" aria-pressed="false">Run</button><button id="jump-preview">Jump</button></div><p id="motion-preview-status">Idle · Drag to rotate</p><div class="views" aria-label="Character view"><button id="front">Front</button><button id="side">Side</button><button id="back">Back</button><button id="detail" aria-pressed="false">Face detail</button></div><p>Space to jump · Stand finishes the step · Drag to rotate</p><p id="error" hidden>3D preview unavailable. <a href="./">Return to the world</a>.</p></footer>
+<main>
+  <header>
+    <a href="./" aria-label="Return to Dasura 2047"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></svg>Dasura 2047</a>
+    <span>Motion studio</span>
+  </header>
+  <section id="stage" aria-label="Character preview">
+    <canvas id="character" aria-label="David’s 3D character. Drag to rotate or use the view buttons." tabindex="0"></canvas>
+    <div id="readout"><span id="motion-preview-status">Loading model</span><span id="speed"></span></div>
+    <p id="orbit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8c-6 2-5 9 7 9s15-10 0-10H9m3-3L9 7l3 3"/></svg>Drag to rotate</p>
+    <p id="error" hidden>3D preview unavailable. <a href="./">Return to the world</a>.</p>
+  </section>
+  <section id="panel" aria-label="Studio controls">
+    <div class="intro">
+      <div class="stars" aria-hidden="true">✶ ✶ ✶ ✶</div>
+      <h1>David Sura</h1>
+      <p id="outfit">Patagonia fleece in cream and teal</p>
+    </div>
+    <div class="group">
+      <h2>Outfit</h2>
+      <div class="strip" role="group" aria-label="Outfit">
+        <button id="day" aria-pressed="true"><i></i>Optimistic</button>
+        <button id="rain" aria-pressed="false"><i></i>Storm</button>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Motion</h2>
+      <div class="strip" role="group" aria-label="Motion preview">
+        <button id="idle-preview" aria-pressed="true">Stand</button>
+        <button id="walk-preview" aria-pressed="false">Walk</button>
+        <button id="run-preview" aria-pressed="false">Run</button>
+        <button id="turn-preview" title="Turn 90 degrees">Turn</button>
+        <button id="jump-preview" aria-keyshortcuts="Space">Jump</button>
+      </div>
+    </div>
+    <div class="group">
+      <h2>View</h2>
+      <div class="strip" role="group" aria-label="Character view">
+        <button id="front" aria-pressed="true">Front</button>
+        <button id="side" aria-pressed="false">Side</button>
+        <button id="back" aria-pressed="false">Back</button>
+        <button id="feet" aria-pressed="false" title="Focus on footwork">Feet</button>
+        <button id="detail" aria-pressed="false" title="Face detail">Face</button>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Playback</h2>
+      <div class="strip transport" role="group" aria-label="Playback">
+        <button id="pause" aria-keyshortcuts="K">Pause</button>
+        <button id="step" aria-keyshortcuts="ArrowRight" title="Pause and step forward one frame at 60 fps">Step</button>
+        <button id="rate-1" aria-pressed="true" aria-label="Normal speed">1×</button>
+        <button id="rate-0.5" aria-pressed="false" aria-label="Half speed">½×</button>
+        <button id="rate-0.25" aria-pressed="false" aria-label="Quarter speed">¼×</button>
+      </div>
+    </div>
+    <p class="keys"><kbd>Space</kbd> Jump <kbd>K</kbd> Play / pause <kbd>→</kbd> Step</p>
+  </section>
+</main>
 </body></html>

@@ -1,81 +1,194 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createAvatar } from './avatar.ts';
-import {loadModelAsset} from './assets.ts';
-import {sampleJump,PREPARATION_TIME,FLIGHT_TIME} from './jump.ts';
+import { loadModelAsset } from './assets.ts';
+import { initPhysics } from './player.ts';
+import { createStudio, frameStudy, motions, rates, views, type Crop } from './studio.ts';
 
-try {
-  const canvas=document.querySelector<HTMLCanvasElement>('#character')!;
-  const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const byId=(id:string)=>document.getElementById(id)!;
+const press=(id:string,active:boolean)=>byId(id).setAttribute('aria-pressed',String(active));
+
+/** The grid stays put in world space so a sliding contact is easy to spot.
+ * Fade the far lines before they become thinner than one screen pixel. */
+function studioFloor(){
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(14,14).rotateX(-Math.PI/2),
+    new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,
+      vertexShader:`
+        varying vec2 ground;
+        varying vec2 away;
+        void main(){
+          ground=(modelMatrix*vec4(position,1.)).xz;
+          away=position.xz;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }
+      `,fragmentShader:`
+        varying vec2 ground;
+        varying vec2 away;
+        void main(){
+          vec2 stepSize=max(fwidth(ground),vec2(.0001));
+          vec2 interval=abs(fract(ground*2.+.5)-.5)*.5;
+          vec2 line=(1.-smoothstep(vec2(.14),vec2(.94),interval/stepSize))
+            *(1.-smoothstep(vec2(.016),vec2(.11),stepSize));
+          float fade=1.-smoothstep(.45,3.2,length(away));
+          gl_FragColor=vec4(.035,.12,.12,.22*max(line.x,line.y)*fade);
+          #include <colorspace_fragment>
+        }
+      `,
+    }));
+  floor.renderOrder=-2;
+  const shadow=new THREE.Mesh(floor.geometry,new THREE.ShadowMaterial({opacity:.14,color:0x132527}));
+  shadow.renderOrder=-1;shadow.receiveShadow=true;floor.add(shadow);
+  return floor;
+}
+
+async function openStudio(){
+  const canvas=byId('character') as HTMLCanvasElement;
+  const stage=byId('stage'),pause=byId('pause'),speed=byId('speed'),readout=byId('motion-preview-status');
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=.95;
-  const scene=new THREE.Scene();scene.background=new THREE.Color('#e2e4db');
-  const camera=new THREE.PerspectiveCamera(34,1,.05,30);
+  renderer.toneMappingExposure=.91;
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFShadowMap;
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(32,1,.04,40);
   const room=new RoomEnvironment(),pmrem=new THREE.PMREMGenerator(renderer);
-  const env=pmrem.fromScene(room,.04);scene.environment=env.texture;scene.environmentIntensity=.65;
+  const env=pmrem.fromScene(room,.04);
+  scene.environment=env.texture;scene.environmentIntensity=.55;
   room.dispose();pmrem.dispose();
-  scene.add(new THREE.HemisphereLight(0xe6f3ff,0x6b6656,1.4));
-  const key=new THREE.DirectionalLight(0xffecd2,2.5);key.position.set(-3,5,5);scene.add(key);
-  const rim=new THREE.DirectionalLight(0xc8e2ff,2);rim.position.set(3,3,-3);scene.add(rim);
-  const model=await loadModelAsset('character');
-  const avatar=createAvatar(model.scene);avatar.root.rotation.y=-.2;scene.add(avatar.root);
-  const floor=new THREE.Mesh(new THREE.CylinderGeometry(.52,.55,.035,64),new THREE.MeshStandardMaterial({color:0xb9c3b6,roughness:.9}));
-  floor.position.y=-.025;scene.add(floor);
-  let detail=false;
-  const layout=()=>{
-    const mobile=innerWidth<700;
-    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-    if(detail){camera.position.set(0,1.68,1.35);camera.lookAt(0,1.64,0);}
-    else{camera.position.set(0,1.5,mobile?4.8:3.7);camera.lookAt(0,mobile?1.04:.94,0);}
-    camera.setViewOffset(innerWidth,innerHeight,detail?0:innerWidth*(mobile?-.12:-.2),detail?0:innerHeight*(mobile?-.03:0),innerWidth,innerHeight);
-    camera.position.add(avatar.root.position);
-    renderer.setSize(innerWidth,innerHeight,false);
+  const key=new THREE.DirectionalLight(0xffeed6,2.45);
+  key.castShadow=true;
+  key.shadow.mapSize.set(1024,1024);
+  Object.assign(key.shadow.camera,{left:-1.75,right:1.75,bottom:-1.75,top:1.75,near:.3,far:14});
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.bias=-.0003;key.shadow.normalBias=.006;key.shadow.radius=4;
+  const rim=new THREE.DirectionalLight(0xc8e2ff,2.1);
+  rim.position.set(3,3,-3);
+  const floor=studioFloor();
+  scene.add(new THREE.HemisphereLight(0xe6f3ff,0x6b6656,1.36),key,key.target,rim,floor);
+
+  const [model]=await Promise.all([loadModelAsset('character'),initPhysics()]);
+  const studio=await createStudio(scene,model.scene);
+  const walker=studio.walker;
+  let angle=0,crop:Crop='body',dirty=true;
+  const resize=()=>{
+    const {clientWidth:w,clientHeight:h}=stage;
+    if(!w||!h)return;
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+    camera.aspect=w/h;camera.updateProjectionMatrix();
+    renderer.setSize(w,h,false);dirty=true;
   };
-  addEventListener('resize',layout);layout();
-  const setStorm=(storm:boolean)=>{
-    avatar.setStorm(storm);
-    document.querySelector('#day')!.setAttribute('aria-pressed',String(!storm));
-    document.querySelector('#rain')!.setAttribute('aria-pressed',String(storm));
-    document.querySelector('#outfit')!.textContent=storm?'Graphite Arc’teryx rain shell. Hood up, ready for the storm.':'Cream Patagonia fleece, teal trim. A brighter Chicago.';
-  };
-  document.querySelector('#day')!.addEventListener('click',()=>setStorm(false));
-  document.querySelector('#rain')!.addEventListener('click',()=>setStorm(true));
-  const view=(angle:number)=>{avatar.root.rotation.y=angle;canvas.focus({preventScroll:true});};
-  document.querySelector('#front')!.addEventListener('click',()=>view(0));
-  document.querySelector('#back')!.addEventListener('click',()=>view(Math.PI));
-  document.querySelector('#side')!.addEventListener('click',()=>view(Math.PI/2));
-  let targetSpeed=0,previewSpeed=0,previous=performance.now()/1000;
-  for(const [id,speed,label] of [['idle',0,'Idle'],['walk',1.7,'Walk · 1.7 m/s'],['run',4.6,'Run · 4.6 m/s']] as const){
-    document.querySelector('#'+id+'-preview')!.addEventListener('click',()=>{
-      targetSpeed=speed;detail=false;document.body.classList.remove('detail-view');document.querySelector('#detail')!.setAttribute('aria-pressed','false');layout();
-      for(const option of ['idle','walk','run'])document.querySelector('#'+option+'-preview')!.setAttribute('aria-pressed',String(option===id));
-      document.querySelector('#motion-preview-status')!.textContent=label+' · Drag to rotate';
-      canvas.focus({preventScroll:true});
-    });
+  new ResizeObserver(resize).observe(stage);
+  resize();
+  function outfit(storm:boolean){
+    walker.setStorm(storm);
+    stage.classList.toggle('storm',storm);
+    press('day',!storm);press('rain',storm);
+    byId('outfit').textContent=storm?'Arc’teryx rain shell in graphite':'Patagonia fleece in cream and teal';
+    dirty=true;
   }
-  document.querySelector('#detail')!.addEventListener('click',()=>{detail=!detail;document.body.classList.toggle('detail-view',detail);document.querySelector('#detail')!.setAttribute('aria-pressed',String(detail));layout();});
+  byId('day').onclick=()=>outfit(false);
+  byId('rain').onclick=()=>outfit(true);
+
+  function orient(){
+    for(const [i,id] of views.entries()){
+      const delta=angle+walker.facing-i*Math.PI*.5;
+      const active=Math.cos(delta)>.9998;
+      if(byId(id).getAttribute('aria-pressed')!==String(active))press(id,active);
+    }
+    dirty=true;
+  }
+  for(const [i,id] of views.entries()){
+    byId(id).onclick=()=>{angle=i*Math.PI*.5-walker.facing;orient();};
+  }
+  function focus(value:Crop){
+    crop=value;
+    press('feet',crop==='feet');press('detail',crop==='face');dirty=true;
+  }
+  byId('detail').onclick=()=>focus(crop==='face'?'body':'face');
+  byId('feet').onclick=()=>focus(crop==='feet'?'body':'feet');
   let pointer:number|null=null,lastX=0;
-  canvas.addEventListener('pointerdown',event=>{if(pointer!==null)return;pointer=event.pointerId;lastX=event.clientX;canvas.setPointerCapture(pointer);});
-  canvas.addEventListener('pointermove',event=>{if(event.pointerId!==pointer)return;avatar.root.rotation.y+=(event.clientX-lastX)*.01;lastX=event.clientX;});
-  const stop=(event:PointerEvent)=>{if(event.pointerId===pointer)pointer=null;};
-  canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop);canvas.addEventListener('lostpointercapture',stop);
-  let jumpElapsed=10;
-  const jump=()=>{if(jumpElapsed<PREPARATION_TIME+FLIGHT_TIME+.2||detail)return;jumpElapsed=0;};
-  document.querySelector('#jump-preview')!.addEventListener('click',()=>{jump();canvas.focus({preventScroll:true});});
-  addEventListener('keydown',event=>{if(event.code==='Space'&&!event.repeat&&!(event.target as HTMLElement)?.closest('button,a,input,select')){event.preventDefault();jump();}});
-  // Direct review links can start the existing controls in a useful pose.
-  const preview=new URLSearchParams(location.search),initialMotion=preview.get('motion');
-  if(preview.get('view')==='side')avatar.root.rotation.y=Math.PI/2;
-  if(initialMotion==='walk'||initialMotion==='run')document.querySelector<HTMLButtonElement>('#'+initialMotion+'-preview')!.click();
-  const displacement=new THREE.Vector3();
-  renderer.setAnimationLoop(time=>{
-    const seconds=time/1000,dt=Math.min(.05,Math.max(0,seconds-previous));previous=seconds;if(document.hidden)return;
-    const oldSpeed=previewSpeed;previewSpeed=THREE.MathUtils.damp(previewSpeed,detail?0:targetSpeed,7,dt);
-    jumpElapsed+=dt;const jumping=sampleJump(jumpElapsed),oldHeight=avatar.root.position.y;
-    displacement.set(Math.sin(avatar.root.rotation.y),0,Math.cos(avatar.root.rotation.y)).multiplyScalar(previewSpeed*dt);
-    avatar.root.position.add(displacement);camera.position.add(displacement);floor.position.add(displacement);
-    avatar.root.position.y=jumping.height;camera.position.y+=jumping.height-oldHeight;
-    avatar.animate(seconds,previewSpeed,previewSpeed*dt,{acceleration:dt?(previewSpeed-oldSpeed)/dt:0,turnRate:0,...jumping,heightAboveGround:jumping.height});renderer.render(scene,camera);
+  canvas.onpointerdown=event=>{
+    if(pointer!==null)return;
+    pointer=event.pointerId;lastX=event.clientX;
+    canvas.setPointerCapture(pointer);
+  };
+  canvas.onpointermove=event=>{
+    if(event.pointerId!==pointer)return;
+    angle+=(event.clientX-lastX)*Math.PI*2/Math.max(460,canvas.clientWidth);
+    lastX=event.clientX;orient();
+  };
+  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=event=>{
+    if(event.pointerId===pointer)pointer=null;
+  };
+
+  function updateTransport(){
+    pause.textContent=studio.paused?'Play':'Pause';
+    pause.classList.toggle('play',studio.paused);
+    stage.classList.toggle('paused',studio.paused);
+    for(const id of motions)press(id+'-preview',studio.motion===id);
+    for(const rate of rates)press('rate-'+rate,studio.rate===rate);
+    dirty=true;
+  }
+  for(const id of motions){
+    byId(id+'-preview').onclick=()=>{studio.setMotion(id);updateTransport();};
+  }
+  const jump=()=>{walker.jump();dirty=true;};
+  byId('turn-preview').onclick=()=>{studio.turn();updateTransport();};
+  byId('jump-preview').onclick=jump;
+  for(const rate of rates)byId('rate-'+rate).onclick=()=>{studio.rate=rate;updateTransport();};
+  function toggle(){studio.paused=!studio.paused;updateTransport();}
+  function step(){studio.step();updateTransport();orient();}
+  pause.onclick=toggle;byId('step').onclick=step;
+  // A pointer click should not turn the next Space into another button
+  // press. Keep native keyboard activation for tab-focused controls.
+  byId('panel').addEventListener('click',event=>{
+    if(event.detail&&(event.target as Element)?.closest('button'))canvas.focus({preventScroll:true});
   });
-} catch(error){console.error(error);document.querySelector<HTMLElement>('#error')!.hidden=false;}
+  addEventListener('keydown',event=>{
+    if(event.altKey||event.metaKey||event.ctrlKey||event.defaultPrevented)return;
+    if(event.code==='ArrowRight'){event.preventDefault();step();}
+    if(event.repeat)return;
+    if(event.code==='KeyK')toggle();
+    if(event.code==='Escape')focus('body');
+    if(event.code==='Space'&&!(event.target as HTMLElement)?.closest('button,a,input,select')){
+      event.preventDefault();jump();
+    }
+  });
+
+  const params=new URLSearchParams(location.search);
+  outfit(params.get('outfit')==='storm');
+  const motion=motions.find(id=>id===params.get('motion'));
+  if(motion)studio.setMotion(motion);
+  const view=views.findIndex(id=>id===params.get('view'));
+  if(view>=0)angle=view*Math.PI*.5;
+  const zoom=params.get('focus');
+  if(zoom==='feet'||zoom==='face')focus(zoom);
+  studio.rate=rates.find(r=>r===Number(params.get('rate')))??1;
+  orient();updateTransport();
+  let previous=performance.now();
+  renderer.setAnimationLoop(time=>{
+    const dt=(time-previous)/1000;previous=time;
+    if(document.hidden||studio.paused&&!dirty)return;
+    const before=walker.facing;
+    studio.play(dt);
+    if(before!==walker.facing)orient();
+    const position=walker.renderPosition;
+    floor.position.set(position.x,0,position.z);
+    key.position.set(position.x-3,6,position.z+4);
+    key.target.position.set(position.x,1,position.z);
+    frameStudy(camera,position,angle,crop,crop==='face'?studio.faceTarget:undefined);
+    const label=studio.paused?'Paused':!walker.grounded&&position.y>.033?'Airborne'
+      :studio.motion==='idle'?(walker.speed>.05?'Stopping':'Standing')
+      :studio.motion==='walk'?'Walking':'Running';
+    const value=walker.speed.toFixed(2)+' m/s';
+    if(readout.textContent!==label)readout.textContent=label;
+    if(speed.textContent!==value)speed.textContent=value;
+    renderer.render(scene,camera);
+    dirty=false;
+  });
+}
+openStudio().catch(error=>{
+  console.error(error);
+  byId('motion-preview-status').textContent='Offline';
+  byId('error').hidden=false;
+});

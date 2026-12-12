@@ -57,7 +57,7 @@ test('exported character normal maps contain tangent-space normals, not black or
   }
 });
 
-test('character viewer permits GLB image blobs and only the explicit consent-gated analytics script host',async()=>{
+test('motion studio permits model blobs, Rapier WebAssembly and only the consent-gated external script host',async()=>{
   const html=await readFile(new URL('../character.html',import.meta.url),'utf8');
   const policy=html.match(/Content-Security-Policy" content="([^"]+)/)![1];
   for(const directive of ['img-src','connect-src']){
@@ -65,7 +65,7 @@ test('character viewer permits GLB image blobs and only the explicit consent-gat
     assert.ok(sources?.split(' ').includes('blob:'),`${directive} blocks embedded model textures`);
   }
   const scripts=policy.split(';').map(part=>part.trim()).find(part=>part.startsWith('script-src '))!;
-  assert.deepEqual(scripts.split(/\s+/).slice(1),["'self'",'https://www.googletagmanager.com']);
+  assert.deepEqual(scripts.split(/\s+/).slice(1),["'self'",'https://www.googletagmanager.com',"'wasm-unsafe-eval'"]);
 });
 
 

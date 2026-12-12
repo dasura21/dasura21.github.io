@@ -319,13 +319,26 @@ export async function createPlayer(
   stick: HTMLElement,
   avatarAsset: THREE.Group,
 ): Promise<PlayerController> {
-  const motor = await createMotor(colliders, true, RIVER_ENTRY);
-  const input = new PlayerInput(canvas, joystick, stick);
+  return createWalker(scene,avatarAsset,new PlayerInput(canvas,joystick,stick),{camera,colliders,obstacles});
+}
+
+type WalkInput=Pick<PlayerInput,'yaw'|'pitch'|'getMove'> & Partial<Pick<PlayerInput,
+  'onInterrupt'|'onJump'|'resetView'|'setEnabled'|'setRunning'|'setSensitivity'|'dispose'>>;
+
+/** The motion studio sends scripted stick directions through the same motor
+ * and rig as live play. Only the level, input bindings and camera differ. */
+export async function createWalker(
+  scene:THREE.Scene, avatarAsset:THREE.Group, input:WalkInput,
+  world?:{camera:THREE.PerspectiveCamera;colliders:CollisionBox[];obstacles:THREE.Object3D[]},
+):Promise<PlayerController>{
+  const {camera,colliders=[],obstacles=[]}=world??{};
+  const motor=await createMotor(colliders,true,RIVER_ENTRY);
   input.onInterrupt = () => motor.stop();
   input.onJump=motor.requestJump;
   const avatar = createAvatar(avatarAsset);
-  const footing=new Footing();footing.setColliders(colliders);
+  const footing=new Footing(world?pavingHeight:()=>0);footing.setColliders(colliders);
   const contact=cluster(scene,'Shoes · ambient contact',{shadow:3},true);
+  const shadowStrength=world?1:.58;
   function faceRiver(place?:{yaw:number;pitch?:number}){
     input.yaw=place?.yaw??-1.34;
     input.pitch=place?.pitch??.043;
@@ -426,7 +439,7 @@ export async function createPlayer(
       const floor=footing.surface(renderPosition.x,renderPosition.z,renderPosition.y);
       // Absorb the collision skin and the small height difference between
       // the river pavement and bridge deck, independently of camera motion.
-      avatar.root.position.y+=(pavingHeight(renderPosition.x,renderPosition.z)-.033)*
+      avatar.root.position.y+=(footing.ground(renderPosition.x,renderPosition.z)-.033)*
         (1-THREE.MathUtils.smoothstep(renderPosition.y,.04,.30))+(floor>.1?.011:0);
       const dx = renderPosition.x - oldPosition.x;
       const dz = renderPosition.z - oldPosition.z;
@@ -436,8 +449,14 @@ export async function createPlayer(
       bodyMotion.travelX=dt>0?dx/dt:0;bodyMotion.travelZ=dt>0?dz/dt:0;
       bodyMotion.acceleration=dt>0?(visualSpeed-oldSpeed)/dt:0;
       bodyMotion.turnRate=0;bodyMotion.stepRate=0;
-      bodyMotion.grounded=motor.grounded;bodyMotion.verticalVelocity=motor.verticalVelocity;
-      bodyMotion.preparation=motor.preparation;bodyMotion.airTime=motor.airTime;bodyMotion.heightAboveGround=motor.verticalVelocity<0
+      bodyMotion.verticalVelocity=motor.verticalVelocity;
+      bodyMotion.preparation=motor.preparation;
+      bodyMotion.airTime=motor.airTime;
+      // The motor commits a jump before the interpolated body visibly lifts.
+      // Finish the last support step while the displayed sole is still on
+      // the ground. Physics and scoring continue to use motor.grounded.
+      bodyMotion.grounded=motor.grounded||(motor.verticalVelocity>0&&motor.airTime<1e-6);
+      bodyMotion.heightAboveGround=motor.verticalVelocity<0
         ?Math.max(0,renderPosition.y-floor-.015):motor.heightAboveGround;
       // The gaze follows intent while the planted legs finish changing course.
       // Move the body toward its measured path so a blocked player never
@@ -492,13 +511,14 @@ export async function createPlayer(
       contact.clear();
       const gap=Math.max(0,renderPosition.y-floor);
       if(renderPosition.y<.1||floor>.1||!motor.grounded){
-        contact.shadow(renderPosition.x,renderPosition.z,1.3+gap,.95+gap,.33/(1+gap*4),floor+.008,avatar.root.rotation.y);
+        contact.shadow(renderPosition.x,renderPosition.z,1.3+gap,.95+gap,.33*shadowStrength/(1+gap*4),floor+.008,avatar.root.rotation.y);
         for(const sole of avatar.solePivots){
           const at=footing.surface(sole.x,sole.z,sole.y),lift=Math.max(0,sole.y-at);
-          contact.shadow(sole.x,sole.z,.36+lift,.58+lift,.86/(1+lift*13),at+.009,avatar.root.rotation.y);
+          contact.shadow(sole.x,sole.z,.36+lift,.58+lift,.86*shadowStrength/(1+lift*13),at+.009,avatar.root.rotation.y);
         }
       }
       contact.flush();
+      if(!camera)return;
       // Upward look pivots toward the skyline while lifting the aim point, so
       // the camera can look overhead without burrowing under the pavement.
       const upward = Math.max(0, -input.pitch - 0.1) / 0.65;
@@ -551,22 +571,22 @@ export async function createPlayer(
 
       previousFollowPosition.copy(renderPosition);
     },
-    setEnabled(value) { enabled = value; input.setEnabled(value); },
+    setEnabled(value) { enabled = value; input.setEnabled?.(value); },
     setPassenger(aboard) { avatar.root.visible=contact.group.visible=!aboard; },
-    setRunning(value) { input.setRunning(value); },
+    setRunning(value) { input.setRunning?.(value); },
     jump(){if(enabled)motor.requestJump();},
-    setSensitivity(value) { input.setSensitivity(value); },
+    setSensitivity(value) { input.setSensitivity?.(value); },
     setStorm(value) { avatar.setStorm(value); },
     setColliders(value) { motor.setColliders(value);footing.setColliders(value); },
     reset(place) {
       motor.reset(place);partner=undefined;delete bodyMotion.pivot;
-      input.resetView();
+      input.resetView?.();
       avatar.root.position.copy(renderPosition);
       faceRiver(place);
       visualSpeed = turnVelocity = 0;intent={x:0,z:0};
       avatar.reset();
       firstFrame = true;
     },
-    dispose() { input.dispose(); motor.dispose(); scene.remove(avatar.root); contact.dispose();avatar.dispose(); },
+    dispose() { input.dispose?.(); motor.dispose(); scene.remove(avatar.root); contact.dispose();avatar.dispose(); },
   };
 }

@@ -11,11 +11,13 @@ export function pavingHeight(x:number,z:number){
 
 export class Footing {
   private stairs:CollisionBox[]=[];
+  readonly ground:typeof pavingHeight;
+  constructor(ground=pavingHeight){this.ground=ground;}
   setColliders(boxes:CollisionBox[]){
     this.stairs=boxes.filter(b=>b.tread);
   }
   surface(x:number,z:number,y:number){
-    let h=pavingHeight(x,z);
+    let h=this.ground(x,z);
     for(const b of this.stairs){
       const top=b.center[1]+b.half[1];
       if(top>y+.04||Math.abs(x-b.center[0])>b.half[0]||Math.abs(z-b.center[2])>b.half[2])continue;
