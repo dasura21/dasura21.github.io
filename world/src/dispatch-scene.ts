@@ -57,7 +57,6 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
   const activity=cluster(scene,'Dispatch lights and cargo',{block:90,round:22,rod:20,ball:16,glow:168,light:240,ring:32,shadow:24},true);
   const {add,glow,strut}=activity;
   const cargo=new THREE.Vector3(),pivot=new THREE.Object3D();
-  const skyShow=festival(scene);
   let lightProgress=orders.done('bridge')?1:0;
   let open=orders.done('steps')?1:0;
   return (time:number,dt:number,storm:number,eye:Point,aircraft:THREE.Vector3,flying:boolean,reduced:boolean)=>{
@@ -182,36 +181,5 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
       }
     }
     activity.flush();
-    skyShow(orders.festival,t);
-  };
-}
-
-function festival(scene:THREE.Scene){
-  const count=360;
-  const positions=new THREE.BufferAttribute(new Float32Array(count*3),3).setUsage(THREE.DynamicDrawUsage);
-  const colours=new THREE.BufferAttribute(new Float32Array(count*3),3);
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',positions);geo.setAttribute('color',colours);
-  const material=new THREE.PointsMaterial({size:.62,vertexColors:true,depthWrite:false,toneMapped:false});
-  const show=new THREE.Points(geo,material);
-  show.name='River lights · Chicago’s four six-point stars';show.frustumCulled=false;show.visible=false;scene.add(show);
-  const tint=new THREE.Color();
-  for(let i=0;i<count;i++){
-    tint.set([0x8effff,0xffcc77,0xe892ff,0xff665a][Math.floor(i/90)]);
-    colours.setXYZ(i,tint.r,tint.g,tint.b);
-  }
-  return (won:boolean,time:number)=>{
-    show.visible=won;if(!won)return;
-    const wave=THREE.MathUtils.smootherstep(Math.sin(time*.28),-.5,.5);
-    for(let i=0;i<count;i++){
-      const star=Math.floor(i/90);
-      const a=TAU*(i%90)/90,phi=time*.43+a*2.5+star*.68;
-      const r=5.8/(.68+.78*Math.abs(Math.sin(a*3)));
-      const spread=star*25-37.5;
-      positions.setXYZ(i,
-        spread+THREE.MathUtils.lerp(r*Math.cos(a),10*Math.cos(phi),wave),
-        49+THREE.MathUtils.lerp(r*Math.sin(a),Math.sin(phi)*7+3*Math.sin(time*.82+star),wave),
-        -31+wave*Math.cos(phi*.5)*6);
-    }
-    positions.needsUpdate=true;
   };
 }

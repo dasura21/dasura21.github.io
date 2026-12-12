@@ -1,11 +1,20 @@
 import {Euler,MathUtils,type PerspectiveCamera} from 'three';
+import {frameSkyline} from './skyline-show.ts';
 import {saveJPEG} from './postcards.ts';
+
+type SceneView='bridge'|'garden'|'skyline';
 
 /** Pause the simulation, keep the real camera in its collision-safe spot and
  * rotate the lens. All output comes from the current WebGL canvas. */
 export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamera,frame:HTMLCanvasElement,
-  render:()=>void,pause:()=>void){
+  render:(view?:SceneView,elapsed?:number)=>void,pause:()=>void,reduced:()=>boolean){
   const control=<T extends HTMLElement>(id:string)=>dialog.querySelector<T>('#'+id)!;
+  const freeze=control<HTMLButtonElement>('freeze-show');
+  let view:SceneView|undefined,clock=0,live=false;
+  function play(value:boolean){
+    live=value;freeze.textContent=live?'Freeze':'Play';
+  }
+  freeze.addEventListener('click',()=>{play(!live);area.focus({preventScroll:true});});
   const grid=control<HTMLButtonElement>('photo-grid');
   const info=control<HTMLElement>('photo-hint');
   const save=control<HTMLButtonElement>('photo-save');
@@ -29,13 +38,18 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
     orientation.setFromQuaternion(home,'YXZ');
     adjust();
   }
-  function draw(){
-    if(!dialog.open||!dirty)return;
-    dirty=false;render();
+  function draw(dt:number){
+    if(!dialog.open||(!dirty&&!live))return;
+    if(live)clock+=Math.max(0,Math.min(dt,.1));
+    dirty=false;render(view,clock);
   }
-  function open(scene?:'bridge'|'garden'){
+  function open(scene?:SceneView){
+    view=scene;clock=0;
+    freeze.hidden=view!=='skyline';
+    play(view==='skyline'&&!reduced());
     savedPosition.copy(camera.position);savedRotation.copy(camera.quaternion);
-    if(scene==='bridge'){
+    if(scene==='skyline')frameSkyline(camera);
+    else if(scene==='bridge'){
       // Back up in portrait so the bridge stays in frame.
       camera.position.set(31-Math.max(35,41/camera.aspect),8,-31);
       camera.lookAt(31,2.4,-30);
@@ -44,7 +58,7 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
       camera.lookAt(11,2.7,-57);
     }
     home.copy(camera.quaternion);homeZoom=camera.zoom;
-    info.textContent='Drag to frame · Tap to hide controls';
+    info.textContent=scene==='skyline'?'Skyline show · All six complete':'Drag to frame · Tap to hide controls';
     dialog.classList.remove('clean');
     document.body.classList.add('photographing');
     dialog.showModal();pause();reset();
@@ -53,7 +67,7 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
   dialog.addEventListener('close',()=>{
     document.body.classList.remove('photographing');
     camera.position.copy(savedPosition);camera.quaternion.copy(savedRotation);camera.zoom=homeZoom;camera.updateProjectionMatrix();
-    start=undefined;dirty=false;
+    start=undefined;dirty=false;live=false;view=undefined;
   });
   zoom.addEventListener('input',adjust);
   grid.addEventListener('click',()=>grid.setAttribute('aria-pressed',String(dialog.classList.toggle('grid'))));
@@ -61,7 +75,8 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
   save.addEventListener('click',async()=>{
     save.disabled=true;
     try{
-      render();
+      if(live)play(false);
+      render(view,clock);
       await saveJPEG(frame,'dasura-2047-chicago');
       info.textContent='Photo ready · JPEG without controls';
     }catch{info.textContent='Couldn’t save the photo. Try again.';}
@@ -105,7 +120,7 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
     else if(e.code==='ArrowLeft')orientation.y+=rate;
     else if(e.code==='ArrowDown')orientation.x-=rate;
     else if(e.code==='ArrowUp')orientation.x+=rate;
-    else if(e.code==='Space'){dialog.classList.toggle('clean');}
+    else if(e.code==='Space'){if(view==='skyline')play(!live);else dialog.classList.toggle('clean');}
     else return;
     e.preventDefault();adjust();
   });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {PerspectiveCamera,Scene,Vector3,Box3} from 'three';
+import {createSkylineShow,frameSkyline} from '../src/skyline-show.ts';
+import {PerspectiveCamera,Scene,Vector3,Box3,Points} from 'three';
 import {loadModel} from './load-model.ts';
 import {createWorld} from '../src/world.ts';
 import {SurveyFlight} from '../src/survey-flight.ts';
@@ -221,4 +222,28 @@ test('a rapid turn beside the skyline keeps rotor tips in portrait view',()=>{
       assert.ok(Math.abs(pt.x)<1&&Math.abs(pt.y)<1&&Math.abs(pt.z)<1,`cropped guard at frame ${i}`);
     }
   }
+});
+
+test('all 360 lights stay visible and clear of buildings throughout the replay, including phone framing',()=>{
+  const scene=new Scene(),w=createWorld(scene,assets),show=createSkylineShow(scene);
+  const lights=scene.getObjectByName('River lights · Chicago’s four six-point stars') as Points;
+  const pos=lights.geometry.getAttribute('position'),point=new Vector3(),probe=new Vector3();
+  assert.equal(pos.count,360);assert.equal(lights.visible,false);
+  for(const aspect of [16/9,1191/854,1,.9,.84,390/844,.4]){
+    const camera=new PerspectiveCamera(aspect<.8?61:55,aspect,.12,600);
+    frameSkyline(camera);camera.updateMatrixWorld();
+    for(let half=0;half<48;half++){
+      show(true,half/2,camera);
+      for(let i=0;i<pos.count;i++){
+        point.fromBufferAttribute(pos,i);
+        if(half%4===0&&i%5===0)for(let k=0;k<=36;k++){
+          probe.lerpVectors(point,camera.position,k/36);
+          assert.ok(w.airspace.clear(probe.x,probe.y,probe.z,.12),'obstruction at '+probe.toArray());
+        }
+        point.project(camera);
+        assert.ok(Math.abs(point.x)<.92&&Math.abs(point.y)<.76&&Math.abs(point.z)<1);
+      }
+    }
+  }
+  show(false,12);assert.ok(!lights.visible);
 });

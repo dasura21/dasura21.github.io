@@ -195,7 +195,7 @@ export class Dispatch {
     this.cleared.add(job.id);this.checkpoints.delete(job.id);
     this.focus=null;this.save();
     this.messages.push(note);
-    if(first&&this.festival)this.messages.push('All six missions complete · Look up over the river.');
+    if(first&&this.festival)this.messages.push('All six complete · View the skyline show in Missions.');
     return true;
   }
   act(position:Point){

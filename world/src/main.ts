@@ -1,5 +1,6 @@
 import {createPacer} from './runner-ghost.ts';
 import {START,splitText} from './relay.ts';
+import {createSkylineShow} from './skyline-show.ts';
 import {createPhotoMode} from './photo.ts';
 import {createShowroom} from './showroom.ts';
 import { installPostcards } from './postcards';
@@ -145,6 +146,7 @@ async function start(){
   let district=world.colliders;
   const withCrew=()=>district.concat(updateCrew.colliders);
   const showOrders=createDispatchScene(scene,missions);
+  const skyShow=createSkylineShow(scene);
   const navigate=createNavigation($<HTMLCanvasElement>('map'),$('waypoint'),world.exhibits,world.colliders,id=>discovery.visible(id),world.airspace);
   const titleButton=(id:string,message:string)=>{
     const span=$(id).querySelector('span')!;
@@ -274,10 +276,22 @@ async function start(){
     flightInput.setEnabled(enabled&&flight.active);
     if(!enabled||riding())clearRun();
   };
-  const photo=createPhotoMode(photoDialog,camera,canvas,()=>{
-    world.refreshReflection();lens.render(atmosphere.blend);
-  },syncEnabled);
-  photoDialog.addEventListener('close',()=>world.refreshReflection());
+  let screening=false;
+  const photo=createPhotoMode(photoDialog,camera,canvas,(view,elapsed=0)=>{
+    if(view==='skyline'){
+      if(!screening){
+        // The pilot may have flown several kilometres away. Stream the
+        // central district for the shot without advancing any mission.
+        world.update(time,0,controller.position,railTime,camera.position,surveyAircraft.position);
+        showOrders(time,0,atmosphere.blend,camera.position,surveyAircraft.position,false,prefs.reduced);
+        world.refreshReflection();screening=true;
+      }
+      atmosphere.update(0,time+elapsed,camera.position);
+      skyShow(true,elapsed,camera);
+    }else world.refreshReflection();
+    lens.render(atmosphere.blend);
+  },syncEnabled,()=>prefs.reduced);
+  photoDialog.addEventListener('close',()=>{screening=false;world.refreshReflection();});
   $('photo').addEventListener('click',photo.open);
   // Keep a completion action handy without stopping the world or moving
   // the player until they explicitly choose to replay or view a reward.
@@ -296,7 +310,9 @@ async function start(){
       completed==='relay'?'Race again':completed==='trial'?'Retry trial':null;
     $('reward-action').hidden=!action;label('reward-action',action??'');
     const verb=next&&missions.progress(next.id)?'Resume':'Next';
-    $('next-job').hidden=!next;label('next-job',next?verb+' · '+next.title:'');
+    const finale=missions.festival&&completed!=='trial';
+    $('next-job').hidden=!next&&!finale;
+    label('next-job',finale?'View skyline show':next?verb+' · '+next.title:'');
   }
   function restartAction(){
     label('reward-action','Restart race');$('reward-action').hidden=false;
@@ -308,7 +324,13 @@ async function start(){
     announce(missions.relay.best?.path.length?'Pip · Beat your blue ghost. Move to start.':'Pip · Run between the gold posts. Move to start.',2250);
     focusGame();
   }
-  $('next-job').addEventListener('click',()=>{if(nextJob)choose(nextJob);});
+  function watchShow(){
+    if(!missions.festival)return;
+    if(dispatch.open)dispatch.close();
+    photo.reveal('skyline');
+  }
+  $('watch-show').addEventListener('click',watchShow);
+  $('next-job').addEventListener('click',()=>{if(nextJob)choose(nextJob);else watchShow();});
   $('reward-action').addEventListener('click',()=>{
     if(reward==='bridge'||reward==='steps')photo.reveal(reward==='bridge'?'bridge':'garden');
     else if(reward==='trial')toggleTrial(trial.course);
@@ -462,6 +484,7 @@ async function start(){
   const openBoard=()=>{
     const list=$('mission-list');list.replaceChildren();
     label('mission-count',missions.completed+' / '+JOBS.length);
+    $('watch-show').hidden=!missions.festival;
     const cargo=JOBS.find(j=>j.id===missions.carrying);
     $('resume-cargo').hidden=!cargo;
     $('recover-cargo').hidden=!cargo||missions.busy;
@@ -687,7 +710,7 @@ async function start(){
     const raw=(now-previous)/1000;previous=now;
     if(!playing||paused()){
       if(exhibitDialog.open&&!document.hidden&&!contextLost)showroom.update(now);
-      if(photoDialog.open&&!document.hidden&&!contextLost)photo.draw();
+      if(photoDialog.open&&!document.hidden&&!contextLost)photo.draw(raw);
       playback.setAllowed(exhibitDialog.open&&activeExhibit==='transit'&&!document.hidden&&!contextLost);
       sampleStart=now;totalFrame=frames=0;
       return;
@@ -796,6 +819,7 @@ async function start(){
     pacer(missions.racing&&!riding()&&!flight.active);
     paintRace(camera,flight.active,time,prefs.reduced);
     showOrders(time,dt,atmosphere.blend,eye,surveyAircraft.position,flight.active,prefs.reduced);
+    skyShow(missions.festival,prefs.reduced?0:time);
     sightline.follow(riding()||flight.active?undefined:controller.renderPosition);
     updateCrew(time,dt,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
     lens.render(atmosphere.blend);
