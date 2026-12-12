@@ -26,7 +26,23 @@ function tailor(m:THREE.MeshStandardMaterial,storm:{value:number}){
   const cloth=/Fleece warm|Rain shell|Charcoal woven/.test(m.name);
   const hair=/hair/.test(m.name),skin=m.name==='Skin warm natural';
   const reflect=m.name==='Shell taped seams';
-  const fade=m.name==='Sandy blonde hair';
+  const fade=m.name==='Sandy blonde hair',eyes=m.name==='Grey blue iris'||m.name==='Eye ivory';
+  if(eyes){
+    const sclera=m.name==='Eye ivory';
+    m.customProgramCacheKey=()=>sclera?'sclera':'iris';
+    m.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec3 vEye;\n'+shader.vertexShader
+        .replace('#include <begin_vertex>','#include <begin_vertex>\n vEye=position;');
+      shader.fragmentShader='varying vec3 vEye;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        // A soft upper lid shadow and falloff toward the tear ducts.
+        vec2 p=vec2(abs(vEye.x)-.0326,vEye.y-1.6928);
+        float occlusion=.38*smoothstep(-.0028,.004,p.y)+.19*smoothstep(.005,.014,abs(p.x));
+        diffuseColor.rgb*=1.-occlusion;
+        ${sclera?'if(vEye.z>.09775)diffuseColor.rgb=vec3(1.12,1.16,1.20);':''}
+      `);
+    };
+    return;
+  }
   if(!cloth&&!hair&&!skin&&!reflect)return;
   m.customProgramCacheKey=()=>cloth?'outerwear':fade?'hairFade':hair?'blond': skin?'skin':'reflective';
   m.onBeforeCompile=shader=>{
@@ -34,20 +50,31 @@ function tailor(m:THREE.MeshStandardMaterial,storm:{value:number}){
     shader.vertexShader='varying vec3 vRestBody;\n'+shader.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\n vRestBody=position;');
     shader.fragmentShader='varying vec3 vRestBody; uniform float rainLight;\n'+shader.fragmentShader;
-    if(fade)shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      // Blend peach stubble into individual blonde fibres before the
-      // silhouette breaks into cards. Brows have their own strip at v=.015.
-      if(vMapUv.y>.065){
-        float height=1.-vMapUv.y;
-        vec3 fuzz=fract(vRestBody*vec3(392.3,622.7,387.5));
+    if(fade||skin)shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      // Both sides of the clipper fade meet at the same colour, even when
+      // the scalp cutout changes mip levels. The brow uses a separate UV row.
+      vec3 q=vRestBody;
+      if(q.y>1.60 && abs(q.x)<.078 ${fade?'&& vMapUv.y>.065':''}){
+        float edge=1.655+.10*clamp((q.z-.009)/.092,0.,1.)-.012*max(0.,-q.z/.095);
+        float h=q.y-edge;
+        float t=smoothstep(-.024,.017,h);
+        vec3 fuzz=fract(q*vec3(836.3,946.7,687.5));
         float grain=fract(dot(fuzz,fuzz.yzx+2.67)*21.87)-.5;
-        float blend=smoothstep(.025,.52,height+.064*grain+.042*cos(68.*vRestBody.x));
-        vec3 stubble=mix(vec3(.42,.205,.134),vec3(.335,.18,.099),smoothstep(.02,.48,height));
-        diffuseColor.rgb=mix(stubble,diffuseColor.rgb*.87,blend)*(1.+.08*grain);
+        float closeUp=1.-smoothstep(.0008,.003,fwidth(h));
+        vec3 stubble=vec3(.337,.153,.088)*(1.+.13*grain*closeUp);
+        ${fade?`
+          float density=smoothstep(.029,.073,h+.005*grain*closeUp+.004*cos(78.*q.x));
+          diffuseColor.rgb=mix(stubble,diffuseColor.rgb*.87,density);
+        `:`
+          // Keep the ears, brow ridge and forehead free of stubble.
+          float coverage=t*(1.-smoothstep(.071,.078,abs(q.x)))*(1.-smoothstep(.062,.085,q.z));
+          diffuseColor.rgb=mix(diffuseColor.rgb,stubble,coverage);
+        `}
       }
     `);
     else if(hair)shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      diffuseColor.rgb*=mix(vec3(.75,.74,.76),vec3(.88,.87,.88),smoothstep(1.78,1.856,vRestBody.y));
+      float lock=sin(dot(vRestBody.xz,vec2(433.,239.)));
+      diffuseColor.rgb*=mix(vec3(.53,.48,.42),vec3(.81,.77,.72),smoothstep(1.759,1.856,vRestBody.y))*(1.+.14*lock);
     `);
     // Card normals are combed out from the crown on both faces. Reversing
     // them on the backs of double-sided strands produces black peppering.

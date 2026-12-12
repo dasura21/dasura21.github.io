@@ -52,7 +52,10 @@ export function frameStudy(camera:THREE.PerspectiveCamera,position:THREE.Vector3
   if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix();}
   const range=span/(2*Math.tan(THREE.MathUtils.degToRad(lens*.5)));
   const center=face&&faceTarget?faceTarget:position;
-  const focus=face?(faceTarget?.y??1.63+air):(feet?.31:.89)+air*.5;
+  // A vertical phone must fit both shoes at full extension. Use the
+  // extra height for the knees and hips instead of empty foreground.
+  const legCenter=.31+Math.min(.38,Math.max(0,span-height)*.29);
+  const focus=face?(faceTarget?.y??1.63+air):(feet?legCenter:.89)+air*.5;
   camera.position.set(center.x-Math.sin(angle)*range,focus+(face?.025:feet?.21:.38),center.z+Math.cos(angle)*range);
   camera.lookAt(center.x,focus,center.z);
 }

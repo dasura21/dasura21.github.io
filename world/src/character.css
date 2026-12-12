@@ -28,7 +28,14 @@ header span,h2,#motion-preview-status{
   grid-area:stage;position:relative;min-height:0;min-width:0;isolation:isolate;
   background:radial-gradient(ellipse at 46% 39%,#f8f8f0,#dce4db 59%,#bdcfc9);
 }
-#stage.storm{background:radial-gradient(ellipse at 47% 40%,#dde6ef,#a2bac8 59%,#7c9aa8)}
+#stage.storm{
+  color:#eff6ff;
+  background:
+    radial-gradient(ellipse at 105% 68%,#9e477f77,transparent 50%),
+    radial-gradient(ellipse at 37% 46%,#507290,#223958 57%,#0d182b);
+}
+.storm #motion-preview-status:before{background:#62e4ec}
+.storm.paused #motion-preview-status:before{background:#ff9bb5}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 canvas:active{cursor:grabbing}
 #readout,#orbit{position:absolute;pointer-events:none;user-select:none;font-size:12px}

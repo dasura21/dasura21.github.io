@@ -316,6 +316,18 @@ test('complexion UVs stay continuous around the jaw and close-cut hair excludes 
       assert.ok(Math.abs(uv.getX(i)-expected)<1e-5,'cheek UV abruptly switches projection');checked++;
     }
     assert.ok(checked>100);
+    // The nape straddles U=0. A seam triangle crossing the entire
+    // cylindrical chart paints a vertical strip of face on the neck.
+    const indices=skin.geometry.index!;
+    let nape=0;
+    for(let i=0;i<indices.count;i+=3){
+      const tri=[indices.getX(i),indices.getX(i+1),indices.getX(i+2)];
+      if(!tri.every(j=>p.getY(j)>1.54&&p.getY(j)<1.72&&p.getZ(j)<-.03))continue;
+      const u=tri.map(j=>uv.getX(j));
+      assert.ok(Math.max(...u)-Math.min(...u)<.25,'nape UV crosses the face');
+      nape++;
+    }
+    assert.ok(nape>40);
     const scalp=avatar.root.getObjectByName('Common__Sandy_blonde_hair') as THREE.SkinnedMesh;
     const hair=scalp.geometry.attributes.position;
     for(let i=0;i<hair.count;i++){

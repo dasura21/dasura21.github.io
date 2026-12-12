@@ -53,7 +53,7 @@ async function openStudio(){
   const camera=new THREE.PerspectiveCamera(32,1,.04,40);
   const room=new RoomEnvironment(),pmrem=new THREE.PMREMGenerator(renderer);
   const env=pmrem.fromScene(room,.04);
-  scene.environment=env.texture;scene.environmentIntensity=.55;
+  scene.environment=env.texture;scene.environmentIntensity=.42;
   room.dispose();pmrem.dispose();
   const key=new THREE.DirectionalLight(0xffeed6,2.45);
   key.castShadow=true;
@@ -62,9 +62,10 @@ async function openStudio(){
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.bias=-.0003;key.shadow.normalBias=.006;key.shadow.radius=4;
   const rim=new THREE.DirectionalLight(0xc8e2ff,2.1);
+  const sky=new THREE.HemisphereLight(0xe6f3ff,0x6b6656,1.08);
   rim.position.set(3,3,-3);
   const floor=studioFloor();
-  scene.add(new THREE.HemisphereLight(0xe6f3ff,0x6b6656,1.36),key,key.target,rim,floor);
+  scene.add(sky,key,key.target,rim,floor);
 
   const [model]=await Promise.all([loadModelAsset('character'),initPhysics()]);
   const studio=await createStudio(scene,model.scene);
@@ -81,6 +82,13 @@ async function openStudio(){
   resize();
   function outfit(storm:boolean){
     walker.setStorm(storm);
+    // Keep soft frontal fill for reading facial motion. Let the city lights
+    // catch the hood and shoulder from behind when the weather changes.
+    sky.color.set(storm?0x82aeff:0xe6f3ff);
+    sky.groundColor.set(storm?0x583365:0x6b6656);
+    key.color.set(storm?0xc1e6ff:0xffeed6);key.intensity=storm?2.1:2.78;
+    rim.color.set(storm?0xff559c:0xc8e2ff);rim.intensity=storm?4.55:2.2;
+    scene.environmentIntensity=storm?.30:.42;
     stage.classList.toggle('storm',storm);
     press('day',!storm);press('rain',storm);
     byId('outfit').textContent=storm?'Arc’teryx rain shell in graphite':'Patagonia fleece in cream and teal';
@@ -174,7 +182,7 @@ async function openStudio(){
     if(before!==walker.facing)orient();
     const position=walker.renderPosition;
     floor.position.set(position.x,0,position.z);
-    key.position.set(position.x-3,6,position.z+4);
+    key.position.set(position.x-4.3,5,position.z+4);
     key.target.position.set(position.x,1,position.z);
     frameStudy(camera,position,angle,crop,crop==='face'?studio.faceTarget:undefined);
     const label=studio.paused?'Paused':!walker.grounded&&position.y>.033?'Airborne'
