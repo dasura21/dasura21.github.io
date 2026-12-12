@@ -6,6 +6,15 @@ import type {Footing} from './footing.ts';
 export interface Pivot {start:number;angle:number;steps:number;progress:number;}
 export interface AvatarMotion { pivot?:Pivot;footing?:Footing; travelX?:number;travelZ?:number;acceleration:number;turnRate:number;stepRate?:number;lookAhead?:number;grounded?:boolean;verticalVelocity?:number;preparation?:number;airTime?:number;heightAboveGround?:number}
 
+// The rigid shoe rolls from heel to toe around a fixed contact. Using
+// the lowest point as a pivot instead pulls the ankle back during lift.
+function soleHeight(c:number,s:number){
+  return .006+.079*c+.048*s+Math.hypot(.020*c,.124*s);
+}
+function rollPivot(pitch:number,c:number,s:number){
+  return pitch>=0?.048-.172*(1-c)-.079*s:.048+.076*(1-c)-.079*s;
+}
+
 // Low-frequency tailoring stays in bind coordinates. It follows the garment
 // when skinned and complements the much finer Blender weave normals.
 function tailor(m:THREE.MeshStandardMaterial,storm:{value:number}){
@@ -193,7 +202,7 @@ export function createAvatar(template: THREE.Group) {
       const moving=speed>.06||moved>Math.max(1e-5,dt*.012);
       if(moving&&grounded&&poseReady&&(settling||!needsSettle)){
         resumeAge=0;locked.fill(false);releaseAge.fill(1);earlyRelease.fill(false);
-        const support=(i:number)=>{const foot=feet[i],c=Math.cos(foot.pitch),s=Math.sin(foot.pitch);return foot.height-(.006+.079*c+.048*s+Math.hypot(.020*c,.124*s));};
+        const support=(i:number)=>{const foot=feet[i],c=Math.cos(foot.pitch),s=Math.sin(foot.pitch);return foot.height-soleHeight(c,s);};
         // Start on the foot that is already supporting the body, rather than
         // snapping a recovering foot onto an arbitrary old gait phase.
         phase=support(0)<=support(1)?.30:.80;
@@ -202,9 +211,9 @@ export function createAvatar(template: THREE.Group) {
           resumeFrom[i].pitch=old.pitch;
           resumeWorld[i].set(hips[i].position.x+old.lateral+pelvis.position.x-pelvisSide,old.height,old.z+pelvis.position.z)
             .applyAxisAngle(yAxis,root.rotation.y).add(root.position);
-          const oldSupport=.006+.079*c+.048*s+Math.hypot(.020*c,.124*s);
+          const oldSupport=soleHeight(c,s);
           if(old.height-oldSupport<.008){
-            const oldPivot=old.pitch>=0?.048-.172*(1-c)-.079*s:.048+.076*(1-c)-.079*s;
+            const oldPivot=rollPivot(old.pitch,c,s);
             contacts[i].set(oldPivot*Math.sin(root.rotation.y+old.yaw),0,oldPivot*Math.cos(root.rotation.y+old.yaw))
               .add(resumeWorld[i]);contactYaw[i]=root.rotation.y+old.yaw;locked[i]=true;
           }
@@ -225,7 +234,7 @@ export function createAvatar(template: THREE.Group) {
           from.z+=pelvis.position.z;
           from.lateral+=pelvis.position.x-pelvisSide;
           const c=Math.cos(from.pitch),s=Math.sin(from.pitch);
-          from.height=Math.max(0,from.height-(.006+.079*c+.048*s+Math.hypot(.020*c,.124*s)));
+          from.height=Math.max(0,from.height-soleHeight(c,s));
         }
       }
       if(grounded&&!wasGrounded){landingTime=0;landingImpact=THREE.MathUtils.clamp(fallSpeed*.025,.04,.12);}
@@ -331,12 +340,8 @@ export function createAvatar(template: THREE.Group) {
         if(liftBlend<1)pitch=THREE.MathUtils.lerp(from.pitch,pitch,liftBlend);
         if(pivot)pitch=0;
         const c = Math.cos(pitch), s = Math.sin(pitch);
-        const support = Math.hypot(.020 * c, .124 * s);
-        // Pivot around the heel/toe, not the ellipsoid's instantaneous lowest
-        // point. The latter swept the ankle backwards as the heel rose, forcing
-        // a rapid knee bend and leaving the body visually behind each step.
-        const soleZ=pitch>=0?.048-.172*(1-c)-.079*s:.048+.076*(1-c)-.079*s;
-        const ankleHeight = .006 + .079 * c + .048 * s + support;
+        const soleZ=rollPivot(pitch,c,s);
+        const ankleHeight=soleHeight(c,s);
         let lateral=contactX-(pelvis.position.x-pelvisSide),z=contactZ-(soleZ-.048)-pelvis.position.z,footYaw=0;
         // Store contact in the world, not in the turning torso's coordinates.
         // This preserves a planted shoe during acceleration and direction changes.
@@ -386,7 +391,7 @@ export function createAvatar(template: THREE.Group) {
           foot.z=THREE.MathUtils.lerp(settle.z,-.025,blend)-pelvis.position.z;
           foot.lateral=THREE.MathUtils.lerp(settle.lateral,0,blend)-(pelvis.position.x-pelvisSide);
           const oldC=Math.cos(settle.pitch),oldS=Math.sin(settle.pitch);
-          const oldSupport=.006+.079*oldC+.048*oldS+Math.hypot(.020*oldC,.124*oldS);
+          const oldSupport=soleHeight(oldC,oldS);
           const reposition=Math.min(1,Math.hypot(settle.z+.025,settle.lateral)/.08+Math.abs(settle.yaw)/.3);
           foot.height=ankleHeight+Math.max(0,settle.height-oldSupport)*(1-blend)+64*u**3*(1-u)**3*.025*reposition;
           foot.yaw=settle.yaw*(1-blend);

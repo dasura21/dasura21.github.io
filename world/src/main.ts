@@ -100,10 +100,7 @@ let nearest:Exhibit|undefined;
 function showError(message:string){$('error-detail').textContent=message;$('error').hidden=false;controller?.setEnabled(false);}
 $('retry').addEventListener('click',()=>location.reload());
 
-async function start(){
-  let storage:Storage|undefined;try{storage=localStorage;}catch{}
-  const discovery=createDiscovery(storage);
-  const missions=new Dispatch(storage);
+function bindGuideTabs(){
   const tabs=Array.from(guide.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
   function selectTab(index:number){
     tabs.forEach((tab,i)=>{
@@ -122,6 +119,14 @@ async function start(){
       event.preventDefault();selectTab(next);tabs[next].focus();
     });
   });
+  return selectTab;
+}
+
+async function start(){
+  let storage:Storage|undefined;try{storage=localStorage;}catch{}
+  const discovery=createDiscovery(storage);
+  const missions=new Dispatch(storage);
+  const selectTab=bindGuideTabs();
   const openGuide=()=>{
     selectTab(0);
     label('guide-progress',discovery.completed+' of '+PROJECT_IDS.length+' stations visited · '+missions.completed+' of '+JOBS.length+' missions complete');
@@ -364,6 +369,11 @@ async function start(){
     else if(reward==='trial')toggleTrial(trial.course);
     else if(missions.racing||reward==='relay')choose('relay');
   });
+  function rideControls(name:string,route:string,view:string){
+    label('rail-name',name);
+    label('rail-switch',route);
+    label('rail-camera',view);
+  }
   const updateControls=()=>{
     clearReward();
     if(missions.racing&&!riding()&&!flight.active)restartAction();
@@ -390,9 +400,10 @@ async function start(){
     label('run',flight.active?'Boost':'Run');label('run-hint',flight.active?'Boost':'Run');
     label('move-hint',flight.active?'Fly':'Walk');
     $('joystick').setAttribute('aria-label',flight.active?'Drag to fly':'Drag to walk');
-    label('rail-name',cab.active?(cab.direction>0?'Eastbound':'Westbound'):harbor.active?'Starship':cruise.active?(cruise.index?'East basin':'West basin'):rail.line.name);
-    label('rail-switch',cab.active?'Switch cabs':harbor.active?'Exit view':cruise.active?'Change basin':'Change line');
-    label('rail-camera',cab.active?(cab.hood?'Chase view':'Hood view'):harbor.active?(harbor.wide?'Follow view':'Wide view'):cruise.active?(cruise.deck?'Chase view':'Deck view'):(rail.facingTrain?'Cab view':'Train view'));
+    if(cab.active)rideControls(cab.direction>0?'Eastbound':'Westbound','Switch cabs',cab.hood?'Chase view':'Hood view');
+    else if(harbor.active)rideControls('Starship','Exit view',harbor.wide?'Follow view':'Wide view');
+    else if(cruise.active)rideControls(cruise.index?'East basin':'West basin','Change basin',cruise.deck?'Chase view':'Deck view');
+    else rideControls(rail.line.name,'Change line',rail.facingTrain?'Cab view':'Train view');
     clearRun();surveyControls();syncEnabled();focusGame();
   };
   function leaveCab(){
@@ -465,7 +476,13 @@ async function start(){
   $('boat-toggle').addEventListener('click',toggleBoat);
   $('cab-toggle').addEventListener('click',toggleCab);
   $('rail-switch').addEventListener('click',changeRoute);
-  $('rail-camera').addEventListener('click',()=>{if(cab.active)cab.hood=!cab.hood;else if(harbor.active)harbor.wide=!harbor.wide;else if(cruise.active)cruise.deck=!cruise.deck;else rail.facingTrain=!rail.facingTrain;updateControls();});
+  $('rail-camera').addEventListener('click',()=>{
+    if(cab.active)cab.hood=!cab.hood;
+    else if(harbor.active)harbor.wide=!harbor.wide;
+    else if(cruise.active)cruise.deck=!cruise.deck;
+    else rail.facingTrain=!rail.facingTrain;
+    updateControls();
+  });
   addEventListener('blur',clearRun);
   for(const dialog of dialogs)dialog.addEventListener('close',()=>{syncEnabled();focusGame();});
   $('exhibit-back').addEventListener('click',()=>exhibitDialog.close());

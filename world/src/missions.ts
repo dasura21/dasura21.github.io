@@ -83,7 +83,7 @@ export class Dispatch {
       }
       const stage=this.progress('steps');
       const scored=stage?stage-1:this.done('steps')?TERRACES.length:0;
-      if(Number.isInteger(record?.hits)&&record.hits>=0&&record.hits<1<<scored)this.hits=record.hits;
+      if(Number.isInteger(record?.hits)&&record.hits>=0&&record.hits<(1<<scored))this.hits=record.hits;
       if(this.done('steps')&&Number.isInteger(record?.centers)&&record.centers>=0&&record.centers<=TERRACES.length)
         this.record=record.centers;
       this.freight=JOBS.find(j=>j.kind==='air'&&j.id===record?.loaded)??null;
@@ -199,7 +199,7 @@ export class Dispatch {
     if(i<0)return;
     const job=JOBS[i],bot=CREW[i];
     const resume=this.progress(job.id)>0;
-    return {job,resume,point:bot.point,action:resume?'Resume route':job.id==='relay'?'Start race':'Talk to '+bot.name};
+    return {job,resume,action:resume?'Resume route':job.id==='relay'?'Start race':'Talk to '+bot.name};
   }
   canAct(position:Point){
     const dest=this.target;

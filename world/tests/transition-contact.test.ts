@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import * as THREE from 'three';
 import {createMotor, createPlayer} from '../src/player.ts';
 import {Dispatch,CREW} from '../src/missions.ts';
@@ -9,6 +9,18 @@ import {loadCharacter} from './load-character.ts';
 class InputSurface extends EventTarget {
   style = {};
   closest() { return null; }
+}
+
+function testInput(t:TestContext){
+  const originals=['window','document','Element'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)] as const);
+  const keyboard=new EventTarget(),surface=new InputSurface() as unknown as HTMLCanvasElement;
+  Object.assign(globalThis,{window:keyboard,document:new EventTarget(),Element:InputSurface});
+  t.after(()=>{
+    for(const [k,v] of originals)if(v)Object.defineProperty(globalThis,k,v);else Reflect.deleteProperty(globalThis,k);
+  });
+  const key=(code:string,down=true)=>keyboard.dispatchEvent(Object.assign(
+    new Event(down?'keydown':'keyup',{cancelable:true}),{code}));
+  return {key,surface};
 }
 
 // Follow the same material point across adjacent frames. Looking up the
@@ -55,69 +67,53 @@ function measureContacts(root: THREE.Group) {
   };
 }
 
-test('keyboard turns, reversals, braking and speed changes preserve outsole contact continuity', async () => {
+test('keyboard turns, reversals, braking and speed changes preserve outsole contact continuity', async t => {
   // Initialize Rapier in its normal Node environment before installing the
   // input event targets required by the browser controller.
   (await createMotor([])).dispose();
-  const originals = ['window', 'document', 'Element'].map(key =>
-    [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
-  const keyboard = new EventTarget();
-  Object.assign(globalThis, {window: keyboard, document: new EventTarget(), Element: InputSurface});
-  const key = (code: string, down: boolean) =>
-    keyboard.dispatchEvent(Object.assign(new Event(down ? 'keydown' : 'keyup', {cancelable: true}), {code}));
-  try {
-    for (const run of [false, true]) {
-      for (const action of ['corner', 'reverse', 'toggle speed', 'stop', 'stop and restart']) {
-        for (const phaseOffset of [0, 14, 28, 44]) {
-          const root = await loadCharacter();
-          const surface = new InputSurface() as unknown as HTMLCanvasElement;
-          const player = await createPlayer(new THREE.Scene(), new THREE.PerspectiveCamera(),
-            [], [], surface, surface, surface, root);
-          const contacts = measureContacts(root);
-          const changeAt = 240 + phaseOffset;
-          try {
-            player.setEnabled(true);
-            key('KeyW', true);
-            key('ShiftLeft', run);
-            for (let frame = 0; frame < changeAt + 156; frame++) {
-              if (frame === changeAt) {
-                key('KeyW', action === 'toggle speed');
-                if (action === 'corner') key('KeyD', true);
-                if (action === 'reverse') key('KeyS', true);
-                if (action === 'toggle speed') key('ShiftLeft', !run);
-              }
-              if (action === 'stop and restart' && frame === changeAt + 42) key('KeyW', true);
-              player.update(1 / 120, frame / 120);
-              if (frame >= changeAt - 1) contacts.sample();
+  const {key}=testInput(t);
+  for (const run of [false, true]) {
+    for (const action of ['corner', 'reverse', 'toggle speed', 'stop', 'stop and restart']) {
+      for (const phaseOffset of [0, 14, 28, 44]) {
+        const root = await loadCharacter();
+        const surface = new InputSurface() as unknown as HTMLCanvasElement;
+        const player = await createPlayer(new THREE.Scene(), new THREE.PerspectiveCamera(),
+          [], [], surface, surface, surface, root);
+        const contacts = measureContacts(root);
+        const changeAt = 240 + phaseOffset;
+        try {
+          player.setEnabled(true);
+          key('KeyW', true);
+          key('ShiftLeft', run);
+          for (let frame = 0; frame < changeAt + 156; frame++) {
+            if (frame === changeAt) {
+              key('KeyW', action === 'toggle speed');
+              if (action === 'corner') key('KeyD', true);
+              if (action === 'reverse') key('KeyS', true);
+              if (action === 'toggle speed') key('ShiftLeft', !run);
             }
-            const {maxFrame, maxTenthSecond, maxAirborneFrames, minPelvisHeight} = contacts.results();
-            const context = `${run ? 'run' : 'walk'} ${action}, offset ${phaseOffset}`;
-            assert.ok(maxFrame < .030, `${context} moved a near-ground sole ${maxFrame} m in one frame`);
-            assert.ok(maxTenthSecond < .030, `${context} slid a grounded sole ${maxTenthSecond} m in 100 ms`);
-            assert.ok(minPelvisHeight > .72, `${context} collapsed the pelvis to ${minPelvisHeight} m`);
-            if (!run && action !== 'toggle speed') {
-              assert.ok(maxAirborneFrames <= 8, `${context} left both feet airborne for ${maxAirborneFrames}/120 s`);
-            }
-          } finally { player.dispose(); }
-        }
+            if (action === 'stop and restart' && frame === changeAt + 42) key('KeyW', true);
+            player.update(1 / 120, frame / 120);
+            if (frame >= changeAt - 1) contacts.sample();
+          }
+          const {maxFrame, maxTenthSecond, maxAirborneFrames, minPelvisHeight} = contacts.results();
+          const context = `${run ? 'run' : 'walk'} ${action}, offset ${phaseOffset}`;
+          assert.ok(maxFrame < .030, `${context} moved a near-ground sole ${maxFrame} m in one frame`);
+          assert.ok(maxTenthSecond < .030, `${context} slid a grounded sole ${maxTenthSecond} m in 100 ms`);
+          assert.ok(minPelvisHeight > .72, `${context} collapsed the pelvis to ${minPelvisHeight} m`);
+          if (!run && action !== 'toggle speed') {
+            assert.ok(maxAirborneFrames <= 8, `${context} left both feet airborne for ${maxAirborneFrames}/120 s`);
+          }
+        } finally { player.dispose(); }
       }
-    }
-  } finally {
-    for (const [name, descriptor] of originals) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else Reflect.deleteProperty(globalThis, name);
     }
   }
 });
 
-test('landings release tuck before contact and the skinned shoes clear the next stair',async()=>{
+test('landings release tuck before contact and the skinned shoes clear the next stair', async t => {
   (await createMotor([])).dispose();
   const scene=new THREE.Scene(),world=createWorld(scene);
-  const originals=['window','document','Element'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)] as const);
-  const keyboard=new EventTarget(),surface=new InputSurface() as unknown as HTMLCanvasElement;
-  Object.assign(globalThis,{window:keyboard,document:new EventTarget(),Element:InputSurface});
-  const key=(code:string,down:boolean)=>keyboard.dispatchEvent(Object.assign(
-    new Event(down?'keydown':'keyup',{cancelable:true}),{code}));
+  const {key,surface}=testInput(t);
   const root=await loadCharacter();
   const player=await createPlayer(scene,new THREE.PerspectiveCamera(58,1.8),world.colliders,[],surface,surface,surface,root);
   try{
@@ -187,17 +183,13 @@ test('landings release tuck before contact and the skinned shoes clear the next 
     }
   }finally{
     player.dispose();
-    for(const [key,value] of originals)if(value)Object.defineProperty(globalThis,key,value);else Reflect.deleteProperty(globalThis,key);
   }
 });
 
-test('the loaded rig keeps a planted launch, prepares for touchdown, and clears the wood lip',async()=>{
+test('the loaded rig keeps a planted launch, prepares for touchdown, and clears the wood lip', async t => {
   (await createMotor([])).dispose();
   const scene=new THREE.Scene(),world=createWorld(scene);
-  const originals=['window','document','Element'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)] as const);
-  const keyboard=new EventTarget(),surface=new InputSurface() as unknown as HTMLCanvasElement;
-  Object.assign(globalThis,{window:keyboard,document:new EventTarget(),Element:InputSurface});
-  const key=(code:string)=>keyboard.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{code}));
+  const {key,surface}=testInput(t);
   const root=await loadCharacter();
   const player=await createPlayer(scene,new THREE.PerspectiveCamera(58,1.8),world.colliders,[],surface,surface,surface,root);
   try{
@@ -265,18 +257,13 @@ test('the loaded rig keeps a planted launch, prepares for touchdown, and clears 
     }
   }finally{
     player.dispose();
-    for(const [key,value] of originals)if(value)Object.defineProperty(globalThis,key,value);else Reflect.deleteProperty(globalThis,key);
   }
 });
 
-test('four rapid jump taps register in order and do not hang on a riser or lose a jump to a side scrape',async()=>{
+test('four rapid jump taps register in order and do not hang on a riser or lose a jump to a side scrape', async t => {
   (await createMotor([])).dispose();
   const scene=new THREE.Scene(),world=createWorld(scene),root=await loadCharacter();
-  const originals=['window','document','Element'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)] as const);
-  const keyboard=new EventTarget(),surface=new InputSurface() as unknown as HTMLCanvasElement;
-  Object.assign(globalThis,{window:keyboard,document:new EventTarget(),Element:InputSurface});
-  const key=(code:string,down=true)=>keyboard.dispatchEvent(Object.assign(
-    new Event(down?'keydown':'keyup',{cancelable:true}),{code}));
+  const {key,surface}=testInput(t);
   const player=await createPlayer(scene,new THREE.PerspectiveCamera(),world.colliders,[],surface,surface,surface,root);
   player.setEnabled(true);
   let now=0;
@@ -306,18 +293,13 @@ test('four rapid jump taps register in order and do not hang on a riser or lose 
     }
   }finally{
     player.dispose();
-    for(const [k,v] of originals)if(v)Object.defineProperty(globalThis,k,v);else Reflect.deleteProperty(globalThis,k);
   }
 });
 
-test('dropping past the garden ledge keeps the follow camera above the stone and David in frame',async()=>{
+test('dropping past the garden ledge keeps the follow camera above the stone and David in frame', async t => {
   (await createMotor([])).dispose();
   const scene=new THREE.Scene(),world=createWorld(scene),root=await loadCharacter();
-  const originals=['window','document','Element'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)] as const);
-  const keyboard=new EventTarget(),surface=new InputSurface() as unknown as HTMLCanvasElement;
-  Object.assign(globalThis,{window:keyboard,document:new EventTarget(),Element:InputSurface});
-  const key=(code:string,down=true)=>keyboard.dispatchEvent(Object.assign(
-    new Event(down?'keydown':'keyup',{cancelable:true}),{code}));
+  const {key,surface}=testInput(t);
   const camera=new THREE.PerspectiveCamera(56,1,.12,600);
   const player=await createPlayer(scene,camera,world.colliders,world.cameraObstacles,surface,surface,surface,root);
   player.setEnabled(true);
@@ -341,6 +323,5 @@ test('dropping past the garden ledge keeps the follow camera above the stone and
     }
   }finally{
     player.dispose();
-    for(const [k,v] of originals)if(v)Object.defineProperty(globalThis,k,v);else Reflect.deleteProperty(globalThis,k);
   }
 });
