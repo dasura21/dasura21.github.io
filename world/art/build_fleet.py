@@ -338,21 +338,43 @@ if '--cybercab-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
     cavity(cab,(0,-5.6,2.10),(1.70,2.30,2.38))
     cube('Cab interior floor',(0,-5.58,.93),(1.71,2.28,.08),black,.015)
     cube('Cab rear interior liner',(0,-4.47,2.03),(1.69,.035,2.18),black,.015)
-    # Curved laminated windscreen follows the nose/roof rake, with a thin black seal.
-    wind_rows=[(-7.959,1.808),(-7.65,2.375),(-6.88,3.405),(-6.74,3.48)]
+    # A single laminated screen permits continuous specular highlights across
+    # the centre. The edges sweep back toward the pillars like bent glass.
+    wind_rows=[(-7.965,1.819,.998),(-7.815,2.130,1.004),(-7.657,2.399,1.003),
+               (-7.301,2.90,.982),(-6.919,3.395,.963),(-6.74,3.49,.945)]
+    def wind(x,row):
+        y,z,width=wind_rows[row]
+        bow=1-x*x*(.7+.3*x*x)
+        return (x*width,y-.139*bow,z+.022*bow)
+    strips=16
+    edge=[2*i/strips-1 for i in range(strips+1)]
+    vertices=[wind(x,r) for r in range(len(wind_rows)) for x in edge]
+    panes=[]
     for row in range(len(wind_rows)-1):
-        for panel in range(8):
-            a=-1+panel/4;b=-1+(panel+1)/4
-            def wind(x,row):
-                y,z=wind_rows[row];return (x*.96,y-.035*(1-x*x),z+.018*(1-x*x))
-            mesh('Curved panoramic windshield',[wind(a,row),wind(b,row),wind(b,row+1),wind(a,row+1)],[(0,1,2,3)],glass)
-    seam('Windscreen lower seal',[(-.96,-7.96,1.81),(0,-7.995,1.825),(.96,-7.96,1.81)],black,.036)
-    seam('Windshield header',[(-.957,-6.744,3.481),(0,-6.776,3.496),(.957,-6.744,3.481)],black,.019)
+        for panel in range(strips):
+            i=row*(strips+1)+panel
+            panes.append((i,i+1,i+strips+2,i+strips+1))
+    mesh('Curved panoramic windshield',vertices,panes,glass)
+    seam('Windscreen lower seal',[wind(x,0) for x in edge],black,.034)
+    seam('Windshield header',[wind(x,-1) for x in edge],black,.021)
+    # Recessed pair of arms follows the bow instead of cutting through it.
+    for origin in [-.919,.026]:
+        def blade(t,h):
+            x=origin+t*.86
+            return tuple(v+f*h for v,f in zip(wind(x,0),(.006,.40,.93)))
+        seam('Wiper blade',[blade(j/10,.098+j*.0024) for j in range(11)],black,.013)
+        seam('Wiper arm',[blade(0,.006),blade(.12,.04),blade(.49,.089)],rubber,.015)
+        seam('Wiper hinge',[blade(.46,.102),blade(.55,.106)],alloy,.009)
     cube('Central driving position',(0,-6.2,1.43),(.58,.75,.24),black,.09)
     cube('Central seat back',(0,-5.87,1.93),(.56,.18,.9),black,.08)
-    cube('Dashboard',(0,-7.12,1.68),(1.65,.45,.16),black,.045)
+    cube('Suspension seat headrest',(0,-5.81,2.491),(.36,.14,.29),black,.055)
+    cube('Dashboard',(0,-6.58,1.732),(1.59,.31,.18),black,.045)
     for side in [-1,1]:
-        seam('Windshield corner gasket',[(side*.96,y,z) for y,z in wind_rows],black,.032)
+        cube('Headrest column',(side*.11,-5.85,2.39),(.011,.02,.15),alloy)
+        cube('Navigation display',(side*.52,-6.455,1.988),(.394,.051,.266),black,.018)
+        cube('Camera monitor',(side*.52,-6.427,1.988),(.359,.011,.231),glass)
+        cube('Cabin instrument light',(side*.52,-6.416,1.892),(.28,.008,.004),white)
+        seam('Windshield corner gasket',[wind(side,r) for r in range(len(wind_rows))],black,.032)
         sideglass=[(side*1.212,-7.575,1.846),(side*1.094,-6.845,3.30),(side*1.113,-6.121,3.339),(side*1.246,-6.121,1.914)]
         mesh('Forward wraparound side window',sideglass,[(3,2,1,0)] if side>0 else [(0,1,2,3)],glass)
         seam('Forward reveal',sideglass+[sideglass[0]],black,.023)

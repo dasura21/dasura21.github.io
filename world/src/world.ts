@@ -10,7 +10,7 @@ import { createRiver } from './water.ts';
 import { createNature, type PlantSpec } from './nature.ts';
 import { createLandmarks } from './landmarks.ts';
 import { createRoofscape } from './city-details.ts';
-import { createAsphalt, createPavement } from './surfaces.ts';
+import {createCityGround, createAsphalt, createPavement } from './surfaces.ts';
 import { createArchitecture, type BuildingSpec } from './architecture.ts';
 import { createWayfindingSign } from './signage.ts';
 import { RAIL_PORTALS } from './rail-portals.ts';
@@ -108,7 +108,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   for (let z = 12.7; z < 25.5; z += 1.5) box(white, [31, 0.015, z], [10, 0.022, 0.65]);
   // Continuous street podiums provide visible north/south limits, never east/west walls.
   box(stoneShade, [0, .075, 42], [132, .15, 22]); collider([0, 1, 42], [132, 2, 22]);
-  box(lightStone, [0, .075, -85], [132, .15, 24]); collider([0, 3, -85], [132, 6, 24]);
+  box(pavement, [0, .075, -85], [132, .15, 24]); collider([0, 3, -85], [132, 6, 24]);
   // River collision fills its actual area, split around the bridge corridor.
   collider([-21, 1, -30], [92, 5, 40], false);
   collider([53, 1, -30], [32, 5, 40], false);
@@ -128,20 +128,10 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
 
   // Seen from the survey aircraft, the rear skyline needs continuous ground
   // between towers. Extend two banks beneath the streamed city without closing the river.
-  const cityGround=new THREE.MeshStandardMaterial({color:0x797b72,roughness:.95});
-  cityGround.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec2 cityXZ;\n'+shader.vertexShader;
-    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      cityXZ=(modelMatrix*vec4(transformed,1.0)).xz;`);
-    shader.fragmentShader='varying vec2 cityXZ;\n'+shader.fragmentShader;
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      vec2 streetDist=abs(fract(cityXZ/vec2(66.,54.)+.5)-.5)*vec2(66.,54.);
-      float block=smoothstep(3.6,4.6,min(streetDist.x,streetDist.y));
-      diffuseColor.rgb*=mix(vec3(.46,.48,.50),vec3(.98,1.0,.91),block);`);
-  };
+  const cityGround=createCityGround();
   const bankGeometry=new THREE.PlaneGeometry(1584,700);
   const groundBanks=[381,-423].map(z=>{
-    const bank=new THREE.Mesh(bankGeometry,cityGround);
+    const bank=new THREE.Mesh(bankGeometry,cityGround.material);
     bank.rotation.x=-Math.PI/2;bank.position.set(0,-.18,z);bank.receiveShadow=true;root.add(bank);return bank;
   });
   const updateOuterSkyline=createOuterSkyline(root,blocks=>{
@@ -233,8 +223,11 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     box(rivet,[31,4.5,z],[12,.31,.6]);
     for(const x of [28.85,33.15])box(steel,[x,3.94,z],[.08,.94,.09]);
   }
-  sign('RIVERWALK','WABASH / SOUTH BANK',[31,3.15,-50],4.8,'#b0e6de',Math.PI);
-  sign('WABASH', 'CHICAGO RIVER / 2047', [31, 3.15, -10], 4.8);
+  // Faces straddle the suspension brackets. Each announces the bank ahead.
+  sign('RIVERWALK','WABASH / SOUTH BANK',[31,3.15,-50.16],4.8,'#b0e6de',Math.PI);
+  sign('RIVER STEPS','NORTH BANK / KINETIC GARDEN',[31,3.15,-49.84],4.8,'#ffc578');
+  sign('WABASH','CHICAGO RIVER / 2047',[31,3.15,-9.84],4.8);
+  sign('WACKER DRIVE','SOUTH BANK / JACKSON',[31,3.15,-10.16],4.8,'#ff9289',Math.PI);
 
   function facade(x: number, z: number, w: number, d: number, h: number, material: THREE.Material, spacing = 3.2) {
     buildingSpecs.push({x,z,w,d,h,kind:material===glass?'Glass':material===stone?'Brick':'Limestone'});
@@ -539,6 +532,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       neon.emissiveIntensity = 0.7 + stormBlend * 2;
       pavement.roughness = 1 - stormBlend * .56;
       pavement.metalness = 0;
+      cityGround.wet.value=stormBlend;
+      cityGround.material.roughness=.95-stormBlend*.56;
       asphalt.roughness = 0.9 - stormBlend * 0.65;
       asphalt.metalness = stormBlend * 0.3;
       leaves.color.copy(dayLeaves).lerp(stormLeaves, stormBlend);

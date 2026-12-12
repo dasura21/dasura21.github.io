@@ -365,3 +365,33 @@ test('lead train stays in frame around bends on portrait screens with reduced mo
     rail.leave(c);
   }
 });
+
+test('a sight line through both taxi cabins clears the seat tops and all four windows face outwards',()=>{
+  const scene=new Scene(),boats=createRiverTaxis(scene);
+  const glass=scene.getObjectByName('Water taxi · panoramic windows') as InstancedMesh;
+  const cabin=glass.parent!;
+  const v=new Vector3(),direction=new Vector3(),ray=new Raycaster(),m=new Matrix4();
+  const geometry=glass.geometry,buffer=glass.instanceMatrix;
+  let disposed=false;
+  geometry.addEventListener('dispose',()=>disposed=true);
+  assert.ok(!Array.isArray(glass.material)&&glass.material.transparent&&!glass.material.depthWrite&&glass.material.opacity<.6);
+  for(const t of [0,1.2,7.3,18.52,25.06]){
+    boats.update(t,t>9?1:0,false);
+    scene.updateMatrixWorld(true);
+    // Raycaster uses bounds even on dynamic, non-frustum-culled meshes.
+    for(const mesh of cabin.children)if(mesh instanceof InstancedMesh)mesh.computeBoundingSphere();
+    for(const [index,base] of boats.poses.entries()){
+      glass.getMatrixAt(index,m);
+      for(let i=0;i<16;i++)assert.ok(Math.abs(base.elements[i]-m.elements[i])<.00001);
+      for(const [x,z,dx,dz] of [[2.5,-1.61,-1,0],[-2.5,-1.61,1,0],[.265,4.7,0,-1],[.265,-4.7,0,1]]){
+        ray.set(v.set(x,2.032,z).applyMatrix4(base),direction.set(dx,0,dz).transformDirection(base));
+        ray.far=dx?5:9.4;
+        const hits=ray.intersectObject(cabin,true);
+        assert.deepEqual(hits.map(hit=>hit.object.name),[glass.name],`boat ${index} at ${t} from ${x}, ${z}`);
+      }
+    }
+    assert.equal(geometry,glass.geometry);assert.equal(buffer,glass.instanceMatrix);
+  }
+  boats.dispose();
+  assert.ok(disposed);assert.equal(scene.children.length,0);
+});

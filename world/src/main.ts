@@ -686,7 +686,10 @@ async function start(){
       rail.update(camera,railTime,prefs.reduced);
       label('rail-speed',Math.round(rail.line.speed*3.6)+' km/h · Scenic replay');
     }else if(flight.active){
-      flight.update(camera,dt,flightInput.getMove(),flightInput.yaw,flightInput.pitch,{
+      const controls=flightInput.getMove();
+      $('lift-down').classList.toggle('held',controls.climb===-1);
+      $('lift-up').classList.toggle('held',controls.climb===1);
+      flight.update(camera,dt,controls,flightInput.yaw,flightInput.pitch,{
         target:missions.assist(flight.position,flight.level),locked:missions.busy,
         storm:atmosphere.blend,mass:missions.mass,crosswind:missions.job?.id==='garden',reduced:prefs.reduced
       });

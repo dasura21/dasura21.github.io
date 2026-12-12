@@ -4,32 +4,45 @@ import * as THREE from 'three';
 export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   renderer.toneMappingExposure=1.08;
   const skyMaterial = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false,
-    uniforms: { flash:{value:0}, storm: { value: 0 }, time: { value: 0 } },
-    vertexShader: `varying vec3 vDirection; void main(){ vDirection=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    side: THREE.BackSide, depthWrite: false, fog:true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),flash:{value:0}, storm: { value: 0 }, time: { value: 0 } },
+    vertexShader: `varying vec3 vDirection;
+      void main(){
+        vec4 world=modelMatrix*vec4(position,1.);
+        vDirection=world.xyz-cameraPosition;
+        gl_Position=(projectionMatrix*viewMatrix*world).xyww;
+      }`,
     fragmentShader: `
+      #ifdef USE_FOG
+        uniform vec3 fogColor;
+      #endif
       varying vec3 vDirection; uniform float flash; uniform float storm; uniform float time;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
       float fbm(vec2 p){float a=.5,v=0.;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+13.7;a*=.5;}return v;}
-      // Angular skyline closes both ends of the infinite river without a
-      // wall across its navigable channel. Setbacks and aerials stay tiny.
-      vec3 lakefront(vec3 sky,vec3 d,float layer){
+      // Column height is measured from the distant street plane. The
+      // two staggered skylines continue all the way around a drone orbit.
+      vec3 lakefront(vec3 sky,vec3 d,float slope,float layer){
         float a=atan(d.z,d.x)*.159154943;
-        float arc=(a+.5)*mix(184.,259.,layer)+layer*21.;
+        float arc=(a+.5)*mix(206.,274.,layer)+layer*21.38;
         float tower=floor(arc);
         float u=abs(fract(arc)-.5);
-        float v=d.y+cameraPosition.y/mix(670.,484.,layer);
+        float v=slope+max(0.,cameraPosition.y)/mix(930.,1620.,layer);
         float r=hash(vec2(tower,layer));
-        float h=mix(.046,.023,layer)+r*r*.213;
-        h-=(step(.237,u)*.025+step(.378,u)*.047)*step(.73,r);
-        h+=.048*step(.941,r)*(1.-smoothstep(.025,.045,abs(u-.145)));
-        float edge=(1.-smoothstep(h-.002,h+.002,v))*(1.-smoothstep(.432,.465,u));
-        vec3 haze=mix(vec3(.76,.538,.361),vec3(.024,.037,.119),storm);
-        vec3 solid=mix(haze,sky,.23+.47*layer+.08*r);
-        float night=step(.773,hash(floor(vec2(arc*11.,v*196.))));
-        solid+=vec3(.033,.027,.016)*storm*night*smoothstep(.02,.067,v);
-        return mix(sky,solid,edge*(.86-.2*layer));
+        float s=hash(vec2(tower,layer+12.6));
+        float h=mix(.032,.044,layer)+r*r*mix(.185,.108,layer);
+        h*=.89+.12*sin(a*40.)+.167*sin(a*137.);
+        h-=(step(.237,u)*.021+step(.378,u)*.033)*step(.73,r);
+        float aerial=.052*step(.887,r)*(1.-smoothstep(.022,.051,abs(u-.145)));
+        float edge=(1.-smoothstep(h+aerial-.0014,h+aerial+.0014,v))*(1.-smoothstep(.476,.498,u));
+        vec3 haze=mix(vec3(.455,.345,.254),vec3(.009,.013,.042),storm);
+        vec3 solid=mix(haze,sky,.045+.33*layer+.155*s);
+        vec2 grid=vec2(arc*8.,v*216.);
+        vec2 pane=abs(fract(grid)-.5);
+        float lit=step(.772,hash(floor(grid)))*(1.-smoothstep(.18,.45,max(pane.x,pane.y)));
+        solid+=mix(vec3(.225,.123,.058),vec3(.03,.129,.205),step(.45,s))*storm*lit;
+        solid+=vec3(.28,.025,.008)*storm*step(.04,aerial)*smoothstep(h+.046,h+.05,v);
+        return mix(sky,solid,edge*(.76-.18*layer)*(1.-.46*smoothstep(70.,190.,cameraPosition.y)));
       }
       void main(){
         vec3 d=normalize(vDirection);float h=max(0.,d.y);
@@ -44,10 +57,10 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
         color=mix(color,mix(vec3(1.9,1.53,1.1),vec3(.035,.047,.098),storm),cloud*.88);
         float sun=max(0.,dot(d,normalize(vec3(1.,.22,-.46))));
         color+=vec3(1.,.57,.23)*(pow(sun,6600.)*64.+pow(sun,500.)*7.+pow(sun,16.)*.76)*(1.-storm);
-        if(d.y<.34&&abs(d.x)>.74){
-          vec3 city=lakefront(color,d,1.);
-          city=lakefront(city,d,0.);
-          color=mix(color,city,smoothstep(.74,.93,abs(d.x)));
+        float slope=d.y/max(.04,length(d.xz));
+        if(d.y<.34&&d.y>-.45){
+          color=lakefront(color,d,slope,1.);
+          color=lakefront(color,d,slope,0.);
         }
         // The cloud bank picks up a narrow sunlit edge. Thunder flashes
         // illuminate the clouds and the distant haze along with the ground.
@@ -56,10 +69,17 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
         gl_FragColor=vec4(color,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        // Match the last pixels of the city in exactly the renderer's
+        // working colour space, in both direct and HDR paths. The far
+        // corners of a wide viewport can see beyond 1 km at street level.
+        #ifdef USE_FOG
+          float rise=slope+max(0.,cameraPosition.y)/1150.;
+          gl_FragColor.rgb=mix(fogColor,gl_FragColor.rgb,smoothstep(-.012,.136,rise));
+        #endif
       }`,
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(470, 32, 16), skyMaterial);
-  sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
+  sky.frustumCulled = false; sky.renderOrder = 9; scene.add(sky);
   // GPU-only environment captures must be rebuilt after context loss.
   function bakeLighting(){
     const probeScene=new THREE.Scene(),probeSky=skyMaterial.clone();
@@ -141,7 +161,7 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
       sun.color.copy(daySun).lerp(stormSun,blend);sun.intensity=THREE.MathUtils.lerp(4.6,1.85,blend)+flash*2;
       fill.color.copy(dayFill).lerp(stormFill,blend);
       fill.intensity=THREE.MathUtils.lerp(.68,1.04,blend);
-      const fog=scene.fog as THREE.FogExp2;fog.color.copy(dayFog).lerp(stormFog,blend);fog.density=THREE.MathUtils.lerp(.0048,.0064,blend);
+      const fog=scene.fog as THREE.FogExp2;fog.color.copy(dayFog).lerp(stormFog,blend);fog.density=THREE.MathUtils.lerp(.0048,.0064,blend)*(1-.23*THREE.MathUtils.smoothstep(position.y,45,153));
       scene.environment=blend<.5?probes.dayProbe.texture:probes.stormProbe.texture;
       // Fade the probe contribution around the swap so weather changes do not flash.
       scene.environmentIntensity=THREE.MathUtils.lerp(.55,.82,blend)*(1-.6*Math.sin(blend*Math.PI));

@@ -1,6 +1,74 @@
 import * as THREE from 'three';
 import {randomSource} from './scenery.ts';
 
+/**
+ * Streets behind the Riverwalk, seen at very low and very high altitudes.
+ * Centre the keylines between the actual 52 m skyline columns. At night
+ * sidewalk lamps share the ground pass, including their pools of light.
+ */
+export function createCityGround(){
+  const material=new THREE.MeshStandardMaterial({color:0x929890,roughness:.95});
+  material.name='Aerial street grid';
+  const wet={value:0};
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.streetWet=wet;
+    shader.vertexShader='varying vec2 cityXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\ncityXZ=(modelMatrix*vec4(transformed,1.)).xz;');
+    shader.fragmentShader='varying vec2 cityXZ; uniform float streetWet;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      // South Loop starts just beyond the Wacker shopfronts. The North
+      // Bank has offset blocks and a pedestrian plaza by the landmark towers.
+      float axis=cityXZ.y>0.?cityXZ.y-64.5:-cityXZ.y-212.5;
+      vec2 metric=vec2(52.,55.);
+      vec2 cell=vec2(cityXZ.x,axis+27.5);
+      vec2 p=abs(mod(cell,metric)-metric*.5);
+      if(cityXZ.y<0.){
+        vec2 q=vec2(cityXZ.x,-cityXZ.y);
+        // Streets finish at the pedestrian edges before they reach a
+        // building. Narrow service lanes share the sidewalk light spacing.
+        float avenue=abs(q.y-159.9);
+        float west=length(vec2(q.x+23.5,min(q.y-105.,0.)));
+        float east=length(vec2(q.x-30.,q.y-clamp(q.y,104.,180.)));
+        float laneX=abs(mod(q.x+66.,132.)-66.);
+        float lanes=max(0.,abs(laneX-40.5))*1.95;
+        float side=length(vec2(lanes,min(q.y-111.,0.)));
+        float secondary=mix(side,999.,step(abs(q.x),201.));
+        float arts=min(min(west,east),secondary);
+        float crossStreet=length(vec2(max(0.,min(q.x+13.,111.-q.x)),abs(q.y-212.5)));
+        if(q.y<212.5){
+          p.x=arts;
+          p.y=min(avenue,crossStreet);
+        }else if(q.y<227.5){
+          p.y=crossStreet;
+          p.x=length(vec2(p.x,min(q.y-225.,0.)));
+        }
+      }
+      float d=min(p.x,p.y), along=max(p.x,p.y);
+      float f=max(.01,max(fwidth(cityXZ.x),fwidth(cityXZ.y)));
+      float aa=min(f*.55,1.25);
+      float road=1.-smoothstep(3.52-aa,3.59+aa,d);
+      float corner=1.-smoothstep(3.55-aa,3.66+aa,along);
+      float offset=fract(sin(dot(floor((cityXZ+.6)/16.),vec2(31.4,56.7)))*4991.);
+      float edge=1.-smoothstep(.06,.12+aa,abs(d-3.71));
+      float detail=1.-smoothstep(.1,.86,f);
+      float stripe=1.-smoothstep(.032,.077+aa,abs(mod(d+.27,.54)-.27));
+      float crosswalk=(1.-smoothstep(.75-aa,.84+aa,abs(along-5.05)))*mix(.11,stripe,detail);
+      float lane=(1.-smoothstep(.026,.064+aa,abs(d-.103)))*detail*smoothstep(6.4,6.65,along);
+      vec2 slab=abs(mod(cityXZ+.75,1.5)-.75);
+      float seams=(1.-smoothstep(.01,.022+aa,min(slab.x,slab.y)))*detail;
+      float plaza=mix(.68,.82,offset)*(1.-seams*.34);
+      vec3 ground=mix(vec3(plaza),vec3(.18,.205,.225),road);
+      ground+=vec3(.34)*edge*detail*(1.-corner);
+      ground+=road*(vec3(1.23,.76,.23)*lane+vec3(1.63,1.59,1.48)*crosswalk);
+      diffuseColor.rgb*=ground;
+      vec2 bulb=vec2(d-4.26,mod(along+1.4,11.)-5.5);
+      float dd=dot(bulb,bulb);
+      float pool=1./(1.+dd*.36);
+      vec3 colour=mix(vec3(1.,.537,.198),vec3(.145,.604,1.),step(.7,offset));
+      totalEmissiveRadiance+=colour*streetWet*(.149*pool+2.2/(1.+dd*129.))*(1.-corner);`);
+  };
+  return {material,wet};
+}
+
 /** Concrete is sampled in metres, including instanced transforms, not stretched box UVs. */
 export function createPavement(template?:THREE.Group){
   const carrier=template?.getObjectByName('PavementMaterial') as THREE.Mesh|undefined;

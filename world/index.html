@@ -67,10 +67,10 @@
     <div id="waypoint" hidden aria-hidden="true"><svg viewBox="0 0 32 36"><path d="M16 1 31 16 16 34 1 16Z"/><path d="M10 17l6-6 6 6"/></svg><span></span></div>
     <div id="interaction" hidden><span id="interaction-name"></span><button id="interact"><span>Explore</span> <kbd>E</kbd></button><button id="stand-play" hidden>Play video</button></div>
     <button id="radar" aria-label="Open river map and travel" aria-haspopup="dialog" title="River map and travel (G)"><canvas id="map" width="320" height="320"></canvas><span id="map-north">N</span><span class="map-label">Map ↗</span></button>
-    <div class="desktop-hint"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span id="move-hint">Walk</span></span><span>Drag to look</span><span><kbd>Shift</kbd> <span id="run-hint">Run</span></span><span id="jump-hint"><kbd>Space</kbd> Jump</span><span id="altitude-hint"><kbd>Space</kbd> Up <kbd>Q</kbd> Down <kbd>R</kbd> Preset</span></div>
+    <div class="desktop-hint"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span id="move-hint">Walk</span></span><span>Drag to look</span><span><kbd>Shift</kbd> <span id="run-hint">Run</span></span><span id="jump-hint"><kbd>Space</kbd> Jump</span><span id="altitude-hint"><kbd>R</kbd> Preset height</span></div>
     <div id="flight-panel" class="glass" hidden>
       <div><strong id="flight-altitude">36 m</strong><span id="speed">0 km/h</span></div>
-      <div class="lift"><span id="climb-rate">Level</span><span><kbd>Space</kbd> ↑ <kbd>Q</kbd> ↓</span></div>
+      <div class="lift"><span id="lift-down"><kbd>Q</kbd> Down</span><span id="climb-rate">Level</span><span id="lift-up"><kbd>Space</kbd> Up</span></div>
       <span id="canyon-lift" hidden>Manual lift</span>
       <button id="flight-height" title="Return to a preset or cycle heights (R)">Level 36 m ↕</button><button id="survey-route" aria-pressed="false">Start survey</button><div id="courses">
         <button id="sky-trial" title="Sky trial · 10 gates (X)" aria-pressed="false">Time trial</button>

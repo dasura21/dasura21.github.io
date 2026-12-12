@@ -154,9 +154,15 @@ kbd{display:inline-grid;place-items:center;border:1px solid #fff7;background:#0b
   #flight-panel{grid-template-columns:auto auto;max-width:246px!important}
   #flight-panel>div,#flight-panel #survey-face{grid-column:1/-1}
 }
-#flight-panel .lift{font-size:11px;color:#d9f4fc}
-#flight-panel .lift kbd{font-size:10px;line-height:1.3}
-.touch .lift span+span{display:none}
+#flight-panel .lift{font-size:11px;color:#d9f4fc;gap:6px;white-space:nowrap;padding:2px 0 4px}
+#flight-panel .lift kbd{font-size:11px;line-height:1.5}
+.lift .held kbd{color:var(--ink);background:var(--gold);border-color:var(--gold)}
+#climb-rate{color:#acc0cc;font-size:10px;min-width:52px;text-align:center}
+@media(max-width:720px){#climb-rate{display:none}}
+@media(max-height:560px) and (orientation:landscape){
+  #flight-panel .lift{padding:0}
+  #climb-rate{display:none}
+}
 .touch #flight-panel .lift{display:none}
 body:not(.flying) #altitude-hint,#thrust{display:none}
 .flying #thrust{position:absolute;display:grid;right:calc(var(--right) + 10px);bottom:calc(var(--bottom) + 124px);gap:8px}
@@ -166,7 +172,6 @@ body:not(.flying) #altitude-hint,#thrust{display:none}
 @media(max-height:560px) and (orientation:landscape){
   .flying #thrust{display:flex;flex-direction:row-reverse;right:calc(var(--right) + 78px);bottom:calc(var(--bottom) + 8px)}
   .touch.flying .utilities{left:calc(50% - 18px)}
-  #flight-panel .lift{display:none}
 }
 #touch-controls,.touch .desktop-hint,.touch kbd,.riding .desktop-hint,.riding #touch-controls,.riding #objectives,.riding #survey-toggle,.flying #rail-toggle,.flying #jump,.flying #jump-hint{display:none}
 .touch #touch-controls{display:block}

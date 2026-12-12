@@ -47,7 +47,7 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
   add(palette.stone,[0,.08,27],[132,.16,.45]);
   // Solid, visible podiums close the cross-river axis; there are no east/west end walls.
   add(palette.shade,[0,.075,42],[132,.15,22]);collider([0,1,42],[132,2,22],true);
-  add(palette.stone,[0,.075,-85],[132,.15,24]);collider([0,3,-85],[132,6,24],true);
+  add(palette.pavement,[0,.075,-85],[132,.15,24]);collider([0,3,-85],[132,6,24],true);
   for(let x=-64;x<=64;x+=8){
     add(palette.stone,[x,.009,19],[3,.02,.12]);
   }
