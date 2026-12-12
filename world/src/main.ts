@@ -418,6 +418,12 @@ async function start(){
   addEventListener('blur',clearRun);
   for(const dialog of dialogs)dialog.addEventListener('close',()=>{syncEnabled();focusGame();});
   $('exhibit-back').addEventListener('click',()=>exhibitDialog.close());
+  function resumeCheckpoint(){
+    const stop=missions.checkpoint;
+    if(!stop)return;
+    controller.reset(stop);nearest=undefined;world.refreshReflection();
+    announce('Resumed · '+stop.from,1900);
+  }
   const choose=(id:JobId|null)=>{
     if(!missions.select(id)){
       const message=missions.nextMessage()!;
@@ -429,6 +435,7 @@ async function start(){
       const airborne=missions.job!.kind==='air';
       if(airborne)surveying=false;
       if(!setFlight(airborne))return;
+      if(!airborne)resumeCheckpoint();
       if(id==='relay'&&(missions.racing||missions.done(id))){
         missions.startRelay();stageSprint();
       }
@@ -460,7 +467,7 @@ async function start(){
       if(job.id==='relay'&&(missions.best!==null||missions.racing)){
         desc.textContent='Return to the start and race again.'+(missions.best?' Best '+missions.best.toFixed(2)+' s.':'');
       }else if(job.kind==='foot'&&missions.progress(job.id))desc.textContent='Resume · '+(job.id==='bridge'?
-        'Connect the '+(missions.progress(job.id)===1?'south':'north')+' relay.':'Land on terrace '+missions.progress(job.id)+' of 4.');
+        'Connect the '+(missions.progress(job.id)===1?'south':'north')+' relay.':'Start from the last landing. Jump to terrace '+missions.progress(job.id)+' of 4.');
       action.textContent=missions.done(job.id)?'↻':'→';action.setAttribute('aria-hidden','true');
       copy.append(head,title,desc);row.append(copy,action);row.addEventListener('click',()=>choose(job.id));list.append(row);
     }
@@ -571,7 +578,7 @@ async function start(){
     if(missions.job?.kind==='air'&&setFlight(true)){
       const p=missions.dock!.point;
       flightInput.yaw=Math.atan2(flight.position.x-p.x,flight.position.z-p.z);
-    }
+    }else resumeCheckpoint();
     syncEnabled();focusGame();void syncSound();
     dispatchEvent(new CustomEvent('portfolio:interaction',{detail:{action:'world_enter'}}));
   });

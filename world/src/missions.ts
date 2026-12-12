@@ -92,6 +92,21 @@ export class Dispatch {
   done(id:JobId){return this.cleared.has(id);}
   progress(id:JobId){return this.checkpoints.get(id)??0;}
   get step(){return this.focus?this.progress(this.focus.id):0;}
+  // Storage only controls a validated step number. A resume always starts
+  // on an authored safe surface, facing the next goal.
+  get checkpoint(){
+    if(!this.step)return;
+    if(this.focus?.id==='bridge')return this.step===1
+      ?{x:19.86,z:-7.09,yaw:-1.47,pitch:.108,from:'Ada'}
+      :{x:31,z:-11.8,yaw:-.093,pitch:.113,from:'South relay'};
+    if(this.focus?.id==='steps'){
+      const last=this.step-1;
+      // A little forward of centre leaves room for the toes on takeoff,
+      // and works for a walking jump from rest as well as a running jump.
+      return {x:last?TERRACES[last-1].x-.37:25.76,z:-57,yaw:Math.PI/2,pitch:.136,
+        from:last?'Terrace '+last:'River Steps'};
+    }
+  }
   get clock(){return this.relay.elapsed;}
   get racing(){return this.focus?.id==='relay'&&this.step>0;}
   startRelay(){

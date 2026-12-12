@@ -9,10 +9,67 @@ import {loadCharacter} from './load-character.ts';
 import {RiverSurvey,createSurveyBeacon} from '../src/river-survey.ts';
 import {SkyTrial,SKY_GATES} from '../src/sky-trial.ts';
 import {SurveyFlight} from '../src/survey-flight.ts';
+import {createMotor,RIVER_ENTRY} from '../src/player.ts';
+import {createWorld} from '../src/world.ts';
 
 function memory(raw='{}'){
   return {getItem:()=>raw,setItem:(_:string,value:string)=>{raw=value;}};
 }
+
+test('reloading Sol’s mission restores the last real landing and the next jump clears the riser',async()=>{
+  const world=createWorld(new Scene()),motor=await createMotor(world.colliders,true,RIVER_ENTRY);
+  try{
+    for(const speed of [1.7,4.6]){
+      const store=memory(),first=new Dispatch(store);
+      first.select('steps');first.act(CREW[1].point);
+      for(let i=0;i<TERRACES.length;i++){
+        const trip=new Dispatch(store);
+        assert.equal(trip.step,i+1);
+        const place=trip.checkpoint!;
+        motor.reset(place);
+        assert.ok(Math.abs(motor.position.y-(i?TERRACES[i-1].y+.015:.03))<.001);
+        assert.equal(motor.renderPosition.distanceTo(motor.position),0);
+        for(let n=0;n<48;n++)motor.update(1/60,0,0);
+        assert.ok(Math.abs(motor.position.x-place.x)<.003&&Math.abs(motor.position.z-place.z)<.003);
+        assert.ok(motor.jump());
+        for(let n=0;n<105;n++){
+          motor.update(1/60,n<54?-speed:0,0);
+          trip.walk(motor.position,motor.grounded,1/60);
+        }
+        assert.ok(motor.grounded&&Math.abs(motor.position.y-TERRACES[i].y)<.045,'landing '+i+' at '+speed);
+      }
+      const complete=new Dispatch(store);
+      assert.ok(complete.done('steps'));assert.equal(complete.checkpoint,undefined);
+      complete.select('steps');assert.equal(complete.checkpoint,undefined);
+    }
+  }finally{motor.dispose();}
+});
+
+test('the two Wabash checkpoints are clear of traffic, bridge rails and crew',async()=>{
+  const world=createWorld(new Scene()),motor=await createMotor(world.colliders,true,RIVER_ENTRY);
+  const store=memory(),trip=new Dispatch(store);
+  try{
+    for(const [i,point] of [CREW[0].point,BRIDGE_NODES[0]].entries()){
+      trip.act(point);
+      const session=new Dispatch(store),next=session.target!.point;
+      const place=session.checkpoint!;
+      assert.ok(place);
+      motor.reset(place);
+      for(let n=0;n<60;n++)motor.update(1/60,0,0);
+      assert.ok(Math.hypot(motor.position.x-place.x,motor.position.z-place.z)<.003);
+      const alignment=(motor.position.x-next.x)*Math.sin(place.yaw)+(motor.position.z-next.z)*Math.cos(place.yaw);
+      assert.ok(alignment>4);
+      assert.equal(next,BRIDGE_NODES[i]);
+      for(const speed of [1.7,4.6]){
+        motor.reset(place);
+        for(let n=0;n<60*28&&!session.canAct(motor.position);n++){
+          motor.update(1/60,-speed*Math.sin(place.yaw),-speed*Math.cos(place.yaw));
+        }
+        assert.ok(session.canAct(motor.position),JSON.stringify({speed,place,position:motor.position}));
+      }
+    }
+  }finally{motor.dispose();}
+});
 
 test('unfinished relay and terrace missions resume after reload, even during free roam',()=>{
   const store=memory();

@@ -157,6 +157,14 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
     },
     reset(place?:{x:number;z:number}) {
       const p = { x: place?.x??spawn[0], y: groundCentre, z: place?.z??spawn[2] };
+      // Start a raised checkpoint on the same contact skin Rapier uses
+      // for a real landing. The visual wood cap is handled by Footing.
+      if(place&&activeBoxes)for(const box of activeBoxes){
+        if(!box.tread)continue;
+        const [x,y,z]=box.center,[w,h,d]=box.half;
+        if(Math.abs(p.x-x)+capsuleRadius<w&&Math.abs(p.z-z)+capsuleRadius<d)
+          p.y=Math.max(p.y,capsuleCentre+y+h+.015);
+      }
       body.setTranslation(p, true);
       body.setNextKinematicTranslation(p);
       world.step();
