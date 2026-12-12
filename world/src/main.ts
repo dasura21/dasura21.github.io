@@ -20,7 +20,7 @@ import { loadWorldAssets } from './assets';
 import {RiverPassport,standAt} from './passport.ts';
 import {bindPassportPanel} from './passport-panel.ts';
 import { createDiscovery, STATION_IDS } from './discovery';
-import { Dispatch, JOBS, type JobId, type Point } from './missions.ts';
+import { Dispatch, JOBS, takeoffGuide, type JobId, type Point } from './missions.ts';
 import { createDispatchScene } from './dispatch-scene.ts';
 import { createCrew } from './crew.ts';
 import { createNavigation, location as districtName } from './navigation.ts';
@@ -761,7 +761,7 @@ async function start(){
   let previous=performance.now(),time=0,railTime=0,sampleStart=previous,frames=0,totalFrame=0,displayFps=60;
   let nextNotice=0;
   const frameTimes:number[]=[];
-  const showObjective=(goal:Point|undefined)=>{
+  const showObjective=(goal:Point|undefined,push:boolean)=>{
     if(trial.target){
       const {name,gates,radius}=trial.info;
       const height=trial.target.y;
@@ -802,7 +802,8 @@ async function start(){
     const position=flight.active?flight.position:controller.position;
     let task=missions.carrying?'Resume delivery':missions.festival?'View skyline show':'Choose a mission';
     if(job){
-      if(flight.active&&job.kind==='foot')task='End flight to continue on foot';
+      if(push)task='Push the stick farther';
+      else if(flight.active&&job.kind==='foot')task='End flight to continue on foot';
       else if(!flight.active&&job.kind==='air')task='Fly drone to continue';
       else if(flight.active&&goal){
         const height=missions.dock!.point.y;
@@ -931,7 +932,10 @@ async function start(){
       traffic:world.traffic,storm:atmosphere.blend,transmitting:missions.busy&&flight.active});
     pacer(missions.racing&&!riding()&&!flight.active);
     paintRace(camera,flight.active,time,prefs.reduced);
-    showOrders(time,dt,atmosphere.blend,eye,surveyAircraft.position,flight.active,prefs.reduced);
+    const takeoff=missions.job?.id==='steps'&&!flight.active&&!riding()&&controller.grounded
+      ?takeoffGuide(missions.step,eye,controller.speed,-controller.intent.x):undefined;
+    $('hud').classList.toggle('takeoff',!!takeoff?.ready);
+    showOrders(time,dt,atmosphere.blend,eye,surveyAircraft.position,flight.active,prefs.reduced,undefined,takeoff);
     skyShow(missions.festival,prefs.reduced?0:time);
     sightline.follow(riding()||flight.active?undefined:controller.renderPosition);
     updateCrew(time,dt,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
@@ -947,7 +951,7 @@ async function start(){
     }
     $('stand-play').hidden=nearest?.id!=='transit'||!!action;
     label('place-name',cab.active?'Wacker Drive':harbor.active?'Launch Harbor':cruise.active?'Water taxi':rail.active?rail.line.name:flight.active?'Chicago airspace':districtName(eye));
-    showObjective(goal);
+    showObjective(goal,!!takeoff?.push);
     navigate(time,railTime,camera,eye,goal,flight.active?'air':rail.active?'rail':'foot',!!action||(atStamp&&nearest?.id===passport.target?.id));
     if(time>nextNotice){
       const note=missions.nextMessage();

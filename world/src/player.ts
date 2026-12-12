@@ -84,6 +84,8 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
   const velocity = new THREE.Vector2();
   const desiredVelocity = new THREE.Vector2();
   const velocityChange = new THREE.Vector2();
+  const slide=new THREE.Vector2();
+  let slideFloor=0;
   // A repeated downward sweep against an almost coplanar box can return
   // zero *horizontal* motion. Only ignore the tread already underfoot,
   // while the entire proposed path stays on its flat top. Edges, other
@@ -165,6 +167,11 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
           velocityChange.subVectors(desiredVelocity, velocity).clampLength(0, acceleration * fixedStep);
           velocity.add(velocityChange);
         } else velocity.copy(desiredVelocity);
+        // Keep the tangent free and clear the failed landing at a walking pace.
+        if(grounded||position.y<slideFloor)slide.set(0,0);
+        if(slide.lengthSq()){
+          velocity.addScaledVector(slide,Math.max(0,1-velocity.dot(slide)));
+        }
         let launch=false,dy=0;
         if(preparing){
           // A downward support probe also avoids Rapier's degenerate zero-
@@ -217,7 +224,25 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
             // Remove the controller's sub-millimetre support nudge on the
             // infinite pavement only; never snap an airborne body or prop top.
             if(Math.abs(nextY-groundCentre)<.0002)nextY=groundCentre;
-          }else airTime+=fixedStep;
+          }else{
+            // The capsule can balance on a rounded corner outside the flat
+            // support. If the sweep blocked most of the fall, keep only the
+            // descent that actually happened. Otherwise gravity builds up
+            // for seconds and Rapier redirects it sideways on stick release.
+            if(dy<0&&delta.y>dy*.5){
+              verticalVelocity=Math.min(0,delta.y/fixedStep);
+              for(let i=0;i<controller.numComputedCollisions();i++){
+                const n=controller.computedCollision(i)?.normal1;
+                if(!n||n.y<.08||n.y>.9985)continue;
+                // Apply the next correction through the ordinary collision
+                // sweep. Upright walls and flat floors need no outward slide.
+                slide.set(n.x,n.z).normalize();
+                slideFloor=position.y-.19;
+                break;
+              }
+            }
+            airTime+=fixedStep;
+          }
         }else grounded=false;
         body.setNextKinematicTranslation({ x: p.x + delta.x, y: nextY, z: p.z + delta.z });
         world.step();
@@ -267,6 +292,7 @@ export interface PlayerController {
   renderPosition: THREE.Vector3;
   readonly heading: number;
   readonly speed:number;
+  readonly intent:Readonly<{x:number;z:number}>;
   readonly phase:number;
   readonly grounded:boolean;
   readonly facing:number;
@@ -323,6 +349,7 @@ export async function createPlayer(
   let firstFrame = true;
   let aimHeight = 0,ledgeLift=0;
   let visualSpeed = 0;
+  let intent={x:0,z:0};
   let turnVelocity = 0;
   let partner:{x:number;z:number}|undefined;
   const bodyMotion:AvatarMotion={footing,travelX:0,travelZ:0,lookAhead:0,acceleration:0,turnRate:0,grounded:true,verticalVelocity:0,preparation:0,airTime:0,heightAboveGround:0};
@@ -369,6 +396,7 @@ export async function createPlayer(
     renderPosition,
     get heading() { return input.yaw; },
     get speed(){return visualSpeed;},
+    get intent(){return intent;},
     get phase(){return avatar.phase;},
     get grounded(){return motor.grounded;},
     get facing(){return avatar.root.rotation.y;},
@@ -381,6 +409,7 @@ export async function createPlayer(
       dt = Math.min(0.1, Math.max(0, dt));
       const move = input.getMove();
       const velocity = movementVector(move.x, move.forward, input.yaw, move.run ? 4.6 : 1.7);
+      intent=velocity;
       const yaw=avatar.root.rotation.y;
       const steering=enabled&&Math.hypot(velocity.x,velocity.z)>.15;
       let wish=steering?headingError(yaw,velocity.x,velocity.z):0;
@@ -534,7 +563,7 @@ export async function createPlayer(
       input.resetView();
       avatar.root.position.copy(renderPosition);
       faceRiver(place);
-      visualSpeed = turnVelocity = 0;
+      visualSpeed = turnVelocity = 0;intent={x:0,z:0};
       avatar.reset();
       firstFrame = true;
     },

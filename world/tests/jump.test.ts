@@ -145,3 +145,30 @@ test('one late press launches only after contact and never survives an interrupt
     }
   }finally{motor.dispose();}
 });
+
+test('early jumps release the rounded lip without storing a backward launch',async()=>{
+  const first:CollisionBox={center:[23.8,.2,-57],half:[1.25,.2,2.8],tread:true};
+  const stair:CollisionBox={center:[21.3,.4,-57],half:[1.25,.4,2.8],tread:true};
+  const motor=await createMotor([first,stair],true);
+  try{
+    for(const [x,speed,delay] of [[25.76,.68,6],[25.76,.425,24],[26.55,1.7,6],[28,4.6,6],[23.34,.85,5]]){
+      for(const release of [58,65,180,360]){
+        motor.reset({x,z:-57});
+        for(let t=0;t<24;t++)motor.update(1/60,0,0);
+        let touched=-1,backward=0,fall=0;
+        for(let t=0;t<release+65;t++){
+          if(t===delay)motor.requestJump();
+          const before=motor.position.x;
+          motor.update(1/60,t<release?-speed:0,0);
+          if(t>delay+20&&motor.grounded&&touched===-1)touched=t-delay;
+          backward=Math.max(backward,(motor.position.x-before)*60);
+          fall=Math.min(fall,motor.verticalVelocity);
+        }
+        const details=JSON.stringify({x,speed,delay,release,touched,backward,fall});
+        assert.ok(motor.grounded&&touched>45&&touched<90,details);
+        assert.ok(fall>-5&&backward<2.2,details);
+        assert.ok(motor.jump(),'the next jump must work after landing');
+      }
+    }
+  }finally{motor.dispose();}
+});

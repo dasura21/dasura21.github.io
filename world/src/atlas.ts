@@ -8,7 +8,7 @@ export const PLACES:Place[]=[
   {title:'West Market',detail:'Night market',x:-116,z:-.14,yaw:1.55},
   {title:'Chicago',detail:'Payload drone',exhibit:'drone',x:-21.87,z:5.76,yaw:-.046,pitch:-.114},
   {title:'LaSalle',detail:'About David',exhibit:'vision',x:1.45,z:-1.3,yaw:-.054,pitch:-.108},
-  {title:'River Steps',detail:'Kinetic garden',x:28,z:-57.4,yaw:1.57},
+  {title:'River Steps',detail:'Kinetic garden',x:28,z:-57,yaw:Math.PI/2},
   {title:'Jackson',detail:'DasuraGo',exhibit:'transit',x:45.1,z:2.71,yaw:-.13,pitch:-.127},
   {title:'State–Lake',detail:'Research lab',exhibit:'research',x:59.32,z:4.32,yaw:-.045,pitch:-.1},
   {title:'Launch Harbor',detail:'Starship lookout',x:158.1,z:-7.02,yaw:-1.26,pitch:-.24},

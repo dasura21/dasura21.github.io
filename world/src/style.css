@@ -111,7 +111,11 @@ h1 img{width:100%;display:block}
 #assignment:hover{border-color:var(--gold)}
 #waypoint{position:absolute;top:0;left:0;display:grid;justify-items:center;gap:4px;will-change:transform}
 #waypoint svg{color:#25170a;fill:var(--gold);height:30px;width:30px;filter:drop-shadow(0 2px 4px #0006)}
-#waypoint.turn svg{fill:var(--ice)}
+#waypoint.turn svg,.takeoff #waypoint svg{fill:var(--ice)}
+#waypoint b,.takeoff #waypoint span,.takeoff #waypoint.turn::before{display:none}
+.takeoff #waypoint b{display:flex;gap:6px;align-items:center;padding:4px 8px;border-radius:6px;background:var(--ice);color:var(--ink);font-size:12px;box-shadow:0 2px 7px #0005}
+#waypoint kbd{background:#fff6;border-color:#0003}
+.takeoff #jump{color:var(--ink);background:var(--ice);border-color:white;box-shadow:0 0 18px #83e8ea77}
 #waypoint.turn::before{content:'Turn';border-radius:4px;background:#07202ad9;padding:2px 7px;color:#8bf5fb;font-size:11px;font-weight:650}
 #waypoint svg path:first-child{stroke:white;stroke-width:1}
 #waypoint span,#map-north{background:#07111bbb;padding:2px 5px;border-radius:4px;color:white;font:650 11px/1.4 Space,system-ui,sans-serif}
@@ -358,6 +362,7 @@ body:has(#interaction:not([hidden])) #diagnostics{bottom:178px}
   .mode-status{top:auto;bottom:23%;max-width:calc(100vw - 40px);width:max-content;font-size:12px}
   #radar,.touch #radar{width:88px;bottom:calc(var(--bottom) + 191px)}
   .touch #joystick{bottom:calc(var(--bottom) + 56px);left:var(--left)}
+  .touch .mode-status{bottom:calc(var(--bottom) + 82px);left:calc(50% + 16px);max-width:calc(100vw - var(--left) - var(--right) - 185px);padding:8px 9px;line-height:1.3}
   .touch.flying #radar{width:78px;bottom:calc(var(--bottom) + 174px)}
   .touch #run{bottom:calc(var(--bottom) + 53px)}
   .touch #jump{bottom:calc(var(--bottom) + 122px)}
@@ -395,7 +400,7 @@ body:has(#interaction:not([hidden])) #diagnostics{bottom:178px}
   #interaction{bottom:auto;top:calc(var(--top) + 49px);width:auto;max-width:38vw;padding:4px;gap:4px;flex-wrap:wrap;justify-content:end}
   #interaction-name{display:none}
   #interact,#stand-play{font-size:12px;padding:5px 9px;min-height:34px}
-  .mode-status{top:calc(var(--top) + 48px);bottom:auto;max-width:40%;font-size:12px}
+  .mode-status,.touch .mode-status{top:calc(var(--top) + 48px);left:50%;bottom:auto;max-width:40%;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{transition-duration:0s!important;animation:none!important}

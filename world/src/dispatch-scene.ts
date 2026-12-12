@@ -1,7 +1,7 @@
 import type {Sightline} from './sightline.ts';
 import * as THREE from 'three';
 import {createGarden} from './garden.ts';
-import { BRIDGE_NODES, CENTER_RADIUS, JOBS, PORTS, RELAY, TERRACES, trayExtension, TRAY_REACH, TRAY_OUT, type Dispatch, type Point } from './missions.ts';
+import { BRIDGE_NODES, CENTER_RADIUS, JOBS, PORTS, RELAY, TERRACES, trayExtension, TRAY_REACH, TRAY_OUT, type Dispatch, type Point, type TakeoffGuide } from './missions.ts';
 import {GATE_HALF_WIDTH,START} from './relay.ts';
 import { cluster, TAU } from './scenery.ts';
 
@@ -58,7 +58,7 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch,sightline?
   const {add,glow,strut}=activity;
   const cargo=new THREE.Vector3(),pivot=new THREE.Object3D();
   let lightProgress=orders.done('bridge')?1:0;
-  return (time:number,dt:number,storm:number,eye:Point,aircraft:THREE.Vector3,flying:boolean,reduced:boolean,shot?:'bridge'|'garden'|'skyline')=>{
+  return (time:number,dt:number,storm:number,eye:Point,aircraft:THREE.Vector3,flying:boolean,reduced:boolean,shot?:'bridge'|'garden'|'skyline',takeoff?:TakeoffGuide)=>{
     const t=reduced?0:time;
     activity.clear();
     const transfer=orders.carrying?1-orders.fraction:orders.fraction;
@@ -143,6 +143,17 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch,sightline?
         }
       }
       if(nearGarden){
+        if(takeoff){
+          // Leave the previous scoring circle clear, even from a side view.
+          const {x,y,z,ready}=takeoff;
+          const hue=ready?mint:honey;
+          for(const side of [-1,1]){
+            for(const corner of [-1,1]){
+              add('light',hue,x,y,z+side*.99+corner*.135,.34,.015,.06,0,-corner*.95);
+            }
+            if(ready)glow(hue,x,y,z+side*.99,.62,.24,.67);
+          }
+        }
         for(const [i,{x,y,z}] of TERRACES.entries()){
           const active=job==='steps'&&orders.step===i+1;
           const cleared=orders.petals*TERRACES.length>i;

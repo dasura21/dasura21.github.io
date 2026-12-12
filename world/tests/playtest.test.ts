@@ -107,6 +107,10 @@ test('next mission respects cargo on board and nearest stop respects the river',
   }
   assert.deepEqual(CREW.map(bot=>nearestStop(bot.point).title),['LaSalle','River Steps','Chicago']);
   assert.equal(nearestStop(BRIDGE_NODES[1]).title,'River Steps');
+  const steps=nearestStop(CREW[1].point),trip=new Dispatch();
+  trip.select('steps');
+  assert.ok(trip.canAct({...steps,y:.03}),'the map should land within greeting distance of Sol');
+  assert.equal(steps.z,TERRACES[0].z);
 });
 
 test('the sprint clock waits for movement, counts swept lines between the posts and supports a missed-gate recovery',()=>{

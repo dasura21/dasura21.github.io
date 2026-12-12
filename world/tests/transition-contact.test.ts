@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import * as THREE from 'three';
 import {createMotor, createPlayer} from '../src/player.ts';
-import {Dispatch,CREW} from '../src/missions.ts';
+import {Dispatch,CREW,takeoffGuide} from '../src/missions.ts';
 import {createWorld} from '../src/world.ts';
 import {loadCharacter} from './load-character.ts';
 
@@ -366,6 +366,45 @@ test('four identical walking jumps score the same contacts at 15–120 Hz',async
       const values=[...contacts,job.bestCenters];
       if(!baseline)baseline=values;
       assert.deepEqual(values,baseline,hz+' Hz must score the same touchdown as 60 Hz');
+    }
+  }finally{player.dispose();}
+});
+
+test('the takeoff cue guides a walking player to all four centers and ignores other heights',async t=>{
+  (await createMotor([])).dispose();
+  const scene=new THREE.Scene(),world=createWorld(scene),root=await loadCharacter();
+  const {key,surface}=testInput(t);
+  const player=await createPlayer(scene,new THREE.PerspectiveCamera(),world.colliders,[],surface,surface,surface,root);
+  player.setEnabled(true);
+  const edge={x:25.97,y:.03,z:-57};
+  assert.equal(takeoffGuide(1,edge,1.7)?.ready,false);
+  assert.equal(takeoffGuide(1,edge,4.6)?.ready,true);
+  assert.equal(takeoffGuide(1,{...edge,z:-56},4.6)?.ready,false);
+  assert.equal(takeoffGuide(2,edge,4.6),undefined);
+  assert.equal(takeoffGuide(0,edge,1.7),undefined);
+  const blocked={...edge,x:25.355};
+  for(const fraction of [.2,.25]){
+    assert.equal(takeoffGuide(1,blocked,0,1.7*fraction)?.push,true);
+    assert.equal(takeoffGuide(1,blocked,0,1.7*fraction)?.ready,false);
+  }
+  assert.equal(takeoffGuide(1,blocked,0,1.7)?.ready,true);
+  assert.equal(takeoffGuide(1,blocked,.6,-.6)?.ready,false);
+  let now=0;
+  try{
+    for(const hz of [15,20,30,60,90,120]){
+      const job=new Dispatch();
+      job.select('steps');job.act(CREW[1].point);player.reset(job.checkpoint!);
+      for(let j=0;j<hz*.4;j++)player.update(1/hz,now+=1/hz);
+      key('KeyW');
+      let tapped=0;
+      const score=job.walk.bind(job);
+      for(let i=0;i<8*hz&&job.job;i++){
+        const cue=player.grounded&&takeoffGuide(job.step,player.position,player.speed,-player.intent.x);
+        if(cue&&cue.ready&&job.step!==tapped){tapped=job.step;player.jump();}
+        player.update(1/hz,now+=1/hz,score);
+      }
+      key('KeyW',false);
+      assert.equal(job.bestCenters,4,'walking on cue at '+hz+' Hz, last jump '+tapped);
     }
   }finally{player.dispose();}
 });

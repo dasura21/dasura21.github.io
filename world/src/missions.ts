@@ -12,8 +12,27 @@ export const CREW = [
   {name:'Pip', point:site(-33,1), paint:0x9ece66},
 ] as const;
 export const BRIDGE_NODES = [site(26.8,-9.36),site(35,-50.82)];
-export const CENTER_RADIUS=.64;
+export const CENTER_RADIUS=.66;
 export const TERRACES = [site(23.8,-57,.4),site(21.3,-57,.8),site(18.8,-57,1.2),site(16.3,-57,1.6)];
+export type TakeoffGuide=Point & {ready:boolean;push:boolean};
+
+/** The strip is a timing hint. Score still comes solely from the landing.
+ * A running approach needs more room for the same knee bend before launch. */
+export function takeoffGuide(step:number,p:Point,speed:number,approach=speed):TakeoffGuide|undefined{
+  const goal=TERRACES[step-1];
+  if(!goal||Math.abs(p.y-(goal.y-.4))>.06||Math.abs(p.z-goal.z)>1.75)return;
+  const lip=goal.x+1.25,gap=p.x-lip;
+  if(gap<0||gap>4.5)return;
+  // A partial thumbstick moves less during the windup and needs a
+  // later cue. Keep a visible strip if the player stops against the riser.
+  const lead=Math.min(.80+.27*MathUtils.smoothstep(speed,1.7,4.2),Math.max(.345,.65*speed));
+  // A fully deflected stick can register zero ground speed at the curb.
+  // Use requested forward speed to distinguish that from a tentative push.
+  const push=approach>.01&&approach<.45;
+  const ready=!push&&approach>=0&&gap<=lead&&(speed>.2||gap<.4)&&Math.abs(p.z-goal.z)<=CENTER_RADIUS;
+  return {x:lip+lead,y:goal.y-.4+.05,z:goal.z,ready,push};
+}
+
 export const JOBS = [
   {id:'bridge',kind:'foot',title:'Light the river',description:'Meet Ada and bring both ends of Wabash Bridge back online.'},
   {id:'steps',kind:'foot',title:'A higher calling',description:'Climb the River Steps for Sol. Land in the gold circles for a perfect bloom.'},

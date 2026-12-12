@@ -47,7 +47,7 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
       const side=dest.x<0?-1:1;
       dest.applyMatrix4(camera.projectionMatrix);
       const off=behind||Math.abs(dest.x)>.88||Math.abs(dest.y)>.83;
-      const margin=turning?48:32;
+      const margin=pin.parentElement?.classList.contains('takeoff')?82:turning?48:32;
       const x=behind?(side>0?innerWidth-margin:margin):MathUtils.clamp((.5+dest.x*.5)*innerWidth,margin,innerWidth-margin);
       const top=innerHeight<460?innerHeight*.38:Math.min(innerHeight*.32,190);
       const y=behind?innerHeight*.47:MathUtils.clamp((.5-.5*dest.y)*innerHeight,top,innerHeight*.66);
