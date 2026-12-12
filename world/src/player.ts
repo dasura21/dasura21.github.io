@@ -35,6 +35,7 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
   world.createCollider(new RAPIER.ColliderDesc(new RAPIER.HalfSpace({x:0,y:1,z:0})).setTranslation(0,spawn[1]+.015,0));
   let activeBoxes: CollisionBox[] | undefined;
   let environmentColliders: Rapier.Collider[] = [];
+  const treads:{box:CollisionBox;collider:Rapier.Collider}[]=[];
   let dynamicColliders:{box:CollisionBox;collider:Rapier.Collider;translation:{x:number;y:number;z:number}}[]=[];
   const syncDynamicColliders=()=>{
     let changed=false;
@@ -50,9 +51,10 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
   const setColliders = (boxes: CollisionBox[]) => {
     if (boxes === activeBoxes) return;
     for (const collider of environmentColliders) world.removeCollider(collider, false);
-    dynamicColliders=[];
+    dynamicColliders=[];treads.length=0;
     environmentColliders=boxes.map(box=>{
       const collider=world.createCollider(RAPIER.ColliderDesc.cuboid(...box.half).setTranslation(...box.center));
+      if(box.tread)treads.push({box,collider});
       if(box.dynamic)dynamicColliders.push({box,collider,translation:{x:box.center[0],y:box.center[1],z:box.center[2]}});
       return collider;
     });
@@ -81,6 +83,18 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
   const velocity = new THREE.Vector2();
   const desiredVelocity = new THREE.Vector2();
   const velocityChange = new THREE.Vector2();
+  // A repeated downward sweep against an almost coplanar box can return
+  // zero *horizontal* motion. Only ignore the tread already underfoot,
+  // while the entire proposed path stays on its flat top. Edges, other
+  // risers, moving traffic and ceilings still go through Rapier.
+  function treadUnderfoot(dx:number,dz:number){
+    for(const {box:{center:[x,y,z],half:[w,h,d]},collider:base} of treads){
+      if(Math.abs(position.y-y-h-.015)>.002)continue;
+      if(Math.max(Math.abs(position.x-x),Math.abs(position.x+dx-x))>w-.08)continue;
+      if(Math.max(Math.abs(position.z-z),Math.abs(position.z+dz-z))<=d-.08)return base;
+    }
+  }
+  const atRest={x:0,y:0,z:0};
   let grounded=true,verticalVelocity=0,airTime=0,preparing=false,preparationElapsed=0,groundHeight=position.y;
   const stop = () => {
     velocity.set(0, 0);
@@ -95,9 +109,14 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
     setColliders,
     stop,
     get grounded(){return grounded;},
-    get verticalVelocity(){return verticalVelocity;},
-    get airTime(){return airTime;},
-    get preparation(){return preparing?jumpPreparation(preparationElapsed):0;},
+    // Align the jump pose with the interpolated root rather than
+    // alternating two identical arm/ankle poses on faster displays.
+    get verticalVelocity(){return verticalVelocity+GRAVITY*Math.min(airTime,fixedStep-accumulator);},
+    get airTime(){return Math.max(0,airTime+accumulator-fixedStep);},
+    get preparation(){
+      return preparing||(!grounded&&airTime===0&&verticalVelocity>0)
+        ?jumpPreparation(preparationElapsed+accumulator-fixedStep):0;
+    },
     get heightAboveGround(){return Math.max(0,renderPosition.y-groundHeight);},
     jump(){if(!grounded||preparing)return false;preparing=true;preparationElapsed=0;return true;},
     update(dt: number, velocityX: number, velocityZ: number) {
@@ -128,15 +147,31 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
           dy=verticalVelocity*fixedStep-.5*GRAVITY*fixedStep**2;
           verticalVelocity-=GRAVITY*fixedStep;
         }
-        controller.computeColliderMovement(collider, { x: velocity.x * fixedStep, y: dy, z: velocity.y * fixedStep });
-        const delta = controller.computedMovement();
+        const dx=velocity.x*fixedStep,dz=velocity.y*fixedStep;
+        const support=grounded&&dy<=0?treadUnderfoot(dx,dz):undefined;
+        let delta=atRest;
+        if(!support||Math.abs(dx)+Math.abs(dz)>1e-7){
+          controller.computeColliderMovement(collider,{x:dx,y:support?0:dy,z:dz},undefined,undefined,
+            support?other=>other.handle!==support.handle:undefined);
+          delta=controller.computedMovement();
+        }
         // Do not accumulate speed into a wall while the capsule is blocked.
         if (smoothMovement) velocity.set(delta.x / fixedStep, delta.z / fixedStep);
         const p = body.translation();
-        let nextY=Math.max(groundCentre,p.y+delta.y);
+        let nextY=support?p.y:Math.max(groundCentre,p.y+delta.y);
         if(!launch){
           if(dy>0&&delta.y<dy-1e-5)verticalVelocity=0; // Head/ceiling contact.
-          grounded=dy<=0&&(controller.computedGrounded()||nextY<=groundCentre+1e-6);
+          grounded=dy<=0&&(!!support||controller.computedGrounded()||nextY<=groundCentre+1e-6);
+          // Rapier's predictive contact can flag a landing while the
+          // capsule is still several centimetres above the riser. Continue
+          // falling until the flat top actually supports the sole.
+          if(grounded&&!support&&dy<0&&nextY>groundCentre+.1){
+            for(const {box:{center:[x,y,z],half:[w,h,d]}} of treads){
+              if(Math.abs(p.x+delta.x-x)>w||Math.abs(p.z+delta.z-z)>d)continue;
+              const gap=nextY-capsuleCentre-y-h-.015;
+              if(gap>.002&&gap<.08)grounded=false;
+            }
+          }
           if(grounded){
             verticalVelocity=0;airTime=0;
             // Remove the controller's sub-millimetre support nudge on the

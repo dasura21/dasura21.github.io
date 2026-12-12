@@ -189,3 +189,18 @@ test('Canyon run clears production towers, taxis and tracks using digital thrott
     assert.ok(loaded.replay(10,probe)!==undefined);
   }
 });
+
+test('a boosted descent over the Jackson Cybertruck stops on the flight floor without a sideways jump',()=>{
+  const w=createWorld(new Scene(),assets);
+  for(const mass of [0,1])for(const hz of [10,30,60,120]){
+    const f=new SurveyFlight(w.airspace);
+    f.connect(c);f.position.set(38.05,6,3);
+    w.update(66,.01,new Vector3(),0,f.position);
+    for(let i=0;i<hz;i++){
+      f.update(c,1/hz,{...still,climb:-1,run:true},0,.22,{mass});
+      assert.ok(Math.hypot(f.position.x-38.05,f.position.z-3)<.001,'drifted during vertical descent');
+    }
+    assert.ok(Math.abs(f.position.y-w.airspace.floor(38.05,3,!!mass))<.001);
+    assert.ok(Math.abs(f.verticalSpeed)<.001);
+  }
+});

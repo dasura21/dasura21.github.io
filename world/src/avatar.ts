@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {gaitParameters,footPath,softMinimum,ease,WALK_DUTY,RUN_DUTY,WALK_STRIDE,RUN_STRIDE} from './gait.ts';
 
+import {GRAVITY} from './jump.ts';
 import type {Footing} from './footing.ts';
 export interface Pivot {start:number;angle:number;steps:number;progress:number;}
 export interface AvatarMotion { pivot?:Pivot;footing?:Footing; travelX?:number;travelZ?:number;acceleration:number;turnRate:number;stepRate?:number;lookAhead?:number;grounded?:boolean;verticalVelocity?:number;preparation?:number;airTime?:number;heightAboveGround?:number}
@@ -148,14 +149,16 @@ export function createAvatar(template: THREE.Group) {
   const yawRotation=new THREE.Quaternion(),pitchRotation=new THREE.Quaternion();
   const yAxis=new THREE.Vector3(0,1,0),xAxis=new THREE.Vector3(1,0,0);
   const feet=Array.from({length:2},()=>({lateral:0,z:0,height:0,pitch:0,yaw:0}));
-  const settleFrom=Array.from({length:2},()=>({lateral:0,z:0,height:0,pitch:0,yaw:0}));
+  const settleFrom=feet.map(foot=>({...foot}));
+  const takeoff=feet.map(foot=>({...foot}));
+  let launchPhase=0,landingShift=0,jumping=false;
   const resumeFrom=Array.from({length:2},()=>({pitch:0})),resumeWorld=[new THREE.Vector3(),new THREE.Vector3()];
   const resumeLocal=new THREE.Vector3();let resumeAge=1,poseReady=false;
   let needsSettle=false,settling=false,settleTime=0,stopTime=0,firstSettleLeg=0;
   let wasGrounded=true,fallSpeed=0,landingTime=1,landingImpact=0;
   let gestureTime=2,leadLeg=0;
   const reset=()=>{
-    gestureTime=2;
+    gestureTime=2;jumping=false;
     correctiveLift.fill(0);releaseAge.fill(1);earlyRelease.fill(false);locked.fill(false);phase=gait=lean=turnLean=gaze=runBlend=0;previousTime=undefined;
     stepScale=1;needsSettle=settling=false;settleTime=stopTime=0;wasGrounded=true;fallSpeed=0;landingTime=1;
     previousRoot.copy(root.position);travelHeading.set(0,0);
@@ -187,7 +190,7 @@ export function createAvatar(template: THREE.Group) {
       if(root.position.distanceToSquared(previousRoot)>1){locked.fill(false);releaseAge.fill(1);earlyRelease.fill(false);needsSettle=settling=false;}
       previousRoot.copy(root.position);
       const grounded=motion?.grounded!==false,moved=Math.max(0,traveledDistance??speed*dt);
-      const moving=speed>.06||moved>1e-5;
+      const moving=speed>.06||moved>Math.max(1e-5,dt*.012);
       if(moving&&grounded&&poseReady&&(settling||!needsSettle)){
         resumeAge=0;locked.fill(false);releaseAge.fill(1);earlyRelease.fill(false);
         const support=(i:number)=>{const foot=feet[i],c=Math.cos(foot.pitch),s=Math.sin(foot.pitch);return foot.height-(.006+.079*c+.048*s+Math.hypot(.020*c,.124*s));};
@@ -208,7 +211,23 @@ export function createAvatar(template: THREE.Group) {
         }
       }
       resumeAge=Math.min(1,resumeAge+dt);const resumeBlend=ease(resumeAge/.20);
-      if(!grounded&&wasGrounded)leadLeg=feet[0].z>feet[1].z?0:1;
+      const velocity=motion?.verticalVelocity??0;
+      const age=motion?.airTime??0;
+      if(!grounded&&wasGrounded){
+        jumping=velocity>0;
+        leadLeg=feet[0].z>feet[1].z?0:1;
+        launchPhase=phase;
+        // Set up a heel plant with the leading leg, even when the last
+        // running frame before takeoff was a flight phase.
+        landingShift=THREE.MathUtils.euclideanModulo(leadLeg*.5+.028-phase+.5,1)-.5;
+        for(let i=0;i<2;i++){
+          const from=Object.assign(takeoff[i],feet[i]);
+          from.z+=pelvis.position.z;
+          from.lateral+=pelvis.position.x-pelvisSide;
+          const c=Math.cos(from.pitch),s=Math.sin(from.pitch);
+          from.height=Math.max(0,from.height-(.006+.079*c+.048*s+Math.hypot(.020*c,.124*s)));
+        }
+      }
       if(grounded&&!wasGrounded){landingTime=0;landingImpact=THREE.MathUtils.clamp(fallSpeed*.025,.04,.12);}
       else landingTime+=dt;
       fallSpeed=grounded?0:Math.max(fallSpeed,-(motion?.verticalVelocity??0));wasGrounded=grounded;
@@ -253,6 +272,7 @@ export function createAvatar(template: THREE.Group) {
       const brakeDemand=Math.min(1,Math.max(0,-(motion?.acceleration??0))/5);
       stepScale=THREE.MathUtils.damp(stepScale,1-.50*Math.max(turnDemand,brakeDemand),20,dt);
       if(grounded)phase=(phase+Math.hypot(moved/(stride*stepScale),Math.abs(motion?.stepRate??motion?.turnRate??0)*dt*.378))%1;
+      else if(jumping)phase=(1+launchPhase+landingShift*ease((age-.07)/.31))%1;
       // Carry the body forward instead of leaving an upright torso behind the
       // stride. Foot targets below compensate for this pelvis translation.
       pelvis.position.z=pelvisForward+THREE.MathUtils.lerp(.018,.055,running)*gait;
@@ -276,7 +296,13 @@ export function createAvatar(template: THREE.Group) {
       let height=pelvisHeight-.002+THREE.MathUtils.lerp(walkY,runY,running)*gait
         +Math.sin(time*1.8)*(1-gait)*.0007-(motion?.preparation??0)*.075-landing;
       const desiredHeight=height;
-      const air=grounded?0:ease((motion?.airTime??0)/.10)*ease((motion?.heightAboveGround??.5)/.34);
+      // Release the arms before the shoes. Estimate impact from rendered
+      // clearance so a late physics tick cannot collapse the entire tuck.
+      const gap=Math.max(0,motion?.heightAboveGround??.5);
+      const remaining=(Math.sqrt(velocity*velocity+2*GRAVITY*gap)+velocity)/GRAVITY;
+      const air=grounded?0:ease(age/.16)*ease(remaining/.245);
+      const armAir=grounded?0:ease(age/.23)*ease(remaining/.36);
+      const liftBlend=grounded?1:ease(age/.18);
       for (let i = 0; i < 2; i++) {
         const cycle = (phase + i * .5) % 1;
         const path=footPath(cycle,duty,stride*stepScale,running);
@@ -298,6 +324,8 @@ export function createAvatar(template: THREE.Group) {
         const blend=ease(u);
         if(settling)pitch=THREE.MathUtils.lerp(settle.pitch,0,blend);
         pitch=THREE.MathUtils.lerp(pitch,i===leadLeg?.095:.29+.20*gait,air);
+        const from=takeoff[i];
+        if(liftBlend<1)pitch=THREE.MathUtils.lerp(from.pitch,pitch,liftBlend);
         if(pivot)pitch=0;
         const c = Math.cos(pitch), s = Math.sin(pitch);
         const support = Math.hypot(.020 * c, .124 * s);
@@ -375,6 +403,14 @@ export function createAvatar(template: THREE.Group) {
           foot.lateral=THREE.MathUtils.lerp(resumeLocal.x-hips[i].position.x-(pelvis.position.x-pelvisSide),foot.lateral,resumeBlend);
           foot.height=Math.max(ankleHeight,THREE.MathUtils.lerp(resumeLocal.y,foot.height,resumeBlend));
         }
+        if(liftBlend<1){
+          // A shoe primed against a riser keeps its actual takeoff pose
+          // until visible lift, then follows the knee into the tuck.
+          foot.z=THREE.MathUtils.lerp(from.z-pelvis.position.z,foot.z,liftBlend);
+          foot.lateral=THREE.MathUtils.lerp(from.lateral-pelvis.position.x+pelvisSide,foot.lateral,liftBlend);
+          foot.height=THREE.MathUtils.lerp(ankleHeight+from.height,foot.height,liftBlend);
+          foot.yaw=THREE.MathUtils.lerp(from.yaw,foot.yaw,liftBlend);
+        }
         if(pivot){
           const {start,angle,steps}=pivot;
           const swing=i===swingLeg;
@@ -394,7 +430,8 @@ export function createAvatar(template: THREE.Group) {
           0,foot.z+pelvis.position.z+Math.cos(foot.yaw)*soleZ).applyAxisAngle(yAxis,root.rotation.y).add(root.position);
         if(motion?.footing){
           const x=localContact.x,z0=localContact.z;
-          motion.footing.adjust(localContact,root.position);
+          const rise=motion.footing.adjust(localContact,root.position,foot.height-ankleHeight,velocity>0);
+          foot.height=Math.max(foot.height,ankleHeight+rise);
           const dx=localContact.x-x,dz=localContact.z-z0;
           const c=Math.cos(root.rotation.y),s=Math.sin(root.rotation.y);
           foot.lateral+=dx*c-dz*s;
@@ -446,7 +483,7 @@ export function createAvatar(template: THREE.Group) {
         // Arms oppose the legs with relaxed elbow flexion, rather than copying
         // the IK hip offset (which pulled both arms behind the body).
         const armPhase=(phase+i*.5)*Math.PI*2+Math.PI/2-.16;
-        shoulders[i].rotation.x = Math.sin(armPhase)*THREE.MathUtils.lerp(.28,.65,running)*gait-.05*(1-gait)-air*.25;
+        shoulders[i].rotation.x = Math.sin(armPhase)*THREE.MathUtils.lerp(.28,.65,running)*gait-.05*(1-gait)-armAir*.25;
         shoulders[i].rotation.z = (i === 0 ? -1 : 1) * gait * (.014 + .032 * (1 + Math.sin(armPhase)));
         elbows[i].rotation.x = -.18-gait*(.15+running*.86-.14*Math.sin(armPhase-.24));
       }
@@ -467,16 +504,16 @@ export function createAvatar(template: THREE.Group) {
         const sign=side===0?-1:1;
         const swing=Math.sin((phase+side*.5)*Math.PI*2+Math.PI/2-.16);
         shoulders[side].rotation.y=sign*gait*(.045+.12*running)*(1-swing)*.5-turnLean*.75;
-        shoulders[side].rotation.z+=sign*(-.025*idle+.009*breathe+.05*air);
+        shoulders[side].rotation.z+=sign*(-.025*idle+.009*breathe+.05*armAir);
         shoulders[side].rotation.x+=idle*(.167+.058*sign)+.028*restShift;
         // Sweep back while loading the jump. As the leading knee drives
         // up, the opposite arm swings forward and the trailing elbow opens.
         const lead=side===leadLeg;
         shoulders[side].rotation.x+=(motion?.preparation??0)*.42;
         shoulders[side].rotation.x=THREE.MathUtils.lerp(shoulders[side].rotation.x,
-          lead?.38+.14*gait:-.68-.37*gait,air);
-        elbows[side].rotation.x-=(.14+.056*sign)*idle+.09*air;
-        elbows[side].rotation.x=THREE.MathUtils.lerp(elbows[side].rotation.x,lead?-.83:-1.18,air);
+          lead?.38+.14*gait:-.68-.37*gait,armAir);
+        elbows[side].rotation.x-=(.14+.056*sign)*idle+.09*armAir;
+        elbows[side].rotation.x=THREE.MathUtils.lerp(elbows[side].rotation.x,lead?-.83:-1.18,armAir);
         wrists[side].rotation.set(.128*idle-.084*gait*swing+.079*running,sign*(.16+.13*gait+.12*running),sign*(.049+.017*breathe-.059*running));
 
       }

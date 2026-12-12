@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import type {CollisionBox} from '../src/contracts.ts';
 import {createMotor} from '../src/player.ts';
 import {createAvatar} from '../src/avatar.ts';
 import {loadCharacter} from './load-character.ts';
@@ -86,4 +87,32 @@ test('jump pose extends before landing, keeps skinned shoes above pavement and f
     assert.ok(avatar.root.getObjectByName('Pelvis')!.position.y>.96,'landing left a crouched pose');
     assert.equal(sampleJump(PREPARATION_TIME/2).preparation,1);
   }finally{avatar.dispose();}
+});
+
+test('a flat tread holds speed, blocks the next riser and releases at the edge',async()=>{
+  const box:CollisionBox={center:[23.8,.2,-57],half:[1.25,.2,2.8],tread:true};
+  const motor=await createMotor([box],true);
+  try{
+    for(const z of [-56.87,-57,-57.25])for(const x of [25.3551,25.5,25.76,26,26.2]){
+      motor.reset({x,z});motor.jump();
+      let steady=0;
+      for(let i=0;i<88;i++){
+        const old=motor.position.x;
+        motor.update(1/60,-1.7,0);
+        if(i>58&&motor.position.x<24.9){
+          steady++;
+          const speed=(old-motor.position.x)*60;
+          assert.ok(Math.abs(speed-1.7)<.002,`stalled at x=${old} with speed ${speed}`);
+          assert.ok(motor.grounded&&Math.abs(motor.position.y-.415)<.003);
+        }
+      }
+      assert.ok(steady>14);
+    }
+    motor.setColliders([box,{center:[21.3,.4,-57],half:[1.25,.4,2.8],tread:true}]);
+    motor.reset({x:25.5,z:-57});motor.jump();
+    for(let i=0;i<120;i++)motor.update(1/60,i<59?-4.6:0,0);
+    assert.ok(Math.abs(motor.position.x-22.855)<.002&&Math.abs(motor.position.y-.415)<.003);
+    for(let i=0;i<150;i++)motor.update(1/60,1.7,0);
+    assert.ok(motor.grounded&&motor.position.y<.031,'leaving the tread should release its support');
+  }finally{motor.dispose();}
 });

@@ -154,7 +154,11 @@ export class Airspace{
   }
   resolve(p:Vector3,v:Vector3,loaded=false,dt=0){
     const under=loaded?LOADED:DEPTH;
-    let touched=false;
+    // A low roof can be entirely below the flight floor. Resolve the
+    // floor first, or the roof may eject a descending pilot sideways.
+    const floor=this.floor(p.x,p.z,loaded);
+    let touched=p.y<floor;
+    if(touched){p.y=floor;v.y=Math.max(0,v.y);}
     if(p.y>AIRSPACE.max-21&&dt>0){
       // Above the tower the lead stage may be rising beneath an aircraft
       // already at maximum altitude. Peel away before it can trap the pilot.

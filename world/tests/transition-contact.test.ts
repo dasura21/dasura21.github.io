@@ -189,3 +189,81 @@ test('landings release tuck before contact and the skinned shoes clear the next 
     for(const [key,value] of originals)if(value)Object.defineProperty(globalThis,key,value);else Reflect.deleteProperty(globalThis,key);
   }
 });
+
+test('the loaded rig keeps a planted launch, prepares for touchdown, and clears the wood lip',async()=>{
+  (await createMotor([])).dispose();
+  const scene=new THREE.Scene(),world=createWorld(scene);
+  const originals=['window','document','Element'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)] as const);
+  const keyboard=new EventTarget(),surface=new InputSurface() as unknown as HTMLCanvasElement;
+  Object.assign(globalThis,{window:keyboard,document:new EventTarget(),Element:InputSurface});
+  const key=(code:string)=>keyboard.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{code}));
+  const root=await loadCharacter();
+  const player=await createPlayer(scene,new THREE.PerspectiveCamera(58,1.8),world.colliders,[],surface,surface,surface,root);
+  try{
+    const sole=root.getObjectByName('Common__Rubber_sole') as THREE.SkinnedMesh;
+    const pt=new THREE.Vector3(),local=new THREE.Matrix4();
+    const joints=['Wrist_R','Wrist_L','Ankle_R','Ankle_L','Pelvis'].map(n=>root.getObjectByName(n)!);
+    const last=joints.map(()=>new THREE.Vector3());
+    let t=0;
+    const frame=(hz:number)=>{
+      player.update(1/hz,t+=1/hz);root.updateMatrixWorld(true);local.copy(root.matrixWorld).invert();
+      return joints.map((b,i)=>{
+        pt.setFromMatrixPosition(b.matrixWorld).applyMatrix4(local);
+        const speed=pt.distanceTo(last[i])*hz;last[i].copy(pt);return speed;
+      });
+    };
+    const lowest=(edge=Infinity)=>{
+      sole.skeleton.update();let y=Infinity;
+      for(let i=0;i<sole.geometry.attributes.position.count;i++){
+        sole.getVertexPosition(i,pt).applyMatrix4(sole.matrixWorld);
+        if(pt.x<edge)y=Math.min(y,pt.y);
+      }
+      return y;
+    };
+    player.setEnabled(true);
+    for(const hz of [60,120]){
+      for(const run of [false,true]){
+        player.reset({x:5,z:-7.74,yaw:-Math.PI/2});
+        for(let i=0;i<.5*hz;i++)frame(hz);
+        key('KeyW');if(run)key('ShiftLeft');
+        for(let i=0;i<1.8*hz;i++)frame(hz);
+        assert.ok(player.grounded);player.jump();
+        let airborne=false,landed=-1,contact=-1;
+        for(let i=0;i<1.25*hz;i++){
+          const [a,b]=frame(hz);
+          if(!player.grounded)airborne=true;
+          else if(airborne&&landed<0)landed=i;
+          if(i>.83*hz&&i<1.06*hz)assert.ok(Math.max(a,b)<5,'wrist snapped on landing');
+          if(landed>=0&&contact<0&&lowest()<.0035)contact=i;
+        }
+        assert.ok(landed>0&&contact>=landed&&contact-landed<=hz/60,`no supporting foot after landing, hz=${hz}, run=${run}, landed=${landed}, contact=${contact}, position=${player.position.toArray()}`);
+      }
+      player.reset({x:25.76,z:-57,yaw:Math.PI/2});
+      for(let i=0;i<.45*hz;i++)frame(hz);
+      key('KeyW');key('ShiftLeft');
+      for(let i=0;i<1.8*hz;i++)frame(hz);
+      for(let n=1;n<=4;n++){
+        assert.ok(player.grounded);player.jump();
+        let landing=0;
+        for(let i=0;i<Math.round(89*hz/60);i++){
+          if(i>.5*hz&&player.grounded&&!landing)landing=player.position.y;
+          const [,,a,b,hips]=frame(hz);
+          if(i/hz>.115&&i/hz<.183)assert.ok(Math.max(a,b)<3.5&&hips<3,'lost takeoff stance');
+        }
+        assert.ok(Math.abs(landing-.4*n-.015)<.003,`missed terrace ${n} at ${hz} Hz, landed at ${landing}`);
+      }
+      for(const x of [21.3,21.33,21.39]){
+        player.reset({x,z:-57,yaw:Math.PI/2});
+        for(let i=0;i<hz*.2;i++)frame(hz);
+        key('KeyW');assert.ok(player.grounded);player.jump();
+        for(let i=0;i<1.15*hz;i++){
+          frame(hz);
+          if(i/hz>.75)assert.ok(lowest(20.03)>1.223,'toe sank into the third terrace');
+        }
+      }
+    }
+  }finally{
+    player.dispose();
+    for(const [key,value] of originals)if(value)Object.defineProperty(globalThis,key,value);else Reflect.deleteProperty(globalThis,key);
+  }
+});

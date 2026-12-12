@@ -25,16 +25,28 @@ export class Footing {
   }
   // Keep the shoe pivot one toe length outside the next riser. Shorten
   // the reaching foot along its path; avoid lifting a whole leg up the wall.
-  adjust(p:Vector3,root:Vector3){
+  adjust(p:Vector3,root:Vector3,lift:number,rising:boolean){
+    let rise=0;
     for(const {center:[x,y,z],half:[w,h,d]} of this.stairs){
-      if(root.y>=y+h+.015||Math.abs(p.x-x)>w+.235||Math.abs(p.z-z)>d+.235)continue;
+      if(root.y>=y+h+(rising?.24:.08)||Math.abs(p.x-x)>w+.235||Math.abs(p.z-z)>d+.235)continue;
       const dx=root.x-x,dz=root.z-z;
+      if(Math.abs(dx)<=w&&Math.abs(dz)<=d)continue;
       const alongX=Math.abs(dx)-w>Math.abs(dz)-d;
       const key=alongX?'x':'z',sign=Math.sign(alongX?dx:dz);
       const gap=sign*(p[key]-(alongX?x:z))-(alongX?w:d);
       if(gap>=.235)continue;
       const stop=.185+.05*Math.exp((gap-.235)/.05);
-      p[key]+=sign*(stop-gap)*(1-MathUtils.smoothstep(root.y,y+h-.06,y+h+.015));
+      // As a foot clears the lip, transfer from horizontal standoff to
+      // vertical support. The rounded capsule can catch the edge while
+      // the ankle is still below the visible wood cap.
+      const clearance=root.y+lift-y-h;
+      const over=rising?MathUtils.smoothstep(clearance,.012,.24):MathUtils.smoothstep(clearance,-.14,.08);
+      p[key]+=sign*(stop-gap)*(1-over);
+      if(!rising&&clearance>-.14){
+        const approach=1-MathUtils.smoothstep(gap,.155,.235);
+        rise=Math.max(rise,(y+h+.035-root.y)*MathUtils.smoothstep(clearance,-.14,-.07)*approach);
+      }
     }
+    return rise;
   }
 }
