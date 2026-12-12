@@ -28,6 +28,26 @@ export function sampleRail(route:RailRoute,distance:number,out=new THREE.Vector3
   return {position:out,tangent};
 }
 
+/** The render mesh and the flight collision index must use the same piers. */
+export function railSupports(line:RailRoute) {
+  const supports:THREE.Vector3[]=[];
+  const position=new THREE.Vector3(),tangent=new THREE.Vector3();
+  for(let d=0;d<railLength(line);d+=24){
+    sampleRail(line,d,position,tangent);
+    if(position.z>=-12||position.z<=-48||(position.x>23&&position.x<39))continue;
+    // Upper guideway piers must not cut through a lower line's clear tube.
+    const crossesLower=RAIL_LINES.some(lower=>{
+      if(lower.height>=line.height)return false;
+      const dx=position.x-lower.centerX,dz=position.z-lower.centerZ;
+      const c=Math.cos(lower.rotation),s=Math.sin(lower.rotation);
+      const x=dx*c-dz*s,z=dx*s+dz*c;
+      return Math.abs(Math.hypot(x-THREE.MathUtils.clamp(x,-lower.halfStraight,lower.halfStraight),z)-lower.radius)<TUNNEL_RADIUS+1.2;
+    });
+    if(!crossesLower)supports.push(position.clone());
+  }
+  return supports;
+}
+
 export function createTransit(scene:THREE.Scene,assets:WorldAssets){
   const root=new THREE.Group();root.name='Blue, Pink and Red elevated rail loops';scene.add(root);
   const deckMaterial=new THREE.MeshStandardMaterial({color:0x899394,roughness:.75,metalness:.2});
@@ -88,23 +108,7 @@ export function createTransit(scene:THREE.Scene,assets:WorldAssets){
       transform.position.copy(position);transform.position.y+=1.45;transform.quaternion.setFromUnitVectors(zAxis,tangent);transform.scale.set(1,1,1);transform.updateMatrix();hoops.setMatrixAt(i,transform.matrix);
     }
     hoops.instanceMatrix.needsUpdate=true;hoops.computeBoundingSphere();root.add(hoops);
-    // Supports only in blocked river water. No pillars through walkways,
-    // buildings, or the existing x=25..37 bridge corridor.
-    const supports:THREE.Vector3[]=[];
-    for(let d=0;d<railLength(route);d+=24){
-      sampleRail(route,d,position,tangent);
-      if(position.z< -12&&position.z> -48&&!(position.x>23&&position.x<39)){
-        // Upper guideway piers must not cut through a lower line's clear tube.
-        const crossesLower=RAIL_LINES.some(lower=>{
-          if(lower.height>=line.height)return false;
-          const dx=position.x-lower.centerX,dz=position.z-lower.centerZ;
-          const c=Math.cos(lower.rotation),s=Math.sin(lower.rotation);
-          const x=dx*c-dz*s,z=dx*s+dz*c;
-          return Math.abs(Math.hypot(x-THREE.MathUtils.clamp(x,-lower.halfStraight,lower.halfStraight),z)-lower.radius)<TUNNEL_RADIUS+1.2;
-        });
-        if(!crossesLower)supports.push(position.clone());
-      }
-    }
+    const supports=railSupports(line);
     const piers=new THREE.InstancedMesh(cylinder,pierMaterial,supports.length);
     piers.name=`${line.name} guideway piers`;
     supports.forEach((p,i)=>{
@@ -177,7 +181,9 @@ export function createTransit(scene:THREE.Scene,assets:WorldAssets){
       for(const light of runningLights)light.emissiveIntensity=3+blend*4;
       for(const light of guideLights)light.emissiveIntensity=.43+blend*3.91;
     },
-    update(time:number,_dt:number,_player:THREE.Vector3){
+    update(time:number,_dt:number,view:THREE.Vector3){
+      root.visible=Math.abs(view.x)<720;
+      if(!root.visible)return;
     for(let lineIndex=0;lineIndex<tracks.length;lineIndex++){
       const {route,line}=tracks[lineIndex];
       for(let car=0;car<3;car++){

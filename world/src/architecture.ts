@@ -6,6 +6,10 @@ export interface BuildingSpec { x:number; z:number; w:number; d:number; h:number
 const CAPACITY=144;
 
 
+/** Shared with prop placement and the stepped flight envelope. */
+export const terraceHeight=(kind:BuildingKind,h:number)=>
+  kind==='Glass'?h*68/72:kind==='Brick'?h*33/36:h*42/48;
+
 /** Blender prototypes share atlas textures and material batches across the whole district. */
 export function createArchitecture(scene:THREE.Scene,template:THREE.Group){
   template.updateMatrixWorld(true);

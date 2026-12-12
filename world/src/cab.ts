@@ -85,8 +85,11 @@ export class CabRide {
       const ideal=Math.max(4.35,limit);
       this.boom=this.boom?Math.min(ideal,this.boom+(ideal-this.boom)*(1-Math.exp(-4*dt))):ideal;
       const rise=portrait?.62:0;
-      camera.position.set(x-d*this.boom,3.15+rise+(reduced?0:this.speed*.034),lane+d*(portrait?.56:1.31));
-      camera.lookAt(x+d*1.7,1.55+rise*.42,lane);
+      // When the next vehicle closes up, look down over the passenger car.
+      // Re-centering avoids losing the rear corners on a narrow phone.
+      const snug=Math.max(0,Math.min(1,(6.8-this.boom)/2));
+      camera.position.set(x-d*this.boom,3.15+rise+2*snug+(reduced?0:this.speed*.034),lane+d*(portrait?.56:1.31)*(1-snug));
+      camera.lookAt(x+d*1.7*(1-snug),.83+(.72+rise*.42)*(1-snug),lane);
     }
     return this.dwell>.5;
   }

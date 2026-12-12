@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 // Distant city blocks frame the view from the drone. One instanced mesh covers
 // both banks. Only the columns outside the view recycle as the player travels.
-export function createOuterSkyline(parent:THREE.Object3D){
+export function createOuterSkyline(parent:THREE.Object3D,setBounds?:(blocks:THREE.InstancedMesh)=>void){
   const columns=27,rows=8,spacing=52;
   const material=new THREE.MeshStandardMaterial({color:0x798687,roughness:.77});
   const storm={value:0};
@@ -43,5 +43,6 @@ export function createOuterSkyline(parent:THREE.Object3D){
       tone.setRGB(.64+.31*n,.65+.28*k,.64+.25*k);blocks.setColorAt(j,tone);
     }
     blocks.instanceMatrix.needsUpdate=true;blocks.instanceColor!.needsUpdate=true;blocks.computeBoundingSphere();
+    setBounds?.(blocks);
   };
 }

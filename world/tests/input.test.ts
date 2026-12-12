@@ -7,6 +7,7 @@ import { PlayerInput } from '../src/input.ts';
 class Surface extends EventTarget {
   style = { touchAction: '', transform: '' };
   captures = new Set<number>();
+  classList={add:(_name:string)=>{},remove:(_name:string)=>{}};
   focusCount = 0;
   closest() { return null; }
   focus() { this.focusCount++; }
@@ -71,6 +72,24 @@ test('simultaneous move/look pointers remain independent and cancellation stops 
     space('keydown');assert.equal(jumps,2,'menu input queued a jump');
     input.setEnabled(true);
     assert.equal(input.getMove().forward, 0, 'opening a menu left a held key active');
+    const up=new Surface(),down=new Surface();
+    input.bindAltitude(up as unknown as HTMLElement,down as unknown as HTMLElement);
+    pointer(joystick,'pointerdown',6,50,6);pointer(canvas,'pointerdown',7,140,90);
+    pointer(down,'pointerdown',8,0,0);pointer(canvas,'pointermove',7,95,100);
+    assert.equal(input.getMove().climb,-1);
+    assert.equal(input.getMove().forward,1);
+    pointer(up,'pointerdown',9,0,0);
+    assert.equal(input.getMove().climb,0);
+    pointer(down,'pointercancel',8,0,0);
+    assert.equal(input.getMove().climb,1);
+    windowTarget.dispatchEvent(new Event('blur'));
+    assert.equal(up.captures.size+joystick.captures.size+canvas.captures.size,0);
+    assert.equal(input.getMove().climb,0);
+    space('keydown');assert.equal(input.getMove().climb,1);space('keyup');
+    windowTarget.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{code:'KeyQ'}));
+    assert.equal(input.getMove().climb,-1);
+    input.setEnabled(false);input.setEnabled(true);
+    assert.equal(input.getMove().climb,0);
     input.dispose();
     pointer(joystick, 'pointerdown', 5, 50, 10);
     assert.equal(input.getMove().forward, 0, 'disposed input retained event handlers');

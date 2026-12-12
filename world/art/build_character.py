@@ -128,9 +128,17 @@ def blend(a,b,z,width=.08):
         t=max(0,min(1,(p.z-z)/width+.5));return {a:t,b:1-t}
     return f
 
+def eased(low,high,value):
+    t=max(0,min(1,(value-low)/(high-low)))
+    return t*t*(3-2*t)
+
 def limb_weights(side,arm_limb=False):
     def f(p):
         if arm_limb:
+            if p.z>1.403:
+                # Anchor the sleeve head to the shoulder seam through a wave.
+                spine=.83*eased(1.403,1.466,p.z)
+                return {'Spine':spine,f'Shoulder_{side}':1-spine}
             if p.z<1.03:return {f'Elbow_{side}':1}
             t=max(0,min(1,(p.z-1.16)/.13+.5));return {f'Shoulder_{side}':t,f'Elbow_{side}':1-t}
         if p.z<.22:
@@ -215,7 +223,7 @@ def anatomy(p):
     x*=1+.052*jaw+.036*math.exp(-((z-1.652)/.027)**2)
     # A relaxed upper lid over blue-grey eyes and wider cheekbones.
     orbit=math.exp(-((abs(x)-.032)/.020)**4-((z-1.692)/.013)**2)*min(1,front*1.85)
-    z+=orbit*(-(z-1.692)*.255+.00117*(abs(x)-.032)/.015-.00015)
+    z+=orbit*(-(z-1.692)*.060+.00117*(abs(x)-.032)/.015-.00015)
     # A shallow brow shelf casts a natural lid shadow, with slight asymmetry.
     y-=.0024*math.exp(-((abs(x)-.031)/.026)**4-((z-1.707)/.008)**2)*front
     z+=.00064*math.tanh(x*80)*math.exp(-((z-1.694)/.041)**2)*front
@@ -224,7 +232,8 @@ def anatomy(p):
     # Neutral, fuller lips and gently lifted corners replace the template frown.
     mouth=math.exp(-((z-1.614)/.010)**2)*front
     corner=min(1,abs(x)/.026)
-    z+=.0049*mouth*corner*corner
+    bow=math.exp(-((abs(x)-.008)/.005)**2)-.57*math.exp(-(x/.004)**2)
+    z+=.0049*mouth*corner*corner+.00128*bow*mouth*eased(1.613,1.621,z)
     y-=.0015*mouth*(1-corner*.45)
     # Carry the lower jaw forward until it breaks into the throat.
     chin=math.exp(-((z-1.587)/.014)**2)*front
@@ -244,6 +253,13 @@ def anatomy(p):
     # forward offset gives the head a neutral profile over the shoulders.
     ht=max(0,min(1,(z-1.546)/.078))
     y-=ht*ht*(3-2*ht)*.009
+    # The rear centreline flows up from the collar without the template's
+    # pronounced second bulge below the ears. Leave jaw and ear folds intact.
+    if 1.545<z<1.65 and y>0:
+        u=(z-1.545)/.1
+        nape=.044+.031*u*u
+        rear=eased(.012,.045,y)*(1-eased(1.629,1.65,z))
+        y-=(y-nape)*rear*eased(nape-.002,nape+.004,y)
     return (x,y,z)
 converted=[anatomy(p) for p in raw]
 selected=[f for f in groups['body'] if all(converted[i][2]>1.485 for i in f)]
@@ -270,9 +286,9 @@ for side in [-1,1]:
     # break up the edge without the former drawn-on raised eyebrow tube.
     for i in range(58):
         u=i/57;x=side*(.015+u*.041);z=ez+.0113+.0041*math.sin(u*math.pi*.87)-.0029*u+random.uniform(-.00097,.00097)
-        length=random.uniform(.0027,.0056)*(1-u*.51);y=surface(x,z)-.0006
+        length=random.uniform(.0027,.0056)*(1-u*.61);y=surface(x,z)-.0006
         sweep=side*(.0007+.0027*u)
-        curve('Brow strand',[(x,y,z-.0012),(x+sweep*.45,y-.0004,z+length*.55),(x+sweep,y-.0002,z+length)],.00040,hair,fixed('Head'),3)
+        curve('Brow strand',[(x,y,z-.0012),(x+sweep*.45,y-.0004,z+length*.55),(x+sweep,y-.0002,z+length)],.00043*(1-.46*u*u),hair,fixed('Head'),3)
 
 # Opaque close-cut scalp under the crown cards. Strand cards alone exposed the
 # skin in browser lighting, making a dense short haircut read as thinning hair.
@@ -383,7 +399,7 @@ for i in range(390):
 
 # Garments have shaped shoulder/chest/waist volumes and small folds where fabric
 # gathers at elbows, cuffs and waist. Each garment becomes one skinned mesh.
-torso=[(.94,.164,.091,0),(.956,.176,.10,0),(.982,.179,.105,0),(1.02,.177,.103,0),(1.08,.179,.108,0),(1.16,.189,.116,0),(1.25,.205,.121,0),(1.34,.224,.119,0),(1.41,.228,.110,0),(1.465,.204,.091,0),(1.49,.145,.066,0),(1.505,.068,.047,0)]
+torso=[(.94,.164,.091,0),(.956,.176,.10,0),(.982,.179,.105,0),(1.02,.177,.103,0),(1.08,.179,.108,0),(1.16,.189,.116,0),(1.25,.205,.121,0),(1.34,.224,.119,0),(1.41,.228,.110,0),(1.447,.223,.100,0),(1.465,.206,.092,0),(1.49,.145,.070,0),(1.505,.068,.047,0)]
 for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(True,shell,shelltrim,'Outfit_Shell',.006)]:
     start=len(meshes)
     jacket=loft('Tailored jacket',[(z,w+extra,d+extra,y) for z,w,d,y in torso],mat,blend('Spine','Pelvis',1.14,.28),32,fold=.0025 if not weather else .0035)
@@ -505,7 +521,7 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
         curve('Pocket flap',edge,.0024,teal,fixed('Spine'),5)
     for side,x in [('R',-.205),('L',.205)]:
         # Arm centres vary continuously down the jacket sleeve.
-        sleeve=[(.952,.038,.039,0),(.964,.047,.049,0),(.982,.046,.048,0),(1.00,.053,.054,0),(1.07,.058,.057,0),(1.13,.059,.055,-.003),(1.16,.066,.06,.006),(1.19,.059,.053,0),(1.215,.064,.058,0),(1.28,.067,.063,0),(1.37,.064,.060,0),(1.42,.062,.057,0),(1.45,.042,.042,0),(1.47,.006,.008,0)]
+        sleeve=[(.952,.038,.039,0),(.964,.047,.049,0),(.982,.046,.048,0),(1.00,.053,.054,0),(1.07,.058,.057,0),(1.13,.060,.056,-.001),(1.16,.062,.058,.0025),(1.19,.061,.056,.001),(1.215,.063,.058,0),(1.28,.067,.063,0),(1.37,.064,.060,0),(1.42,.062,.057,0),(1.45,.042,.042,0),(1.47,.006,.008,0)]
         o=loft('Sleeve',[(z,w+extra,d+extra,y) for z,w,d,y in sleeve],mat,limb_weights(side,True),22,centre_x=x,fold=.0036)
         for v in o.data.vertices:
             a,b,c=v.co
@@ -514,7 +530,7 @@ for weather,mat,trim,prefix,extra in [(False,fleece,teal,'Outfit_Fleece',0),(Tru
             fold_wave=math.sin(118*c+48*b+35*abs(a))
             v.co.x+=math.copysign((1.46-c)*.132,x)+(a-x)*(.068*fold_wave*(elbow+cuff))
             v.co.y+=.0036*math.sin(89*c+56*a)*(elbow+cuff)
-            v.co.z+=.009*fold_wave*(elbow+cuff)
+            v.co.z+=.006*fold_wave*(elbow+cuff)-.008*eased(1.443,1.47,c)
         loft('Cuff',[(.92,.036+extra,.036+extra,0),(.926,.043+extra,.044+extra,0),(.956,.045+extra,.047+extra,0),(.961,.041+extra,.042+extra,0)],shell if weather else trim,fixed(f'Elbow_{side}'),20,centre_x=math.copysign(.275,x))
     if weather:
         # Open hood wraps behind the face and broadens into the shoulder yoke.
@@ -654,7 +670,9 @@ for j in range(size):
         color=[.725+variation,.499+variation,.41+variation]
         blush=math.exp(-((abs(x)-.047)/.025)**2-((z-1.662)/.022)**2)*front
         lip_z=1.614+.0036*min(1,abs(x)/.026)**2
-        mouth=math.exp(-(x/.027)**6-((z-lip_z)/.0075)**4)*front
+        bow=math.exp(-((abs(x)-.007)/.0047)**2)-.58*math.exp(-(x/.004)**2)
+        half=.0073*(1-.27*eased(.007,.025,abs(x)))+.0016*bow*eased(lip_z,lip_z+.004,z)
+        mouth=math.exp(-(x/.027)**6-((z-lip_z)/half)**4)*front
         nose=math.exp(-(x/.014)**2-((z-1.657)/.018)**2)*front
         stubble=math.exp(-((z-1.591)/.022)**2)*(.25+.75*min(1,abs(x)/.035))*front
         socket=math.exp(-((abs(x)-.034)/.019)**2-((z-1.685)/.008)**2)*front
@@ -683,8 +701,8 @@ for o in meshes:
             else:uv.data[li].uv=(.04+(co.x%.02),.35+(co.z%.2))
     attr=o.data.color_attributes.new(name='Complexion',type='FLOAT_COLOR',domain='POINT')
     for vertex in o.data.vertices:
-        x,y,z=vertex.co;front=max(0,min(1,(-y-.015)/.09));line=1.636+.101*front-.011*max(0,y/.09)
-        fade=max(0,min(1,(z-line)/.055));fade=fade*fade*(3-2*fade)
+        x,y,z=vertex.co;front=max(0,min(1,(-y-.015)/.09));line=1.629+.108*front-.012*max(0,y/.09)+.006*math.sin(x*35)**2
+        fade=max(0,min(1,(z-line)/.069));fade=fade*fade*(3-2*fade)
         if abs(x)>.078 and z<1.73:fade=0
         # Thin root colour rather than a separate opaque cap, softened into fade.
         crown=max(0,min(1,(z-1.76)/.03))

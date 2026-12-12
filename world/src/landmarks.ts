@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type {AirGrid} from './airspace.ts';
 import {reflectInRiver} from './river-layer.ts';
 import {cluster,TAU} from './scenery.ts';
 
@@ -6,7 +7,7 @@ import {cluster,TAU} from './scenery.ts';
  * Three distinctive North Michigan Avenue profiles, adapted to this
  * compressed map. All stonework, clocks and bracing share six batches.
  */
-export function createLandmarks(parent:THREE.Object3D){
+export function createLandmarks(parent:THREE.Object3D,grid?:AirGrid){
   const group=new THREE.Group();group.name='Michigan Avenue · terra cotta, Gothic and steel';parent.add(group);
   const kit=cluster(group,'North Bank · tracery and structure',{block:1780,light:355,rod:150,ring:25,glow:35});
   const {add,strut,glow}=kit;
@@ -153,6 +154,20 @@ export function createLandmarks(parent:THREE.Object3D){
   skin.computeVertexNormals();
   const volume=new THREE.Mesh(skin,curtain);
   volume.position.set(-47,0,-132);volume.name='875 North Michigan · taper';reflectInRiver(volume);group.add(volume);
+  // Replace the full-height diagonal bounds with narrow slices following the taper.
+  // The roof aerials remain individual solids and the other landmarks keep their instances.
+  if(grid){
+    volume.userData.flightInstanceLimit=0;
+    for(const kind of ['block','light'] as const){
+      const batch=kit.batches.get(kind)!;
+      batch.userData.flightInstanceLimit=batch.count;
+    }
+    const n=24;
+    for(let i=0;i<n;i++){
+      grid.box(-47,(i+.5)*139/n,-132,31.15-13*i/n,139/n,27.15-13*i/n);
+    }
+    grid.box(-47,139.3,-132,18.35,1.52,14.38);
+  }
   for(let j=0;j<4;j++){
     const m=frame(-47,0,-132,j*TAU/4);
     const front=(t:number)=>(j%2?15:13)-6.5*t;

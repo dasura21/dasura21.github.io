@@ -82,4 +82,5 @@ export function createSpaceport(island:THREE.Group){
   }
   deck.flush();
   deck.batches.forEach(m=>m.castShadow=false);
+  return deck.group;
 }

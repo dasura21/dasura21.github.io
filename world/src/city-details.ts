@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type {BuildingSpec} from './architecture.ts';
+import {terraceHeight,type BuildingSpec} from './architecture.ts';
 import {cluster, randomSource} from './scenery.ts';
 
 /** Service roof silhouettes stay put across changes to the facade LOD. Only
@@ -19,7 +19,7 @@ export function createRoofscape(parent:THREE.Object3D){
       const choice=rng();
       const side=rng()>.5?-1:1;
       const glass=kind==='Glass',brick=kind==='Brick';
-      const top=glass?h*68/72:brick?h*33/36:h*42/48;
+      const top=terraceHeight(kind,h);
       const tint=glass?0x7acbec:brick?0xff8967:0xffd9a0;
       // Thin coping on the main terrace, standing off the coarse facade.
       for(const s of [-1,1]){

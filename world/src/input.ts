@@ -1,4 +1,4 @@
-export interface MoveInput { x: number; forward: number; run: boolean }
+export interface MoveInput { x: number; forward: number; run: boolean; climb?: number }
 
 /** A unit-length input prevents diagonal or joystick movement from running faster. */
 export function normalizeMove(x: number, forward: number): { x: number; forward: number } {
@@ -14,6 +14,7 @@ export function movementVector(x: number, forward: number, yaw: number, speed: n
   };
 }
 
+const heightKeys=new Set(['KeyQ','PageDown','PageUp']);
 const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ShiftRight','Space']);
 
 export class PlayerInput {
@@ -24,6 +25,8 @@ export class PlayerInput {
   pitch = 0.12;
   private enabled = false;
   private keys = new Set<string>();
+  private airborne=false;
+  private readonly heightPointers=new Map<number,{button:HTMLElement;sign:number}>();
   private movement = { x: 0, forward: 0 };
   private run = false;
   private sensitivity = 1;
@@ -59,12 +62,43 @@ export class PlayerInput {
     canvas.addEventListener('contextmenu', this.contextMenu, options);
   }
 
+  /** A third, independent touch can control height while steering and looking. */
+  bindAltitude(up:HTMLElement,down:HTMLElement){
+    this.airborne=true;
+    const options={signal:this.abort.signal};
+    for(const button of [up,down]){
+      button.style.touchAction='none';
+      button.addEventListener('pointerdown',event=>{
+        if(!this.enabled||event.button!==0)return;
+        event.preventDefault();
+        this.canvas.focus({preventScroll:true});
+        this.heightPointers.set(event.pointerId,{button,sign:button===up?1:-1});
+        button.setPointerCapture(event.pointerId);
+        button.classList.add('held');
+      },options);
+      const end=(event:PointerEvent)=>this.releaseAltitude(event.pointerId);
+      button.addEventListener('pointerup',end,options);
+      button.addEventListener('pointercancel',end,options);
+      button.addEventListener('lostpointercapture',end,options);
+      button.addEventListener('contextmenu',this.contextMenu,options);
+    }
+  }
+  private releaseAltitude(pointerId:number){
+    const capture=this.heightPointers.get(pointerId);
+    if(!capture)return;
+    this.heightPointers.delete(pointerId);
+    const button=capture.button;
+    if(button.hasPointerCapture(pointerId))button.releasePointerCapture(pointerId);
+    for(const remaining of this.heightPointers.values())if(remaining.button===button)return;
+    button.classList.remove('held');
+  }
+
   private editingTarget(target: EventTarget | null) {
     return target instanceof Element && Boolean(target.closest('input, textarea, select, button, a, [contenteditable="true"], [role="dialog"]'));
   }
 
   private onKeyDown = (event: KeyboardEvent) => {
-    if (!this.enabled || this.editingTarget(event.target) || !movementKeys.has(event.code)) return;
+    if (!this.enabled || this.editingTarget(event.target) || !(movementKeys.has(event.code)||this.airborne&&heightKeys.has(event.code))) return;
     event.preventDefault();
     if(event.code==='Space'&&!event.repeat&&!this.keys.has('Space'))this.onJump?.();
     this.keys.add(event.code);
@@ -131,6 +165,7 @@ export class PlayerInput {
   clear = () => {
     this.onInterrupt?.();
     this.keys.clear();
+    for(const id of this.heightPointers.keys())this.releaseAltitude(id);
     this.movement = { x: 0, forward: 0 };
     this.run = false;
     const move = this.movePointer;
@@ -149,7 +184,15 @@ export class PlayerInput {
     if (!this.enabled) return { x: 0, forward: 0, run: false };
     const x = this.movement.x + Number(this.keys.has('KeyD') || this.keys.has('ArrowRight')) - Number(this.keys.has('KeyA') || this.keys.has('ArrowLeft'));
     const forward = this.movement.forward + Number(this.keys.has('KeyW') || this.keys.has('ArrowUp')) - Number(this.keys.has('KeyS') || this.keys.has('ArrowDown'));
-    return { ...normalizeMove(x, forward), run: this.run || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') };
+    const move:MoveInput={ ...normalizeMove(x, forward), run: this.run || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') };
+    if(this.airborne){
+      let up=this.keys.has('Space')||this.keys.has('PageUp'),down=this.keys.has('KeyQ')||this.keys.has('PageDown');
+      for(const {sign} of this.heightPointers.values()){
+        if(sign>0)up=true;else down=true;
+      }
+      move.climb=Number(up)-Number(down);
+    }
+    return move;
   }
   dispose() { this.clear(); this.abort.abort(); }
 }

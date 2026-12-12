@@ -169,7 +169,7 @@ export function createRiver(scene:THREE.Scene){
     setReducedMotion(value:boolean){reduced=value;},
     update(elapsed:number,storm:number,player:THREE.Vector3){
       time=elapsed;
-      taxis.update(elapsed,storm,reduced);
+      taxis.update(elapsed,storm,reduced,player.x);
       const x=Math.round(player.x/132)*132;
       if(river.position.x!==x){river.position.x=x;dirty=true;}
       waterMaterial.uniforms.time.value=reduced?0:time;

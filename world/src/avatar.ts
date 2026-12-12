@@ -26,13 +26,20 @@ function tailor(m:THREE.MeshStandardMaterial,storm:{value:number}){
         float height=1.-vMapUv.y;
         vec3 fuzz=fract(vRestBody*vec3(392.3,622.7,387.5));
         float grain=fract(dot(fuzz,fuzz.yzx+2.67)*21.87)-.5;
-        float blend=smoothstep(.05,.55,height+.034*grain);
-        vec3 stubble=mix(vec3(.439,.199,.132),vec3(.16,.091,.047),smoothstep(.06,.32,height));
+        float blend=smoothstep(.025,.52,height+.064*grain+.042*cos(68.*vRestBody.x));
+        vec3 stubble=mix(vec3(.42,.205,.134),vec3(.335,.18,.099),smoothstep(.02,.48,height));
         diffuseColor.rgb=mix(stubble,diffuseColor.rgb*.87,blend)*(1.+.08*grain);
       }
     `);
     else if(hair)shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       diffuseColor.rgb*=mix(vec3(.75,.74,.76),vec3(.88,.87,.88),smoothstep(1.78,1.856,vRestBody.y));
+    `);
+    // Card normals are combed out from the crown on both faces. Reversing
+    // them on the backs of double-sided strands produces black peppering.
+    if(hair&&!fade)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+      #ifdef DOUBLE_SIDED
+        normal *= faceDirection;
+      #endif
     `);
     if(cloth)shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 q=vRestBody;

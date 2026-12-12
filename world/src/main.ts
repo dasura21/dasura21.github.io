@@ -151,7 +151,7 @@ async function start(){
   $('stand-play').addEventListener('click',()=>{playback.toggle();canvas.focus({preventScroll:true});});
   $('load-status').textContent='Preparing David and the walking controls';
   controller=await createPlayer(scene,camera,withCrew(),world.cameraObstacles,canvas,$('joystick'),$('stick'),assets.character);
-  const flight = new SurveyFlight();
+  const flight = new SurveyFlight(world.airspace);
   if(missions.departure)flight.position.copy(missions.departure);
   const survey = new RiverSurvey(), beacon = createSurveyBeacon();
   scene.add(beacon.mesh);
@@ -166,7 +166,7 @@ async function start(){
 
   function surveyControls(){
     const button=$('survey-route');
-    button.textContent=trial.active?'Face gate':surveying?'End survey':'Start survey';
+    button.textContent=trial.active?'Face gate':missions.dock?'Face pad':surveying?'End survey':'Start survey';
     label('sky-trial',trial.active?'End time trial':'Time trial');
     pressed('sky-trial',trial.active);
     $('sky-trial').hidden=surveying||!!missions.carrying||missions.busy;
@@ -176,6 +176,7 @@ async function start(){
   }
   $('survey-route').addEventListener('click',()=>{
     if(trial.target){aimAt(trial.target);return;}
+    if(missions.dock){aimAt(missions.dock.point);return;}
     surveying=!surveying;
     if(surveying&&missions.job?.kind==='air'&&!missions.select(null)){
       surveying=false;announce(missions.nextMessage()!);return;
@@ -202,6 +203,7 @@ async function start(){
   };
   $('sky-trial').addEventListener('click',toggleTrial);
   const flightInput = new PlayerInput(canvas, $('joystick'), $('stick'));
+  flightInput.bindAltitude($('climb'),$('descend'));
   flightInput.setSensitivity(prefs.sensitivity);
   controller.setSensitivity(prefs.sensitivity);
   controller.setEnabled(false);
@@ -212,7 +214,7 @@ async function start(){
     world.refreshReflection();
     if(ready&&playing&&paused()&&!document.hidden&&!contextLost&&!exhibitDialog.open){
       const eye=flight.active?flight.position:riding()?camera.position:controller.position;
-      world.update(time,0,cab.active?cab.passenger:controller.position,railTime,eye);
+      world.update(time,0,cab.active?cab.passenger:controller.position,railTime,eye,surveyAircraft.position);
       atmosphere.update(0,time,eye,audio.lightning);
       updateCrew(time,0,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
       lens.render(atmosphere.blend);
@@ -270,6 +272,7 @@ async function start(){
     $('interaction').hidden=true;
     label('run',flight.active?'Boost':'Run');label('run-hint',flight.active?'Boost':'Run');
     label('move-hint',flight.active?'Fly':'Walk');
+    $('joystick').setAttribute('aria-label',flight.active?'Drag to fly':'Drag to walk');
     label('rail-name',cab.active?(cab.direction>0?'Eastbound':'Westbound'):harbor.active?'Starship':cruise.active?(cruise.index?'East basin':'West basin'):rail.line.name);
     label('rail-switch',cab.active?'Switch cabs':harbor.active?'Exit view':cruise.active?'Change basin':'Change line');
     label('rail-camera',cab.active?(cab.hood?'Chase view':'Hood view'):harbor.active?(harbor.wide?'Follow view':'Wide view'):cruise.active?(cruise.deck?'Chase view':'Deck view'):(rail.facingTrain?'Cab view':'Train view'));
@@ -300,7 +303,9 @@ async function start(){
   };
   const toggleFlight=()=>{
     if(!playing||paused())return;
-    setFlight(!flight.active);
+    if(setFlight(!flight.active)&&flight.active){
+      announce(document.body.classList.contains('touch')?'Hold ↑ or ↓ to fly higher or lower':'Hold Space to climb · Q to descend · R for presets',3500);
+    }
   };
   function toggleRide(ride:RailRide|RiverTour|HarborCamera|CabRide){
     if(!playing||paused())return;
@@ -332,8 +337,9 @@ async function start(){
     else rail.next();
     updateControls();
   }
+  const flightGoal=()=>trial.target??missions.dock?.point??(surveying?survey.target?.point:undefined);
   const changeHeight=()=>{
-    if(flight.active&&!missions.busy)flight.changeLevel();
+    if(flight.active&&!missions.busy)flight.changeLevel(flightGoal()?.y);
     focusGame();
   };
   $('survey-toggle').addEventListener('click',toggleFlight);
@@ -391,6 +397,10 @@ async function start(){
     if(atlas.open)atlas.close();
     status.classList.remove('show');
     leaveRides();flight.disconnect(camera);
+    if(!place&&!missions.busy&&!missions.carrying){
+      flight.recall();
+      surveying=false;survey.reset();
+    }
     const interrupted=missions.cancelRace();
     controller.reset(place);nearest=undefined;updateControls();
     // Animate the canvas itself. A cancelled or disabled animation cannot
@@ -445,7 +455,8 @@ async function start(){
   const interact=()=>{
     if(!playing||paused()||riding())return;
     if(flight.active){
-      if(trial.target)aimAt(trial.target);
+      const target=flightGoal();
+      if(target)aimAt(target);
       return;
     }
     const target=missions.target?.point;
@@ -513,7 +524,7 @@ async function start(){
     if(trial.target){
       label('job-category','Sky trial  ·  '+(trial.index+1)+' / '+SKY_GATES.length);
       label('job-title',trial.index?trial.elapsed.toFixed(1)+' s':'Start ring');
-      label('job-task',(SURVEY_LEVELS[flight.level]===trial.target.y?'Fly through':'Change to')+' · '+trial.target.y+' m');
+      label('job-task',flight.atLevel(trial.target.y,3)?'Fly through · '+trial.target.y+' m':flight.altitudeCue(trial.target.y));
       return;
     }
     const job=missions.job;
@@ -526,7 +537,7 @@ async function start(){
         const height=missions.dock!.point.y;
         task=missions.target!.task;
         if(missions.busy)task+=' · '+Math.floor(missions.fraction*100)+'%';
-        else if(SURVEY_LEVELS[flight.level]!==height)task+=' · Change level';
+        else if(!flight.atLevel(height))task=flight.altitudeCue(height)+' · '+missions.dock!.name;
         else if(Math.hypot(goal.x-position.x,goal.z-position.z)<4.8)task='Release controls to dock';
       }else task=missions.target!.task;
     }
@@ -545,8 +556,8 @@ async function start(){
     }
     const dt=Math.min(Math.max(raw,0),flight.active?.1:.075);
     time+=dt;railTime+=dt*rail.timeScale(railTime,prefs.reduced);
-    world.update(time,dt,cab.active?cab.passenger:controller.position,railTime,riding()?camera.position:flight.active?flight.position:controller.position);
-    if(world.colliders!==district){
+    world.update(time,dt,cab.active?cab.passenger:controller.position,railTime,riding()?camera.position:flight.active?flight.position:controller.position,surveyAircraft.position);
+    if(!flight.active&&world.colliders!==district){
       district=world.colliders;
       controller.setColliders(withCrew());
     }
@@ -576,7 +587,9 @@ async function start(){
       surveyAircraft.rotation.set(flight.attitude.x,flight.attitude.y,flight.attitude.z,'YXZ');
       spin(prefs.reduced?0:time,flight.speed,flight.verticalSpeed);
       if(missions.job?.kind==='air'){
-        if(missions.fly(flight.position,flight.speed,dt,flight.level,flight.verticalSpeed))audio.cue(missions.job?'link':'arrival');
+        if(missions.fly(flight.position,flight.speed,dt,flight.level,flight.verticalSpeed)){
+          audio.cue(missions.job?'link':'arrival');surveyControls();
+        }
         goal=missions.target?.point;
       }
       $('sky-trial').hidden=surveying||!!missions.carrying||missions.busy;
@@ -601,7 +614,9 @@ async function start(){
       }
       label('flight-altitude',Math.round(flight.position.y)+' m');
       label('speed',Math.round(flight.speed*3.6)+' km/h');
-      label('flight-height','Level '+SURVEY_LEVELS[flight.level]+' m ↕');
+      label('flight-height',flight.manual?'Set '+SURVEY_LEVELS[flight.preset(flightGoal()?.y)]+' m ↕':'Level '+SURVEY_LEVELS[flight.level]+' m ↕');
+      label('climb-rate',Math.abs(flight.verticalSpeed)>.35?(flight.verticalSpeed>0?'↑ ':'↓ ')+Math.abs(flight.verticalSpeed).toFixed(1)+' m/s':flight.obstructed?'Hold':flight.manual?'Hover':'Level');
+      $('flight-height').toggleAttribute('disabled',missions.busy);
     }else{
       controller.update(dt,time);
       if(missions.walk(controller.position,controller.grounded,dt))audio.cue(missions.job?'checkpoint':'complete');
@@ -609,7 +624,9 @@ async function start(){
     }
     const eye=flight.active?flight.position:riding()?camera.position:controller.position;
     const fov=(camera.aspect<.8?61:55)+(prefs.reduced?0:rail.active?8:flight.active?flight.speed*.34:Math.max(0,controller.speed-1.7)*1.7);
-    const next=THREE.MathUtils.damp(camera.fov,fov,5.2,dt);
+    // A constant angular margin keeps the nose in the frame even without
+    // speed-based FOV effects on narrow phones or in reduced-motion mode.
+    const next=Math.max(rail.minimumFov(camera.aspect),THREE.MathUtils.damp(camera.fov,fov,5.2,dt));
     if(Math.abs(camera.fov-next)>.001){camera.fov=next;camera.updateProjectionMatrix();}
     atmosphere.update(dt,time,eye,audio.lightning);world.setMood(atmosphere.blend);
     audio.setStorm(atmosphere.blend);audio.update(dt);
@@ -629,7 +646,7 @@ async function start(){
       titleButton('interact',action||'Explore');
     }
     $('stand-play').hidden=nearest?.id!=='transit'||!!action;
-    label('place-name',cab.active?'Wacker Drive':harbor.active?'Launch Harbor':cruise.active?'Water taxi':rail.active?rail.line.name:flight.active?'Sky corridor':districtName(eye));
+    label('place-name',cab.active?'Wacker Drive':harbor.active?'Launch Harbor':cruise.active?'Water taxi':rail.active?rail.line.name:flight.active?'Chicago airspace':districtName(eye));
     showObjective(goal);
     navigate(time,railTime,camera,eye,goal,flight.active?'air':rail.active?'rail':'foot');
     if(time>nextNotice){
@@ -640,7 +657,7 @@ async function start(){
     frames++;totalFrame+=raw;frameTimes.push(raw*1000);if(frameTimes.length>600)frameTimes.shift();
     if(now-sampleStart>1500){
       displayFps=Math.round(frames/Math.max(.001,totalFrame));
-      if(debug){const sorted=[...frameTimes].sort((a,b)=>a-b);$('diagnostics').textContent=`${prefs.storm?'STORM':'OPTIMISTIC'} | ${displayFps} fps | p95 ${(sorted[Math.floor(sorted.length*.95)]||0).toFixed(1)} ms\nPosition ${controller.position.x.toFixed(2)}, ${controller.position.y.toFixed(2)}, ${controller.position.z.toFixed(2)}\nDraws ${renderer.info.render.calls} | Triangles ${renderer.info.render.triangles}\nTextures ${renderer.info.memory.textures} | Geometry ${renderer.info.memory.geometries} | DPR ${actualDpr.toFixed(2)} · ${lens.active?"HDR":"direct"}`;}
+      if(debug){const sorted=[...frameTimes].sort((a,b)=>a-b);$('diagnostics').textContent=`${prefs.storm?'STORM':'OPTIMISTIC'} | ${displayFps} fps | p95 ${(sorted[Math.floor(sorted.length*.95)]||0).toFixed(1)} ms\nPosition ${eye.x.toFixed(2)}, ${eye.y.toFixed(2)}, ${eye.z.toFixed(2)}\nDraws ${renderer.info.render.calls} | Triangles ${renderer.info.render.triangles}\nTextures ${renderer.info.memory.textures} | Geometry ${renderer.info.memory.geometries} | DPR ${actualDpr.toFixed(2)} · ${lens.active?"HDR":"direct"}`;}
       frames=0;totalFrame=0;sampleStart=now;
     }
   });

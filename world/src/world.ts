@@ -1,3 +1,4 @@
+import {Airspace} from './airspace.ts';
 import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 import { createDeliveryDrones } from './delivery-drones.ts';
@@ -29,6 +30,8 @@ type Part = { shape: 'box' | 'cylinder' | 'leaf'; material: THREE.Material; p: V
 
 /** Bespoke central district, pooled city extensions and Blender-authored vehicles. */
 export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTMLVideoElement): WorldView {
+  const airspace=new Airspace();
+  const firstObject=scene.children.length;
   const root = new THREE.Group();
   root.name = 'Chicago Riverwalk — four discovery stations';
   scene.add(root);
@@ -138,7 +141,9 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     const bank=new THREE.Mesh(bankGeometry,cityGround);
     bank.rotation.x=-Math.PI/2;bank.position.set(0,-.18,z);bank.receiveShadow=true;root.add(bank);return bank;
   });
-  const updateOuterSkyline=createOuterSkyline(root);
+  const updateOuterSkyline=createOuterSkyline(root,blocks=>{
+    airspace.skyline.clear();airspace.skyline.capture(blocks);
+  });
   const river=createRiver(scene);
   const updateRiverwalk=createRiverwalk(scene);
   // Floating planting beds, inspired by the Riverwalk Jetty. Each folded
@@ -262,7 +267,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   // North-bank Chicago silhouettes: terracotta clock towers and Gothic crown.
   facade(-12, -86, 22, 16, 42, lightStone);
   facade(-15, -85, 10, 10, 59, lightStone, 3.4);
-  const updateLandmarks=createLandmarks(root);
+  const updateLandmarks=createLandmarks(root,airspace.fixed);
   facade(-30, -89, 10, 12, 43, lightStone);
   box(stone, [-30, 46, -89], [7, 5, 8]);
   facade(13, -110, 19, 18, 74, lightStone);
@@ -305,6 +310,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   for(const portal of RAIL_PORTALS){
     buildingSpecs.push({x:portal.x,z:portal.z,w:portal.width,d:portal.depth,h:portal.height,kind:portal.line==='Pink Line'?'PortalPink':'PortalRed'});
     for(const dx of [-7.5,7.5])for(const dz of [-5.3,5.3]){
+      airspace.fixed.box(portal.x+dx,4,portal.z+dz,.8,8,.8);
       if(!architecture)box(lightStone,[portal.x+dx,4,portal.z+dz],[.8,8,.8]);
       collider([portal.x+dx,4,portal.z+dz],[.8,8,.8]);
     }
@@ -315,6 +321,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       [[portal.x,(portal.openingBottom+portal.openingTop)/2,portal.z+5.65],[18,portal.openingTop-portal.openingBottom,.7]],
     ];
     for(const [position,size] of sections){
+      airspace.fixed.box(...position,...size);
       if(!architecture)box(lightStone,position,size);
       const proxy=new THREE.Mesh(unit.box,proxyMaterial);proxy.position.set(...position);proxy.scale.set(...size);proxy.updateMatrixWorld();root.add(proxy);cameraObstacles.push(proxy);
     }
@@ -433,15 +440,29 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     mesh.computeBoundingSphere(); reflectInRiver(mesh);root.add(mesh);
   }
 
+  // Index fixed scenery once, before adding vehicles and the streaming pool.
+  for(const object of scene.children.slice(firstObject))airspace.fixed.capture(object);
+  airspace.fixed.buildings(buildingSpecs,plantSpecs);
+  airspace.fixed.box(11,2.7,-57,5.6,5.4,5.6);
   const endless = createEndlessDistrict(scene, {stone:lightStone,shade:stoneShade,pavement,asphalt,glass,windows,steel,dark,leaves,trunk,warm,truss:rivet},Boolean(architecture),Boolean(nature));
+  let stormBlend=0;
   const shopLights=createFrontages(scene);
   const roofs=architecture&&createRoofscape(scene);
   function populateDistrict(){
+    shopLights(endless.centreTile*CITY_TILE_WIDTH,stormBlend);
+    airspace.district.clear();
+    airspace.district.capture(shopLights.group);
+    airspace.district.buildings(endless.buildings,endless.plants);
+    // Lamp standards and trusses rise above the travelling street.
+    for(const {center:[x,y,z],half:[w,h,d]} of endless.colliders){
+      if(y+h>1.8&&w<1&&h<5)airspace.district.box(x,y,z,w*2,h*2,d*2);
+    }
     nature?.setPlants([...plantSpecs,...endless.plants]);
     if(!architecture)return;
     const buildings=[...buildingSpecs,...endless.buildings];
     architecture.setBuildings(buildings);
     roofs!.build(buildings,endless.centreTile*CITY_TILE_WIDTH);
+    airspace.district.capture(roofs!.group);
   }
   populateDistrict();
   const traffic = assets ? createTraffic(scene,assets) : undefined;
@@ -458,22 +479,30 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     deliveryObstacles.push({center:center.toArray() as V3,half:half.toArray() as V3});
   }
   const deliveries=createDeliveryDrones(scene,deliveryObstacles);
-  for(const pad of deliveries.colliders)collider(pad.center,[pad.half[0]*2,pad.half[1]*2,pad.half[2]*2]);
+  airspace.couriers=deliveries.simulation.drones.map(drone=>drone.position);
+  for(const pad of deliveries.colliders){
+    const size:V3=[pad.half[0]*2,pad.half[1]*2,pad.half[2]*2];
+    collider(pad.center,size);airspace.fixed.box(...pad.center,...size);
+  }
+  for(const item of traffic?.displayColliders??[]){
+    airspace.fixed.box(...item.center,item.half[0]*2,item.half[1]*2,item.half[2]*2);
+  }
   if(traffic){colliders.push(...traffic.roadColliders);cameraObstacles.push(...traffic.roadCameraObstacles);}
   const centralCameraCount = cameraObstacles.length;
   cameraObstacles.push(...endless.cameraObstacles);
   let activeColliders = [...colliders,...endless.colliders];
   const transit = assets ? createTransit(scene,assets) : undefined;
-  const launch = assets ? createLaunchSite(scene,assets) : undefined;
+  const launch = assets ? createLaunchSite(scene,assets,airspace) : undefined;
   if(assets){
     const droneDisplay = assets.drone.clone(true);
     droneDisplay.name = 'David’s payload drone — project station display';
     droneDisplay.position.set(-23.5,.86,-.7);root.add(droneDisplay);
   }
 
-  let stormBlend = 0;
+
   const dayLeaves = new THREE.Color(0x526e46), stormLeaves = new THREE.Color(0x304d47);
   return {
+    airspace,
     get colliders(){return activeColliders;}, cameraObstacles,traffic:traffic?.vehicles??[],
     exhibits: [
       RESEARCH_EXHIBIT,
@@ -499,7 +528,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       asphalt.metalness = stormBlend * 0.3;
       leaves.color.copy(dayLeaves).lerp(stormLeaves, stormBlend);
     },
-    update(time, dt, player, railTime=time, view=player) {
+    update(time, dt, player, railTime=time, view=player,pilot) {
       shopLights(view.x,stormBlend);
       updateOuterSkyline(view.x,stormBlend);
       updateLandmarks(time,view.x,stormBlend,reduced);
@@ -518,8 +547,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       architecture?.update(view);
       nature?.setWind(time,stormBlend);
       nature?.update(view);
-      deliveries.update(dt,player);
-      traffic?.update(time,dt,player,view.x);transit?.update(railTime,dt,view);launch?.update(time,dt,view);
+      deliveries.update(dt,player,pilot);
+      traffic?.update(time,dt,player,view.x,view.y,view.z);transit?.update(railTime,dt,view);launch?.update(time,dt,view);
     },
   };
 }

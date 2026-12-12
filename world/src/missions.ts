@@ -1,5 +1,6 @@
 import { Vector3, MathUtils } from 'three';
-import { SURVEY_LEVELS } from './survey-flight.ts';
+import { PORTS, TRAY_REACH } from './airspace.ts';
+export { PORTS, TRAY_REACH } from './airspace.ts';
 
 export type Point = Readonly<{x:number;y:number;z:number}>;
 function site(x:number, z:number, y=0){return {x,y,z};}
@@ -11,13 +12,6 @@ export const CREW = [
 export const BRIDGE_NODES = [site(26.8,-9.36),site(35,-50.82)];
 export const TERRACES = [site(23.8,-57,.4),site(21.3,-57,.8),site(18.8,-57,1.2),site(16.3,-57,1.6)];
 export const RELAY = [site(-42,-1),site(-52,2),site(-64,-4),site(-78,0),site(-91,-4),site(-102,1),site(-117,-3),site(-131,1.5)];
-const pad = (name:string, x:number, side:'north'|'south', level:number) =>
-  ({name,point:site(x,side==='north'?-45:-16,SURVEY_LEVELS[level]),side,level});
-export const PORTS = [
-  pad('Wabash Pier',20,'south',0),pad('Marina Pier',-35,'north',0),
-  pad('West Works',-88,'north',0),pad('Jackson',49,'south',1),
-  pad('Launch Pier',85,'south',1),pad('Sky Garden',-19,'north',2)
-];
 export const JOBS = [
   {id:'bridge',kind:'foot',title:'Light the river',description:'Meet Ada and bring both ends of Wabash Bridge back online.'},
   {id:'steps',kind:'foot',title:'A higher calling',description:'Climb the River Steps for Sol and wake the kinetic sculpture.'},
@@ -37,8 +31,6 @@ export interface Target {
 type Save = Pick<Storage,'getItem'|'setItem'>;
 const STORAGE_KEY = 'dasura-river-dispatch-v1';
 export const DOCK_TIME = 2.4;
-// Home position clears the longest phone camera boom, including the rotors.
-export const TRAY_REACH=10.55;
 export const TRAY_OUT=.37, WINCH_UP=.74;
 export function trayExtension(phase:number){
   return MathUtils.smoothstep(phase,0,TRAY_OUT)-MathUtils.smoothstep(phase,WINCH_UP,1);

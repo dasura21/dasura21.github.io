@@ -296,18 +296,19 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
   const paint=new THREE.Color();
   const pose=new THREE.Object3D(),matrix=new THREE.Matrix4(),hingeMatrix=new THREE.Matrix4(),translation=new THREE.Matrix4();
   const opening=VEHICLE_DISPLAYS.map(()=>0);
-  const displayVisible=(x:number,focus:number)=>detail===FLEET_DETAIL_RADIUS||Math.abs(x-focus)<=130;
-  const present=(focus=0)=>{
+  const ranges=new Float32Array(actors.length);
+  const present=(focus=0,viewY=0,viewZ=18.5)=>{
+    const displayVisible=(x:number,z:number)=>Math.hypot(x-focus,viewY,z-viewZ)<=(detail===FLEET_DETAIL_RADIUS?285:130);
     lights.clear();
     vehicles.forEach((vehicle,index)=>{
-      const range=Math.abs(vehicle.x-focus);
+      const range=ranges[index]=Math.hypot(vehicle.x-focus,viewY,vehicle.lane-viewZ);
       if(range<410)lightVehicle(vehicle,range<=detail);
       pose.position.set(vehicle.x,.025,vehicle.lane);pose.rotation.y=vehicle.direction*Math.PI/2;pose.updateMatrix();poses[index].copy(pose.matrix);
       const box=roadColliders[index],b=roadBounds.get(vehicle.kind)!;
       box.center[0]=vehicle.x+vehicle.direction*b.center.z;box.center[2]=vehicle.lane-vehicle.direction*b.center.x;
       roadCameraObstacles[index].position.fromArray(box.center);roadCameraObstacles[index].updateMatrixWorld();
     });
-    for(const display of VEHICLE_DISPLAYS)if(displayVisible(display.x,focus)){
+    for(const display of VEHICLE_DISPLAYS)if(displayVisible(display.x,display.z)){
       lights.shadow(display.x,display.z,display.length*1.5,4.55,.8,.029);
       contact(display.kind,display.x,display.z,display.direction);
     }
@@ -317,8 +318,11 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
       let instanceIndex=0;
       for(const actorIndex of batch.indices){
         const actor=vehicles[actorIndex];
-        if(actor&&Math.abs(actor.x-focus)>detail)continue;
-        if(!actor&&!displayVisible(VEHICLE_DISPLAYS[actorIndex-vehicles.length].x,focus))continue;
+        if(actor&&ranges[actorIndex]>detail)continue;
+        if(!actor){
+          const display=VEHICLE_DISPLAYS[actorIndex-vehicles.length];
+          if(!displayVisible(display.x,display.z))continue;
+        }
         if(batch.body){
           const tint=actor?finishes[actorIndex%finishes.length]:0xffffff;
           batch.mesh.setColorAt(instanceIndex,paint.set(tint));
@@ -350,14 +354,14 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
       detail=value?64:FLEET_DETAIL_RADIUS;
       for(const batch of batches)batch.mesh.castShadow=!value||batch.body;
     },
-    update(_time:number,dt:number,player:THREE.Vector3,focusX=player.x){
+    update(_time:number,dt:number,player:THREE.Vector3,focusX=player.x,viewY=0,viewZ=18.5){
       stepTraffic(vehicles,dt,player,focusX);
       const delta=THREE.MathUtils.clamp(dt,0,.05);
       opening.forEach((angle,index)=>{
         const distance=Math.hypot(player.x-entryPoints[index].x,player.z-entryPoints[index].z);
         const target=distance<6?Math.PI*.35:0;
         opening[index]=THREE.MathUtils.damp(angle,target,3,delta);
-      });present(focusX);
+      });present(focusX,viewY,viewZ);
     },
     dispose(){scene.remove(root);lights.dispose();finishesInUse.forEach(m=>m.dispose());for(const batch of batches){batch.mesh.dispose();batch.wheels?.geometry.dispose();batch.wheels?.material.dispose();}proxyGeometry.dispose();proxyMaterial.dispose();},
   };

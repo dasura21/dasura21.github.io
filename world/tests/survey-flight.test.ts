@@ -2,26 +2,60 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,PerspectiveCamera} from 'three';
 import {createSurveyAircraft,SurveyFlight,SURVEY_LEVELS} from '../src/survey-flight.ts';
-import {RAIL_LINES,TUNNEL_RADIUS} from '../src/transit.ts';
-import {RAIL_PORTALS} from '../src/rail-portals.ts';
+import {RAIL_LINES,TUNNEL_RADIUS,sampleRail,railLength} from '../src/transit.ts';
+import {AIRSPACE,Airspace} from '../src/airspace.ts';
+const still={x:0,forward:0,run:false};
+function pilot(f:SurveyFlight,c:PerspectiveCamera,hz:number,seconds:number,forward=0,climb=0,x=0,run=false,heading=0){
+  for(let i=0;i<Math.round(seconds*hz);i++)f.update(c,1/hz,{x,forward,run,climb},heading,.21);
+}
 
-test('the river flight envelope clears rail tubes and tower portals even at maximum steering input',()=>{
-  const flight=new SurveyFlight(),camera=new PerspectiveCamera(56,390/844,.12,600);
-  assert.equal(flight.connect(camera,200),false);
-  assert.equal(flight.connect(camera,0),true);
-  const railCeiling=Math.max(...RAIL_LINES.map(line=>line.height+1.45+TUNNEL_RADIUS+.12));
-  for(const yaw of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
-    flight.changeLevel();
-    for(let i=0;i<1800;i++){
-      flight.update(camera,1/60,{x:0,forward:1,run:false},yaw,Math.sin(i/100));
-      const {x,y,z}=flight.position;
-      assert.ok(camera.position.y>railCeiling && camera.position.z>=-55 && camera.position.z<=-6);
-      camera.updateMatrixWorld();
-      const onScreen=flight.position.clone().project(camera);
-      assert.ok(Math.abs(onScreen.x)<.01 && onScreen.y>-.8 && onScreen.y<0);
-      assert.ok(y>railCeiling && y<=82);
-      assert.ok(x>=-218 && x<=182 && z>=-47 && z<=-14);
-      for(const p of RAIL_PORTALS)assert.ok(Math.abs(x-p.x)>p.width/2 || Math.abs(z-p.z)>p.depth/2 || y>p.height);
+test('a manual descent can cross below the Blue tube, hover, and return to a preset',()=>{
+  for(const hz of [10,20,30,60,120]){
+    const flight=new SurveyFlight(),camera=new PerspectiveCamera(56,390/844,.12,600);
+    assert.equal(flight.connect(camera,AIRSPACE.east+1),false);
+    assert.equal(flight.connect(camera,0),true);
+    pilot(flight,camera,hz,3,0,-1);
+    pilot(flight,camera,hz,1.5);
+    const y=flight.position.y;
+    assert.ok(y>7.2&&y<8.2&&flight.manual);
+    pilot(flight,camera,hz,2.5,1);
+    assert.ok(flight.position.z< -59,'north bank inaccessible');
+    assert.ok(Math.abs(y-flight.position.y)<.001,'hover drift');
+    flight.disconnect(camera);flight.connect(camera);
+    pilot(flight,camera,hz,2);
+    assert.ok(Math.abs(y-flight.position.y)<.001,'reconnecting changed the altitude');
+    // Rise in clear air behind the station.
+    flight.position.set(-13,y,-75);
+    flight.changeLevel(58);
+    pilot(flight,camera,hz,10);
+    assert.ok(!flight.manual);assert.equal(flight.position.y,58);
+    pilot(flight,camera,hz,15,0,1,0,true);
+    assert.equal(flight.position.y,AIRSPACE.max);
+    pilot(flight,camera,hz,15,0,-1,0,true);
+    assert.equal(flight.position.y,AIRSPACE.min);
+  }
+});
+
+test('airframe and chase boom stay outside the curved ends and straights of all three tubes',()=>{
+  const air=new Airspace(),n=new Vector3(),c=new PerspectiveCamera(56,390/844,.12,600);
+  for(const line of RAIL_LINES){
+    for(let i=0;i<32;i++){
+      const track=sampleRail(line,railLength(line)*i/32).position;
+      track.y+=1.45;
+      assert.equal(air.clear(track.x,track.y,track.z),false);
+      const f=new SurveyFlight(air);f.connect(c);
+      f.position.copy(track);f.position.y+=8;
+      for(let j=0;j<45;j++){
+        f.update(c,.05,{...still,climb:-1,run:true},i*.4,-.61);
+        assert.ok(f.position.y>=track.y+TUNNEL_RADIUS+1.31,'tunnelled through '+line.name);
+        c.updateMatrixWorld();
+        const projected=n.copy(f.position).project(c);
+        assert.ok(Math.abs(projected.x)<.01&&projected.y>-.8&&projected.y<0);
+        for(let k=0;k<=20;k++){
+          n.lerpVectors(f.position,c.position,k/20);
+          assert.ok(air.clear(n.x,n.y,n.z,.11),'blocked camera at '+n.toArray());
+        }
+      }
     }
   }
 });

@@ -77,7 +77,7 @@ export function createDeliverySimulation(obstacles:readonly CollisionBox[],route
     return {position:new THREE.Vector3(...route.pickup),parcelPosition:new THREE.Vector3(...route.pickup).add(new THREE.Vector3(0,-.46,0)),parcelYaw:0,phase:'pickup',speed:0,timer:-i*2,carrying:false,delivered:false,deliveries:0,waiting:false,yaw:0,route,points,leg:0,valid};
   });
   const next=new THREE.Vector3(),direction=new THREE.Vector3(),target=new THREE.Vector3();
-  function step(dt:number,player:THREE.Vector3){
+  function step(dt:number,player:THREE.Vector3,pilot?:THREE.Vector3){
     const delta=Math.min(.05,Math.max(0,dt));
     for(let i=0;i<drones.length;i++){
       const drone=drones[i];drone.waiting=false;
@@ -108,7 +108,21 @@ export function createDeliverySimulation(obstacles:readonly CollisionBox[],route
         if(Math.hypot(other.x-drone.position.x-direction.x*projection,other.y-drone.position.y-direction.y*projection,other.z-drone.position.z-direction.z*projection)<2*DRONE_RADIUS+.5)blocked=true;
       }
       if(Math.min(next.y,drone.position.y)<player.y+3.1&&Math.hypot(next.x-player.x,next.z-player.z)<2.2)blocked=true;
-      const maximum=blocked?0:Math.min(landing?landingSpeed:cruiseSpeed,Math.sqrt(2*acceleration*distance));
+      // Reserve room for both sets of rotors. Slow on approach and wait for
+      // the pilot to cross the flight path before committing to the next leg.
+      let limit=landing?landingSpeed:cruiseSpeed;
+      if(pilot){
+        const x=pilot.x-drone.position.x,y=pilot.y-drone.position.y,z=pilot.z-drone.position.z;
+        const ahead=x*direction.x+y*direction.y+z*direction.z;
+        const closest=THREE.MathUtils.clamp(ahead,0,distance);
+        const separation=Math.hypot(x-direction.x*closest,y-direction.y*closest,z-direction.z*closest);
+        if(ahead>0&&separation<3.15){
+          const remaining=ahead-Math.sqrt(3.15**2-separation**2);
+          if(remaining<.08)blocked=true;
+          limit=Math.min(limit,Math.sqrt(Math.max(0,2*acceleration*(remaining-.05))));
+        }
+      }
+      const maximum=blocked?0:Math.min(limit,Math.sqrt(2*acceleration*distance));
       drone.speed+=THREE.MathUtils.clamp(maximum-drone.speed,-acceleration*delta,acceleration*delta);
       drone.waiting=blocked;
       if(!blocked){
@@ -192,8 +206,8 @@ export function createDeliveryDrones(scene:THREE.Scene,obstacles:readonly Collis
     const others=platformObstacles.filter((_,index)=>Math.floor(index/2)!==i);
     if(!drone.points.slice(1).every((p,index)=>droneSegmentClear(drone.points[index],p,others)))drone.valid=false;
   });
-  function update(dt:number,player:THREE.Vector3){
-    simulation.step(dt,player);
+  function update(dt:number,player:THREE.Vector3,pilot?:THREE.Vector3){
+    simulation.step(dt,player,pilot);
     simulation.drones.forEach((drone,i)=>{
       body.position.copy(drone.position);body.rotation.set(0,drone.yaw,0);body.updateMatrix();
       const part=(batch:THREE.InstancedMesh,index:number,p:Point,s:Point,angle=0)=>{matrix.position.set(...p);matrix.scale.set(...s);matrix.rotation.set(0,angle,0);matrix.updateMatrix();combined.multiplyMatrices(body.matrix,matrix.matrix);batch.setMatrixAt(index,combined);};

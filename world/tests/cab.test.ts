@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PerspectiveCamera, Scene, Vector3, InstancedMesh} from 'three';
+import {PerspectiveCamera, Scene, Vector3, Mesh, InstancedMesh} from 'three';
 import {canLaunch,SurveyFlight} from '../src/survey-flight.ts';
 import {CabRide,findDropOff} from '../src/cab.ts';
 import {createTrafficState,stepTraffic,type RoadVehicle} from '../src/traffic.ts';
@@ -99,7 +99,7 @@ test('switching from a distant taxi leaves the pilot on the curb and reconnects 
     ride.board(10.8,d);
     for(let i=0;i<55*30;i++)stepTraffic(fleet,1/30,ride.passenger);
     const dest=ride.leave([])!;
-    assert.ok(!canLaunch(dest.x));
+    assert.ok(Math.abs(dest.x)>182&&canLaunch(dest.x),'expanded airspace includes the far curb');
     camera.position.set(dest.x,1.8,dest.z);
     assert.ok(flight.connect(camera));
     assert.deepEqual(flight.position.toArray(),[0,36,-30]);
@@ -122,5 +122,29 @@ test('a distant pedestrian can watch central traffic on the train and then take 
     assert.deepEqual(fleet.map(v=>v.odometer),distance);
     ride.board(x);
     assert.ok(Math.abs(ride.passenger.x-x)<125);
+  }
+});
+
+test('the cab remains fully in frame even with a queue tight behind it',async()=>{
+  const body=await loadModel('cybercab'),vertices:Vector3[]=[];
+  body.updateMatrixWorld(true);
+  body.traverse(o=>{
+    if(!(o instanceof Mesh))return;
+    const positions=o.geometry.attributes.position;
+    for(let i=0;i<positions.count;i++)vertices.push(new Vector3().fromBufferAttribute(positions,i).applyMatrix4(o.matrixWorld));
+  });
+  const p=new Vector3();
+  for(const aspect of [390/844,360/900,16/9])for(const direction of [1,-1] as const){
+    const fleet:RoadVehicle[]=[0,-7.7].map(x=>({x:x*direction,lane:22,direction,speed:0,length:4.7,kind:'cybercab'}));
+    const ride=new CabRide(fleet),c=new PerspectiveCamera(aspect<.8?61:55,aspect,.12,600);
+    ride.board(0);
+    for(let i=0;i<95;i++){
+      fleet[1].x-=.048*direction;
+      ride.update(c,1/60,true);c.updateMatrixWorld();
+      for(const v of vertices){
+        p.set(v.z*direction,v.y+.025,22-v.x*direction).project(c);
+        if(Math.abs(p.x)>=1||Math.abs(p.y)>=1)assert.fail('clipped bodywork '+p.toArray()+' at '+aspect);
+      }
+    }
   }
 });

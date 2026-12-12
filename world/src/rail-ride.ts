@@ -23,6 +23,9 @@ export class RailRide {
     this.active=false;
     camera.position.copy(this.home);camera.quaternion.copy(this.rotation);
   }
+  minimumFov(aspect:number){
+    return this.active&&this.facingTrain?Math.min(99,Math.atan(.321/Math.max(aspect,.01))*360/Math.PI):0;
+  }
   next(){this.index=(this.index+1)%RAIL_LINES.length;}
   timeScale(time:number,reduced:boolean){
     if(!this.active)return 1;

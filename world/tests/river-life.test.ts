@@ -198,7 +198,13 @@ test('the drone camera clears every berth and the upper surface of the Red guide
     platform.updateMatrixWorld(true);
     eyeToBody.subVectors(flight.position,camera.position);
     ray.set(camera.position,eyeToBody.clone().normalize());ray.far=eyeToBody.length();
-    assert.ok(camera.position.y>RAIL_LINES[2].height+1.45+TUNNEL_RADIUS+.12,'low boom at '+camera.position.toArray());
+    for(const line of RAIL_LINES){
+      for(let i=0;i<28;i++){
+        const p=camera.position.clone().lerp(flight.position,i/28);
+        const radial=Math.hypot(Math.max(0,Math.abs(p.x-line.centerX)-line.halfStraight),p.z-line.centerZ)-line.radius;
+        assert.ok(Math.hypot(radial,p.y-line.height-1.45)>TUNNEL_RADIUS+.12,'camera entered '+line.name);
+      }
+    }
     assert.equal(ray.intersectObjects(platform.children,false).length,0,'the berth eclipses the drone '+[x,y,z,pitch,yaw]);
     flight.disconnect(camera);
   };
@@ -327,4 +333,35 @@ test('a service robot steps out of a runner’s path and returns to its lane',as
     assert.ok(farthest>.7&&runner.x>x+13,'visitor blocked on north bank');
     assert.equal(crowd.colliders[2].center[2],z);
   }finally{motor.dispose();}
+});
+
+test('lead train stays in frame around bends on portrait screens with reduced motion',async()=>{
+  const lead=(await loadModel('train')).getObjectByName('TrainLead')!;
+  const rail=new RailRide(),eye=new Vector3(),side=new Vector3(),point=new Vector3();
+  const pieces:Vector3[]=[];
+  lead.updateMatrixWorld(true);
+  lead.traverse(o=>{
+    if(!('geometry' in o))return;
+    const position=(o as InstancedMesh).geometry.attributes.position;
+    for(let j=0;j<position.count;j+=4)pieces.push(new Vector3().fromBufferAttribute(position,j).applyMatrix4(o.matrixWorld));
+  });
+  for(const aspect of [360/900,390/844])for(const reduced of [false,true]){
+    const c=new PerspectiveCamera(61,aspect,.12,600);
+    rail.board(c);
+    c.fov=Math.max(reduced?61:69,rail.minimumFov(aspect));c.updateProjectionMatrix();
+    for(let j=0;j<3;j++){
+      const line=rail.line;
+      for(let i=0;i<50;i++){
+        const d=railLength(line)*i/50;
+        rail.update(c,(d-line.offset)/line.speed,reduced);c.updateMatrixWorld();
+        sampleRail(line,d,eye,side);
+        for(const p of pieces){
+          point.set(eye.x+p.x*side.z+p.z*side.x,eye.y+p.y,eye.z-p.x*side.x+p.z*side.z).project(c);
+          if(Math.abs(point.x)>1||Math.abs(point.y)>1)assert.fail('framing '+line.name+' '+point.toArray());
+        }
+      }
+      rail.next();
+    }
+    rail.leave(c);
+  }
 });

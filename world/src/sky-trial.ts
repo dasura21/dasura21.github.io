@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {cluster,TAU} from './scenery.ts';
-import {AIRSPACE} from './survey-flight.ts';
+import {AIRSPACE} from './airspace.ts';
 
 export const SKY_GATES=[
   [9,36,-30],[77,36,-20],[162,36,-37],
@@ -25,12 +25,12 @@ function readLap(storage?:Save):Lap|null{
     for(let i=0;i<lap.samples.length;i+=stride){
       const [x,y,z,yaw]=lap.samples.slice(i,i+stride);
       if(![x,y,z,yaw].every(Number.isSafeInteger)||Math.abs(yaw)>314||x<AIRSPACE.west*20||x>AIRSPACE.east*20
-        ||z<AIRSPACE.north*20||z>AIRSPACE.south*20||y<35*20||y>83*20)return null;
+        ||z<AIRSPACE.north*20||z>AIRSPACE.south*20||y<AIRSPACE.min*20||y>AIRSPACE.max*20)return null;
       pos.set(x*.05,y*.05,z*.05);
       // A sample can fall one tenth of a second either side of a gate.
-      // At full boost with wind the vehicle moves under 3 m in that time.
-      if(i&&pos.distanceToSquared(last)>3.15**2)return null;
-      if(next<SKY_GATES.length&&pos.distanceToSquared(SKY_GATES[next])<(radius+3.15)**2)next++;
+      // Include climb at full boost, crosswind and 5 cm quantisation.
+      if(i&&pos.distanceToSquared(last)>3.32**2)return null;
+      if(next<SKY_GATES.length&&pos.distanceToSquared(SKY_GATES[next])<(radius+3.32)**2)next++;
       last.copy(pos);
     }
     if(next!==SKY_GATES.length)return null;

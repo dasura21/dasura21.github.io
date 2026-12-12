@@ -23,7 +23,9 @@ export function createRiverTaxis(scene:THREE.Scene){
   const position=new THREE.Vector3(),dir=new THREE.Vector3(),tip=new THREE.Vector3();
   const wakes=TAXI_ROUTES.map(()=>new THREE.Vector4());
   const poses=TAXI_ROUTES.map(()=>new THREE.Matrix4());
-  function update(time:number,storm:number,reduced:boolean){
+  function update(time:number,storm:number,reduced:boolean,viewX=0){
+    craft.group.visible=Math.abs(viewX)<710;
+    if(!craft.group.visible)return;
     craft.clear();
     for(let i=0;i<2;i++){
       const paint=i?0x2aafa8:gold;

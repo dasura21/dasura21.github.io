@@ -152,6 +152,8 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
     add(palette.steel,[x,.005,9.6],[.26,.03,.26]);
     add(palette.steel,[x,2.61,9.6],[.11,5.18,.11],'cylinder');
     add(palette.dark,[x+.7,5.1,9.6],[1.6,.1,.55]);
+    collider([x,2.61,9.6],[.11,5.18,.11]);
+    collider([x+.7,5.1,9.6],[1.6,.15,.55]);
     add(palette.warm,[x+.7,5.03,9.6],[1.4,.035,.42]);
   }
   const grouped = new Map<string,Part[]>();

@@ -1,3 +1,4 @@
+import type {Airspace} from './airspace.ts';
 import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 import {createSpaceport} from './spaceport.ts';
@@ -65,7 +66,7 @@ function createBooster() {
   return booster;
 }
 
-export function createLaunchSite(scene:THREE.Scene,assets:WorldAssets){
+export function createLaunchSite(scene:THREE.Scene,assets:WorldAssets,space?:Airspace){
   const root=new THREE.Group();root.name='Starship harbor — speculative 2047 return-to-tower demonstration';root.position.set(LAUNCH_SITE.x,0,LAUNCH_SITE.z);scene.add(root);
   const concrete=new THREE.MeshStandardMaterial({color:0x8d9997,roughness:.88});
   const island=new THREE.Mesh(new THREE.BoxGeometry(45,2,35),concrete);island.position.set(4,-.1,0);island.receiveShadow=true;root.add(island);
@@ -77,7 +78,8 @@ export function createLaunchSite(scene:THREE.Scene,assets:WorldAssets){
   const left=tower.getObjectByName('CatchArmLeft'),right=tower.getObjectByName('CatchArmRight');
   if(!left||!right)throw new Error('Launch tower GLB is missing catch-arm nodes');
   reflectInRiver(root);
-  createSpaceport(root);
+  const quayside=createSpaceport(root);
+  space?.fixed.capture(quayside);
   const burnTime={value:0};
   const plume=new THREE.Group();plume.name='Landing and ascent plume';booster.add(plume);
   const flameMaterial=new THREE.MeshBasicMaterial({color:0x83c8ff,transparent:true,opacity:.8,depthWrite:false});
@@ -151,6 +153,7 @@ export function createLaunchSite(scene:THREE.Scene,assets:WorldAssets){
     const upperBurn=smooth((separation-.10)/.3);
     shipPlume.scale.set(.72,upperBurn*(.73+.04*Math.sin(time*18)),.72);
     left.position.x=-pose.arms*CATCH_ARM_TRAVEL;right.position.x=pose.arms*CATCH_ARM_TRAVEL;
+    if(space&&Math.abs(_player.x-LAUNCH_SITE.x)<165)space.trackLaunch(booster,spacecraft,right.position.x);
     plume.visible=pose.flame>.01;plume.scale.set(1,pose.flame*(.94+.06*Math.sin(time*23)),1);
     smoke.visible=pose.flame>.01&&pose.height<28;
     if(smoke.visible)for(let i=0;i<smoke.count;i++){

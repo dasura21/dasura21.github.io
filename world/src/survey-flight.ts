@@ -3,15 +3,11 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { movementVector, type MoveInput } from './input.ts';
 
-import { RAIL_LINES, TUNNEL_RADIUS } from './transit.ts';
-
-const LOWEST_EYE = Math.max(...RAIL_LINES.map(r=>r.height)) + 1.45 + TUNNEL_RADIUS + .34;
-// The river corridor keeps the lens above the rail tubes and clear of both banks.
-// Keep a full camera boom between the eastern gate and the launch island.
-export const AIRSPACE={west:-218,east:182,north:-47,south:-14} as const;
-export const canLaunch=(x:number)=>x>=AIRSPACE.west&&x<=AIRSPACE.east;
-export const SURVEY_LEVELS = [36, 58, 82] as const;
+import { Airspace, canLaunch, SURVEY_LEVELS } from './airspace.ts';
+export { AIRSPACE, canLaunch, SURVEY_LEVELS } from './airspace.ts';
 const clamp = MathUtils.clamp;
+const nearestLevel=(y:number)=>SURVEY_LEVELS.reduce<number>(
+  (closest,h,i)=>Math.abs(h-y)<Math.abs(SURVEY_LEVELS[closest]-y)?i:closest,0);
 export type FlightAssist = {
   target?: Readonly<{x:number;y:number;z:number}>;
   locked?:boolean; // latch during the winch animation
@@ -23,6 +19,18 @@ export type FlightAssist = {
 export class SurveyFlight {
   active = false;
   level = 0;
+  manual = false;
+  private readonly space:Airspace;
+  constructor(space=new Airspace()){this.space=space;}
+  private cameraPitch=0;
+  private boomScale=1;
+  private blocked=false;
+  get obstructed(){return this.blocked;}
+  atLevel(height:number,tolerance=1.4){return Math.abs(this.position.y-height)<tolerance;}
+  altitudeCue(height:number){
+    if(this.manual||SURVEY_LEVELS[this.level]!==height)return 'Set '+height+' m';
+    return (this.position.y>height?'Descending to ':'Climbing to ')+height+' m';
+  }
   readonly position = new Vector3();
   private readonly velocity = new Vector3();
   readonly attitude = new Vector3();
@@ -38,15 +46,14 @@ export class SurveyFlight {
   private readonly groundPosition = new Vector3();
   private readonly groundRotation = new Quaternion();
 
-  // The operator can link in from the whole city. Only the aircraft is
-  // geofenced. Use its last position, including a parcel in transit.
+  // Reconnect to the aircraft where it was left, including its load.
   connect(camera: PerspectiveCamera, padX = this.position.x) {
     if (this.active || !canLaunch(this.position.y ? this.position.x : padX)) return false;
     this.groundPosition.copy(camera.position);
     this.groundRotation.copy(camera.quaternion);
-    this.level = 0;
     if (!this.position.y) this.position.set(padX, SURVEY_LEVELS[0], -30);
-    this.level = SURVEY_LEVELS.reduce<number>((closest, height, index) => Math.abs(height - this.position.y) < Math.abs(SURVEY_LEVELS[closest] - this.position.y) ? index : closest, 0);
+    this.level=nearestLevel(this.position.y);
+    this.manual=Math.abs(this.position.y-SURVEY_LEVELS[this.level])>.015;
     this.velocity.set(0, 0, 0);
     this.firstFrame=true;
     this.acceleration.set(0,0,0);
@@ -54,8 +61,21 @@ export class SurveyFlight {
     return true;
   }
 
-  changeLevel() {
-    this.level = (this.level + 1) % SURVEY_LEVELS.length;
+  recall(){
+    this.position.set(0,SURVEY_LEVELS[0],-30);
+    this.velocity.set(0,0,0);
+    this.level=0;this.manual=false;
+    this.attitude.set(0,0,0);
+    this.firstFrame=true;
+  }
+
+  preset(height?:number){
+    if(this.manual)return nearestLevel(height??this.position.y);
+    return (this.level+1)%SURVEY_LEVELS.length;
+  }
+  changeLevel(height?:number){
+    this.level=this.preset(height);
+    this.manual=false;
   }
 
   update(camera: PerspectiveCamera, seconds: number, move: MoveInput, yaw: number, pitch: number, assist:FlightAssist={}) {
@@ -63,15 +83,24 @@ export class SurveyFlight {
     // A slow frame must advance the airframe by exactly the same interval
     // as the timer, winch and replay. Substep the attitude integrator.
     const duration=clamp(seconds,0,.1);
-    const steps=Math.max(1,Math.ceil(duration*30));
-    for(let i=0;i<steps;i++)this.integrate(camera,duration/steps,move,yaw,pitch,assist);
+    const steps=Math.max(1,Math.ceil(duration*60));
+    this.blocked=false;
+    for(let i=0;i<steps;i++)this.integrate(duration/steps,move,yaw,pitch,assist);
+    this.follow(camera,duration,assist);
+    this.firstFrame=false;
   }
 
-  private integrate(camera:PerspectiveCamera,dt:number,move:MoveInput,yaw:number,pitch:number,assist:FlightAssist){
+  private integrate(dt:number,move:MoveInput,yaw:number,pitch:number,assist:FlightAssist){
     this.clock+=dt;
     const load=clamp(assist.mass??0,0,1);
     const target=assist.target;
-    const hover=target && (assist.locked||Math.hypot(move.x,move.forward)<.08);
+    const lift=assist.locked?0:clamp(move.climb??0,-1,1);
+    const hover=target&&(assist.locked||(!lift&&Math.hypot(move.x,move.forward)<.08));
+    if(lift)this.manual=true;
+    if(hover){
+      this.manual=false;
+      this.level=nearestLevel(target.y);
+    }
     const oldX=this.velocity.x,oldZ=this.velocity.z;
     const speed=(move.run?25:14)*(1-.22*load);
     const aim = movementVector(move.x, move.forward, yaw, speed);
@@ -101,22 +130,25 @@ export class SurveyFlight {
         this.position[axis]+=a*dt+(prev-this.velocity[axis])/response;
       }
     }
-    if(this.position.x<=AIRSPACE.west||this.position.x>=AIRSPACE.east)this.velocity.x=0;
-    if(this.position.z<=AIRSPACE.north||this.position.z>=AIRSPACE.south)this.velocity.z=0;
-    this.position.x=clamp(this.position.x,AIRSPACE.west,AIRSPACE.east);
-    this.position.z=clamp(this.position.z,AIRSPACE.north,AIRSPACE.south);
-    const climb = SURVEY_LEVELS[this.level] - this.position.y;
-    const maxClimb=8-load*2;
     if(dt>0){
-      // Ease into a climb and flare before the destination. A reversal keeps
-      // momentum rather than changing the sign of the climb rate in one tick.
-      const desired=clamp(climb*3.8,-maxClimb,maxClimb);
-      const vy=this.velocity.y;
-      this.velocity.y=MathUtils.damp(vy,desired,10,dt);
-      const dy=desired*dt+(vy-this.velocity.y)/10;
-      if((Math.abs(climb)<.002&&Math.abs(this.velocity.y)<.04)||(dy*climb>0&&Math.abs(dy)>=Math.abs(climb))){
+      // A held thrust command takes over immediately from a preset. Releasing
+      // the stick brakes to a hover here, without pulling back to a rail level.
+      const climb=SURVEY_LEVELS[this.level]-this.position.y;
+      const maxClimb=8-load*2;
+      const desired=this.manual?lift*(move.run?17:9.5)*(1-load*.26):clamp(climb*3.8,-maxClimb,maxClimb);
+      const vy=this.velocity.y,response=this.manual&&!lift?11:10;
+      this.velocity.y=MathUtils.damp(vy,desired,response,dt);
+      const dy=desired*dt+(vy-this.velocity.y)/response;
+      if(!this.manual&&((Math.abs(climb)<.002&&Math.abs(this.velocity.y)<.04)||(dy*climb>0&&Math.abs(dy)>=Math.abs(climb)))){
         this.position.y=SURVEY_LEVELS[this.level];this.velocity.y=0;
       }else this.position.y+=dy;
+      if(this.manual&&Math.abs(this.velocity.y)<.002)this.velocity.y=0;
+      const before=this.position.y;
+      if(this.space.resolve(this.position,this.velocity,load>0,dt)){
+        this.blocked=true;
+        if(!assist.locked&&Math.abs(before-this.position.y)>.00001)this.manual=true;
+      }
+      if(this.manual)this.level=nearestLevel(this.position.y);
       this.acceleration.x=MathUtils.damp(this.acceleration.x,clamp((this.velocity.x-oldX)/dt,-35,35),7,dt);
       this.acceleration.z=MathUtils.damp(this.acceleration.z,clamp((this.velocity.z-oldZ)/dt,-35,35),7,dt);
     }
@@ -124,7 +156,6 @@ export class SurveyFlight {
     const angle=yaw-this.smoothYaw;
     this.smoothYaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*k;
     this.smoothPitch=MathUtils.lerp(this.smoothPitch,clamp(pitch,-.63,.85),k);
-    this.firstFrame=false;
     const heading=this.smoothYaw,cos=Math.cos(heading),sin=Math.sin(heading);
     const right=this.velocity.x*cos-this.velocity.z*sin;
     const forward=-this.velocity.x*sin-this.velocity.z*cos;
@@ -133,14 +164,37 @@ export class SurveyFlight {
     this.attitude.x=MathUtils.damp(this.attitude.x,tilt,9,dt);
     this.attitude.z=MathUtils.damp(this.attitude.z,roll,9,dt);
     this.attitude.y=heading;
-    // Express the boom in camera space so the aircraft never leaves the
-    // frame when banking. Keep the near plane above the highest tube.
+  }
+
+  private follow(camera:PerspectiveCamera,dt:number,assist:FlightAssist){
+    // Test the whole boom, including the near plane. Pitch over a wall or
+    // underneath a track before resorting to a close chase view. Heading and
+    // input axes never flip. Extend only after the obstruction has passed.
     const distance=(camera.aspect<.75?7.1:5.7)+(assist.reduced?0:Math.min(.55,this.speed*.025));
-    const floor=assist.locked?Math.max(LOWEST_EYE,this.position.y-2.4):LOWEST_EYE;
-    const minPitch=Math.asin(clamp((floor-this.position.y)/Math.hypot(.78,distance),-.99,.99))-Math.atan2(.78,distance);
-    camera.rotation.set(-Math.max(this.smoothPitch,minPitch),heading,assist.reduced?0:this.attitude.z*.09,'YXZ');
-    this.boom.set(0,.78,distance).applyQuaternion(camera.quaternion);
-    camera.position.copy(this.position).add(this.boom);
+    const roll=assist.reduced?0:this.attitude.z*.09;
+    const probe=(pitch:number)=>{
+      camera.rotation.set(-pitch,this.smoothYaw,roll,'YXZ');
+      this.boom.set(0,.78,distance).applyQuaternion(camera.quaternion);
+      return this.space.boomFraction(this.position,this.boom);
+    };
+    let pitch=this.smoothPitch,scale=probe(pitch);
+    if(scale<.91){
+      let best=scale;
+      for(let n=1;n<=9&&best<.95;n++){
+        for(const sign of [1,-1]){
+          const candidate=this.smoothPitch+sign*n*.23;
+          if(candidate>1.42||candidate< -1.48)continue;
+          const allowed=probe(candidate);
+          const score=allowed-.033*n-Math.abs(candidate-this.cameraPitch)*.02;
+          if(score>best){best=score;pitch=candidate;scale=allowed;}
+        }
+        if(scale===1)break;
+      }
+    }
+    this.cameraPitch=this.firstFrame?pitch:MathUtils.damp(this.cameraPitch,pitch,scale<this.boomScale?22:10,dt);
+    const allowed=probe(this.cameraPitch);
+    this.boomScale=this.firstFrame?allowed:Math.min(allowed,MathUtils.damp(this.boomScale,1,5.5,dt));
+    camera.position.copy(this.position).addScaledVector(this.boom,this.boomScale);
   }
 
   disconnect(camera: PerspectiveCamera) {

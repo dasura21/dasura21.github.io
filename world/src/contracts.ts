@@ -1,3 +1,4 @@
+import type { Airspace } from './airspace.ts';
 import type { RoadVehicle } from './traffic.ts';
 import type { Object3D, Vector3 } from 'three';
 
@@ -5,6 +6,7 @@ import type { Object3D, Vector3 } from 'three';
 export interface CollisionBox { center: [number, number, number]; half: [number, number, number]; dynamic?: boolean; tread?:boolean }
 export interface Exhibit { id: string; title: string; subtitle: string; body: string; position: [number, number, number]; link?: string; linkLabel?: string }
 export interface WorldView {
+  airspace: Airspace;
   colliders: CollisionBox[];
   cameraObstacles: Object3D[];
   exhibits: Exhibit[];
@@ -13,6 +15,6 @@ export interface WorldView {
   setLowQuality: (low: boolean) => void;
   setReducedMotion: (reduced: boolean) => void;
   setMood: (storm: number) => void;
-  update: (time: number, dt: number, player: Vector3, railTime?:number, view?:Vector3) => void;
+  update: (time: number, dt: number, player: Vector3, railTime?:number, view?:Vector3, pilot?:Vector3) => void;
 }
 export const SPAWN: [number, number, number] = [0, 0, 4];
