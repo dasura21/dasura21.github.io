@@ -59,8 +59,11 @@ export class CabRide {
     if(this.car)delete this.car.requestedStop;
     this.car=undefined;this.dwell=0;this.boom=0;
   }
+  dropOff(boxes:readonly CollisionBox[]){
+    return this.car&&findDropOff(this.car,boxes);
+  }
   leave(boxes:readonly CollisionBox[]){
-    const dest=this.car&&findDropOff(this.car,boxes);
+    const dest=this.dropOff(boxes);
     this.release();
     return dest;
   }

@@ -286,7 +286,25 @@ dialog .primary{margin:12px 0 0}
 #mission-list strong{font:600 18px Space,sans-serif;letter-spacing:-.02em}
 #mission-list .description{font-size:13px;color:#c8d6df}
 #mission-list b{font-size:22px;font-weight:400;color:var(--gold);margin-left:auto}
-#mission-list [data-kind=air] small{color:var(--ice)}
+#mission-list [data-kind=air] :is(small,b){color:var(--ice)}
+#mission-list [data-kind=air]:is(:hover,[aria-pressed=true]){background:#83e8ea0e;border-color:var(--ice)}
+#dispatch .board-actions button{margin-top:0}
+#dispatch #free-roam{min-height:42px}
+@media(min-width:660px){
+  #dispatch{width:min(94vw,866px);padding:clamp(20px,3.5vh,36px)}
+  #dispatch h2{margin:4px 0 8px}
+  #board-intro{margin:8px 0 15px}
+  #mission-list{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,auto);grid-auto-flow:column;gap:10px}
+  #mission-list button{padding:12px 14px;gap:10px}
+}
+@media(max-width:659px),(max-height:630px){
+  #dispatch{padding:17px}
+  #dispatch h2{font-size:24px;margin:4px 0 8px}
+  #dispatch .close{top:12px;right:12px}
+  #board-intro{font-size:13px;margin:8px 0 12px}
+  #mission-list{gap:6px}
+  #mission-list button>span{gap:1px}
+}
 #error{position:fixed;z-index:4;top:50%;left:50%;transform:translate(-50%,-50%)}
 #error button{padding:8px 12px;background:var(--gold);color:#10151c;margin-right:15px;border-radius:6px}
 body:has(#interaction:not([hidden])) #diagnostics{bottom:178px}
@@ -346,7 +364,7 @@ body:has(#interaction:not([hidden])) #diagnostics{bottom:178px}
   .touch .utilities{gap:0}
   .utilities button{padding:0 11px}
   .utilities button span{font-size:12px}
-  #mission-list button{padding:10px 12px}
+  #mission-list button{padding:9px 11px}
   #mission-list strong{font-size:16px}
   #mission-list .description{font-size:12px}
 }
@@ -448,4 +466,77 @@ body:not(.playing) #photo,.photographing :is(#key-art,#hud,#welcome,.topbar,.moo
   .case-study{padding:55px 20px 30px}
   #models button{padding:0 8px}
   .case-controls{gap:4px}
+}
+
+/* A printed souvenir of the four stops along the south bank. */
+#passport{width:min(94vw,800px)}
+#passport h2{font-size:clamp(23px,4vw,38px);margin:10px 0 18px}
+#print{display:block;width:100%;height:auto;max-height:51dvh;object-fit:contain}
+#seals{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0 0;padding:0;list-style:none}
+#seals li{display:flex;align-items:center;justify-content:center;gap:6px;border:var(--stroke);border-radius:6px;font-size:13px;color:#bfced9;padding:9px 0}
+#seals .earned{border-color:#98ebdb52;background:#72ded912;color:#a2ede3}
+#seals span{font-weight:650;font-size:12px}
+#stamp-hint{font-size:14px;margin:16px 0;line-height:1.55}
+.passport-link{color:var(--ice);font-size:13px;min-height:42px;gap:9px;font-weight:620}
+.passport-link::before{content:"✶";display:grid;place-items:center;border:1px solid currentColor;border-radius:50%;font-size:15px;width:24px;height:24px}
+.passport-link:hover{color:var(--gold)}
+#exhibit-book{margin:-4px 0 5px}
+.passport-actions,.board-foot{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px}
+.board-foot{justify-content:space-between;margin-top:10px}
+.passport-actions .primary,.passport-actions .text-button,.board-foot .text-button{margin:0}
+.passport-actions .text-button{min-height:44px}
+#guide-book{display:flex}
+#guide-book[hidden]{display:none}
+.map-actions{flex-wrap:wrap}
+@media(max-width:580px){
+  #seals{grid-template-columns:repeat(2,1fr)}
+  .map-actions{gap:6px}
+  .map-actions button{font-size:12px}
+  .passport-actions .primary{min-width:0}
+  #passport{padding:19px}
+  #passport .close{top:11px;right:11px}
+}
+@media(min-width:581px) and (max-height:875px){
+  #passport{padding:22px 26px}
+  #passport h2{font-size:28px;margin:5px 0 12px}
+  #seals{margin-top:10px}
+  #stamp-hint{margin:10px 0}
+  #print{max-height:min(51dvh,max(130px,90dvh - 282px))}
+}
+@media(min-width:601px) and (max-height:800px),(max-width:600px) and (max-height:660px){
+  #atlas{padding:16px clamp(13px,3vw,24px)}
+  #atlas h2{font-size:26px;margin:5px 0 12px}
+  #atlas .close{top:12px;right:12px}
+  #map-info{font-size:13px;line-height:1.42;margin:8px 0 12px}
+  #stops{gap:6px}
+  #stops button{padding:8px}
+  .map-actions{margin-top:12px}
+}
+@media(min-width:601px) and (min-height:481px) and (max-height:800px){
+  #river-map{width:min(100%,max(260px,(90dvh - 375px)*3));margin:auto}
+}
+@media(max-width:374px){
+  #stops button{font-size:12px;padding:6px 5px;gap:5px}
+  .map-actions{gap:4px}
+  .map-actions button{font-size:11px;padding:9px 5px}
+  #launch-view svg{display:none}
+}
+@media(max-height:480px) and (orientation:landscape){
+  #atlas{padding:11px 17px}
+  #atlas .close{top:12px;right:12px}
+  #atlas h2{font-size:22px;margin:4px 0}
+  #map-info{font-size:13px;margin:7px 0}
+  #stops{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #stops button,.map-actions button{padding:5px;font-size:13px;gap:6px}
+  .map-actions{margin-top:7px}
+}
+@media(max-height:570px) and (min-aspect-ratio: 4/3){
+  #passport{padding:18px 20px}
+  #passport h2{font-size:22px;margin:3px 0 10px}
+  #print{float:left;max-height:51dvh;width:47%;margin:0 15px 5px 0}
+  #seals{grid-template-columns:repeat(2,1fr);gap:4px;margin:0}
+  #seals li{font-size:11px;padding:6px 0}
+  #stamp-hint{font-size:12px;margin:9px 0}
+  .passport-actions{gap:10px}
+  .passport-actions button{min-height:36px;padding:5px;font-size:13px}
 }

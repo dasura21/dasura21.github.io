@@ -13,10 +13,10 @@
   <meta property="og:description" content="Explore David Sura’s vision of Chicago by foot, by rail and by drone.">
   <meta property="og:image" content="https://davidsura.com/2047/art/riverwalk.webp?v=2">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23172527'/%3E%3Cpath d='M20 15h12c24 0 24 34 0 34H20z' fill='none' stroke='%23e6bc78' stroke-width='5'/%3E%3C/svg%3E">
-  <script type="module" crossorigin src="./assets/world-B9-BN4iV.js"></script>
+  <script type="module" crossorigin src="./assets/world-Donif8wY.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/assets-CRBE-69v.js">
   <link rel="stylesheet" crossorigin href="./assets/assets-Cj-PqkTw.css">
-  <link rel="stylesheet" crossorigin href="./assets/world-BsPKDD_v.css">
+  <link rel="stylesheet" crossorigin href="./assets/world-CIri050E.css">
 </head>
 <body>
   <canvas id="world" aria-label="Walkable Chicago Riverwalk in 2047. Use the controls below or open the field guide." tabindex="0"></canvas>
@@ -162,6 +162,7 @@
       <button data-exhibit="research">04 <span>State–Lake · Research</span> <span class="station-state" aria-hidden="true">↗</span></button>
     </div>
     <p class="guide-links"><a href="./character.html">Inspect the character ↗</a> <a href="../portfolio.html">David’s portfolio ↗</a></p>
+    <button id="guide-book" data-passport class="passport-link" hidden>Riverwalk passport</button>
     <button id="postcard" class="text-button">Save this view as a postcard ↓</button>
     </section>
     <div class="guide-footer">
@@ -177,18 +178,33 @@
     <div id="stops"></div>
     <div class="map-actions">
       <button id="launch-view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 15C8 7 14 3 21 3c0 7-4 13-12 14zM8 10l-4 1-2 4 5-.2m7 1-1 4-4 2 .2-5M6 18l-3 3"/><circle cx="15.7" cy="8.4" r="1.8"/></svg><span id="launch-view-label">Launch camera</span></button>
+      <button id="map-book" data-passport>Passport</button>
       <button id="map-jobs">Missions →</button>
     </div>
   </dialog>
-  <dialog id="dispatch">
+  <dialog id="dispatch" aria-labelledby="board-title">
     <button class="close" aria-label="Close missions">×</button><span class="eyebrow">River dispatch</span>
-    <h2>Missions <small id="mission-count"></small></h2>
+    <h2 id="board-title">Missions <small id="mission-count"></small></h2>
     <p id="board-intro">Lend a hand on the Riverwalk or pilot a delivery above the city.</p>
     <div class="board-actions"><button id="watch-show" class="primary" hidden>View skyline show</button>
       <button id="resume-cargo" class="primary" hidden></button>
       <button id="recover-cargo" hidden></button></div>
     <div id="mission-list"></div>
-    <button id="free-roam" class="text-button">Explore freely</button>
+    <div class="board-foot"><button id="free-roam" class="text-button">Explore freely</button>
+      <button id="dispatch-book" data-passport class="passport-link">Riverwalk passport</button></div>
+  </dialog>
+  <dialog id="passport" aria-labelledby="passport-title">
+    <button class="close" aria-label="Close passport">×</button>
+    <span class="eyebrow" id="passport-count">On foot · 0 / 4 stamps</span>
+    <h2 id="passport-title">Riverwalk passport</h2>
+    <canvas id="print" width="1" height="1" role="img" aria-label="Chicago skyline with a river bridge, train and water taxi"></canvas>
+    <ul id="seals" aria-label="Station stamps"></ul>
+    <p id="stamp-hint"></p>
+    <div class="passport-actions">
+      <button id="walk-route" class="primary">Start walk →</button>
+      <button id="save-print" class="primary" hidden>Save print ↓</button>
+      <button id="switch-print" class="text-button">After dark</button>
+    </div>
   </dialog>
   <dialog id="exhibit" aria-labelledby="exhibit-title">
     <button class="close" aria-label="Close exhibit">×</button>
@@ -199,7 +215,7 @@
         <div id="models"></div><button id="magnify" aria-label="Zoom in">+</button>
       </div>
     </section>
-    <article class="case-study"><span id="exhibit-subtitle" class="eyebrow"></span><h2 id="exhibit-title"></h2><p id="exhibit-body"></p><div id="trucking-player" hidden><video id="trucking-video" controls muted playsinline loop preload="none" poster="./assets/dasurago-demo-poster-BtDdNCUb.png" aria-label="DasuraGo autonomous trucking simulation walkthrough"></video><p>Start the video here to play it on Jackson’s outdoor screen.</p></div><a id="exhibit-link" class="primary" hidden></a><button id="exhibit-back" class="text-button">Keep exploring →</button></article>
+    <article class="case-study"><span id="exhibit-subtitle" class="eyebrow"></span><h2 id="exhibit-title"></h2><button id="exhibit-book" class="passport-link" data-passport hidden></button><p id="exhibit-body"></p><div id="trucking-player" hidden><video id="trucking-video" controls muted playsinline loop preload="none" poster="./assets/dasurago-demo-poster-BtDdNCUb.png" aria-label="DasuraGo autonomous trucking simulation walkthrough"></video><p>Start the video here to play it on Jackson’s outdoor screen.</p></div><a id="exhibit-link" class="primary" hidden></a><button id="exhibit-back" class="text-button">Keep exploring →</button></article>
   </dialog>
   <audio id="storm-music" preload="none" hidden></audio>
   <output id="diagnostics" hidden aria-label="Development diagnostics"></output>

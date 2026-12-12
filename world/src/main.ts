@@ -17,6 +17,8 @@ import { createAtmosphere } from './atmosphere';
 import { Ambience } from './audio';
 import { StormMusic } from './music.ts';
 import { loadWorldAssets } from './assets';
+import {RiverPassport,standAt} from './passport.ts';
+import {bindPassportPanel} from './passport-panel.ts';
 import { createDiscovery, STATION_IDS } from './discovery';
 import { Dispatch, JOBS, type JobId, type Point } from './missions.ts';
 import { createDispatchScene } from './dispatch-scene.ts';
@@ -49,7 +51,8 @@ const canvas=$<HTMLCanvasElement>('world'), audio=new Ambience();
 const dispatch=$<HTMLDialogElement>('dispatch');
 const atlas=$<HTMLDialogElement>('atlas');
 const photoDialog=$<HTMLDialogElement>('photo-mode');
-const dialogs=[guide,dispatch,exhibitDialog,atlas,photoDialog];
+const passportDialog=$<HTMLDialogElement>('passport');
+const dialogs=[guide,dispatch,exhibitDialog,atlas,photoDialog,passportDialog];
 const paused=()=>dialogs.some(d=>d.open)||document.hidden||contextLost;
 const focusGame=()=>{if(playing&&!paused())canvas.focus({preventScroll:true});};
 const status=$('mode-status');
@@ -136,8 +139,8 @@ async function start(){
       station.setAttribute('aria-description',visited?'Visited':'Open exhibit');
       station.classList.toggle('visited',visited);
     }
-    label('guide-progress',discovery.completed+' of '+STATION_IDS.length+' stations visited · '+missions.completed+' of '+JOBS.length+' missions complete');
-    $('postcard').hidden=$('show-map').hidden=!playing;
+    label('guide-progress',discovery.completed+' of '+STATION_IDS.length+' exhibits opened · '+missions.completed+' of '+JOBS.length+' missions complete');
+    $('guide-book').hidden=$('postcard').hidden=$('show-map').hidden=!playing;
     label('resume',playing?'Back to the river →':'Back to the title →');
     guide.showModal();
     if(playing)syncEnabled();
@@ -182,6 +185,13 @@ async function start(){
   const withCrew=()=>district.concat(updateCrew.colliders);
   const showOrders=createDispatchScene(scene,missions,sightline);
   const skyShow=createSkylineShow(scene);
+  const passport=new RiverPassport(world.exhibits,storage);
+  if(missions.job)passport.stop();
+  function updateBookLinks(){
+    const title=passport.complete?'Chicago print':'Riverwalk passport · '+passport.count+' / '+passport.stops.length;
+    label('guide-book',title);label('dispatch-book',title);
+  }
+  updateBookLinks();
   const navigate=createNavigation($<HTMLCanvasElement>('map'),$('waypoint'),world.exhibits,world.colliders,id=>discovery.visible(id),world.airspace);
   const titleButton=(id:string,message:string)=>{
     const span=$(id).querySelector('span')!;
@@ -505,7 +515,7 @@ async function start(){
       if(dispatch.open)label('board-intro',message);else announce(message);
       return;
     }
-    clearReward();trial.stop();surveyControls();audio.cue('route');dispatch.close();
+    passport.stop();clearReward();trial.stop();surveyControls();audio.cue('route');dispatch.close();
     if(id){
       const airborne=missions.job!.kind==='air';
       if(airborne)surveying=false;
@@ -534,6 +544,28 @@ async function start(){
     choose(missions.carrying);
     announce('At '+missions.pickup!.name+' · Cargo still aboard',2600);
   });
+  bindPassportPanel(passportDialog,passport,{
+    open(){
+      for(const page of [guide,dispatch,atlas,exhibitDialog])if(page.open)page.close();
+      passportDialog.showModal();syncEnabled();
+    },
+    next(){
+      // The passenger will step onto the curb here, not at the place they hailed the cab.
+      const exit=cab.active?cab.dropOff(withCrew()):undefined;
+      return passport.target?.name??passport.first(exit?{...exit,y:0}:controller.position)?.name;
+    },
+    night:()=>prefs.storm,
+    warning:()=>passport.target?'':missions.busy?'Finish docking to start the walk.':
+      missions.racing||trial.active?'Starting a walk ends the current race.':
+      missions.job?'Your current mission will pause.':'',
+    toggle(){
+      if(passport.target){passport.stop();announce('Walk paused · Stamps saved');return;}
+      if(missions.busy){announce('Finish docking to start the walk.');return;}
+      choose(null);setFlight(false);
+      const first=passport.start(controller.position);
+      if(first)announce('Riverwalk passport · Walk to '+first.name);
+    },
+  });
   const openBoard=()=>{
     const list=$('mission-list');list.replaceChildren();
     label('mission-count',missions.completed+' / '+JOBS.length);
@@ -548,7 +580,7 @@ async function start(){
     label('board-intro',missions.busy?'A transfer is in progress. Resume the drone to finish docking.':
       cargo?'Resume where you left off or fly again from pickup with your parcel aboard.':
       missions.festival?'All six complete. Watch the skyline show or replay any route.':
-      'Help the river crew on foot or fly a delivery drone. Finish all six to light up the skyline.');
+      'Finish all six routes to light up the skyline.');
     for(const [i,job] of JOBS.entries()){
       const row=document.createElement('button');
       row.dataset.kind=job.kind;row.setAttribute('aria-pressed',String(missions.job===job));
@@ -569,7 +601,7 @@ async function start(){
       action.textContent=missions.done(job.id)?'↻':'→';action.setAttribute('aria-hidden','true');
       copy.append(head,title,desc);row.append(copy,action);row.addEventListener('click',()=>choose(job.id));list.append(row);
     }
-    dispatch.showModal();syncEnabled();
+    dispatch.showModal();dispatch.scrollTop=0;syncEnabled();
   };
   $('assignment').addEventListener('click',openBoard);
   const arrive=(place?:Place)=>{
@@ -594,11 +626,14 @@ async function start(){
     if(guide.open)guide.close();
     const at=flight.active?flight.position:riding()?camera.position:controller.position;
     const target=missions.target;
-    const goal=flight.active?flightGoal():target?.point;
-    const closest=goal&&!flight.active&&missions.job?.kind==='foot'&&!missions.racing?nearestStop(goal):undefined;
+    const walk=flight.active?undefined:passport.target;
+    const goal=flight.active?flightGoal():target?.point??walk?.point;
+    const closest=walk?PLACES.find(place=>place.exhibit===walk.id):
+      goal&&!flight.active&&missions.job?.kind==='foot'&&!missions.racing?nearestStop(goal):undefined;
     drawAtlas($<HTMLCanvasElement>('river-map'),at,railTime,goal,closest);
     label('map-info',trial.active?'Travelling or opening the launch camera ends this flight trial.':
       missions.racing?'Travelling to a stop ends this race.':
+      walk?'Riverwalk passport · Open the exhibit at '+walk.name+' to earn a stamp.':
       closest?target!.task+' · Nearest stop · '+closest.title:
       flight.active?'Travel on foot. Your drone will wait here.':'Select a stop to travel instantly.');
     const list=$('stops');list.replaceChildren();
@@ -607,18 +642,26 @@ async function start(){
       const stop=document.createElement('b'),description=document.createElement('span'),detail=document.createElement('small');
       stop.textContent=String(n+1);description.textContent=place.title;
       if(place===closest)button.className='closest';
-      detail.textContent=(place===closest?'Nearest · ':'')+place.detail;description.append(detail);
+      detail.textContent=(place===closest?walk?'Next · ':'Nearest · ':'')+place.detail;description.append(detail);
       button.append(stop,description);button.addEventListener('click',()=>arrive(place));
       list.append(button);
     }
     label('launch-view-label',harbor.active?'Exit launch camera':'Launch camera');
-    atlas.showModal();syncEnabled();
+    atlas.showModal();atlas.scrollTop=0;syncEnabled();
   };
   $('radar').addEventListener('click',openMap);
   $('show-map').addEventListener('click',openMap);
   $('launch-view').addEventListener('click',()=>{atlas.close();toggleHarbor();});
   $('map-jobs').addEventListener('click',()=>{atlas.close();openBoard();});
-  const openExhibit=(item:Exhibit)=>{
+  const openExhibit=(item:Exhibit,atStand=false)=>{
+    const stampButton=$('exhibit-book');
+    stampButton.hidden=!atStand;
+    if(atStand){
+      const fresh=passport.stamp(item.id,controller.position);
+      if(fresh){audio.cue(passport.complete?'complete':'checkpoint');updateBookLinks();}
+      label('exhibit-book',passport.complete?'All four stamps · Get your Chicago print →':
+        (fresh?'Stamp collected':'Stamped')+' · '+passport.count+' / '+passport.stops.length+' · View passport →');
+    }
     if(guide.open)guide.close();
     activeExhibit=item.id;discovery.visit(item.id);$('trucking-player').hidden=item.id!=='transit';if(item.id==='transit')playback.prepare();
     $('exhibit-title').textContent=item.title;$('exhibit-subtitle').textContent=item.subtitle;$('exhibit-body').textContent=item.body;
@@ -638,6 +681,9 @@ async function start(){
   stations.forEach(button=>button.addEventListener('click',()=>{
     const item=world.exhibits.find(e=>e.id===button.dataset.exhibit);if(item)openExhibit(item);
   }));
+  // As with a tracked mission, walking past another host should never
+  // replace the objective or capture the action key.
+  const crewVisit=()=>passport.target?undefined:missions.encounter(controller.position);
   const interact=()=>{
     if(!playing||paused()||riding())return;
     if(flight.active){
@@ -645,7 +691,7 @@ async function start(){
       if(target)aimAt(target);
       return;
     }
-    const visit=missions.encounter(controller.position);
+    const visit=crewVisit();
     if(visit){
       if(visit.resume){choose(visit.job.id);return;}
       if(!missions.select(visit.job.id))return;
@@ -659,7 +705,7 @@ async function start(){
       audio.cue(missions.job?(missions.step===1?'robot':'link'):'complete');
       controller.gesture(target);
       focusGame();
-    }else if(nearest)openExhibit(nearest);
+    }else if(nearest)openExhibit(nearest,true);
   };
   $('interact').addEventListener('click',interact);
   addEventListener('keydown',event=>{
@@ -743,6 +789,13 @@ async function start(){
       label('job-category','River survey  ·  '+Math.min(3,survey.progress+1)+' / 3');
       label('job-title',survey.target?.name??'Survey complete');
       label('job-task',survey.target?survey.guidance(flight.position,flight.heading,flight.closingSpeed(survey.target.point)):'Save a postcard in the field guide');
+      return;
+    }
+    const stop=passport.target;
+    if(stop&&!flight.active&&!riding()){
+      label('job-category','Passport · '+passport.count+' / '+passport.stops.length);
+      label('job-title',stop.name);
+      label('job-task',nearest?.id===stop.id?'Open the exhibit':'Walk to the stand');
       return;
     }
     const job=missions.job;
@@ -861,6 +914,7 @@ async function start(){
         if(!missions.job&&job)offer(job.id);
       }
       if(missions.job?.kind==='foot')goal=missions.target?.point;
+      else if(passport.target)goal=passport.target.point;
     }
     const eye=flight.active?flight.position:riding()?camera.position:controller.position;
     const fov=(camera.aspect<.8?61:55)+(prefs.reduced?0:rail.active?8:flight.active?flight.speed*.34:Math.max(0,controller.speed-1.7)*1.7);
@@ -881,18 +935,19 @@ async function start(){
     sightline.follow(riding()||flight.active?undefined:controller.renderPosition);
     updateCrew(time,dt,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
     drawWorld();
-    nearest=flight.active||riding()?undefined:world.exhibits.find(item=>Math.hypot(item.position[0]-controller.position.x,item.position[2]-controller.position.z)<4.2);
-    const visit=!flight.active&&!riding()?missions.encounter(controller.position):undefined;
+    nearest=flight.active||riding()?undefined:standAt(world.exhibits,controller.position);
+    const atStamp=!!nearest&&!!passport.target&&!passport.has(nearest.id);
+    const visit=!flight.active&&!riding()?crewVisit():undefined;
     const action=visit?.action??(goal&&!flight.active&&missions.canAct(controller.position)?missions.target?.action:undefined);
     $('interaction').hidden=!nearest&&!action;
     if(action||nearest){
       label('interaction-name',visit?.job.title??(action?missions.job!.title:nearest!.title));
-      titleButton('interact',action||'Explore');
+      titleButton('interact',action||(atStamp?'Collect stamp':'Explore'));
     }
     $('stand-play').hidden=nearest?.id!=='transit'||!!action;
     label('place-name',cab.active?'Wacker Drive':harbor.active?'Launch Harbor':cruise.active?'Water taxi':rail.active?rail.line.name:flight.active?'Chicago airspace':districtName(eye));
     showObjective(goal);
-    navigate(time,railTime,camera,eye,goal,flight.active?'air':rail.active?'rail':'foot',!!action);
+    navigate(time,railTime,camera,eye,goal,flight.active?'air':rail.active?'rail':'foot',!!action||(atStamp&&nearest?.id===passport.target?.id));
     if(time>nextNotice){
       const note=missions.nextMessage();
       if(note){announce(note,3200);nextNotice=time+3.3;}
