@@ -1,6 +1,7 @@
 import {createPhotoMode} from './photo.ts';
 import {createShowroom} from './showroom.ts';
 import { installPostcards } from './postcards';
+import {createSightline} from './sightline.ts';
 import * as THREE from 'three';
 import { RiverSurvey, createSurveyBeacon } from './river-survey';
 import {SkyTrial, SKY_GATES, createTrialDisplay} from './sky-trial.ts';
@@ -130,14 +131,15 @@ async function start(){
   const showroom=createShowroom(renderer,scene,assets);
   const video=$<HTMLVideoElement>('trucking-video');
   const playback=createVideoPlayback(video,message=>$('stand-play').textContent=message);
-  const world=createWorld(scene,assets,video);
+  const sightline=createSightline();
+  const world=createWorld(scene,assets,video,sightline);
 
   const rail=new RailRide();
   const cruise=new RiverTour();
   const harbor=new HarborCamera();
   const cab=new CabRide(world.traffic);
   const riding=()=>rail.active||cruise.active||harbor.active||cab.active;
-  const updateCrew=createCrew(scene,world);
+  const updateCrew=createCrew(scene,world,sightline);
   let district=world.colliders;
   const withCrew=()=>district.concat(updateCrew.colliders);
   const showOrders=createDispatchScene(scene,missions);
@@ -636,6 +638,7 @@ async function start(){
       traffic:world.traffic,storm:atmosphere.blend,transmitting:missions.busy&&flight.active});
     paintRace(camera,flight.active,time,prefs.reduced);
     showOrders(time,dt,atmosphere.blend,eye,surveyAircraft.position,flight.active,prefs.reduced);
+    sightline.follow(riding()||flight.active?undefined:controller.renderPosition);
     updateCrew(time,dt,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
     lens.render(atmosphere.blend);
     nearest=flight.active||riding()?undefined:world.exhibits.find(item=>Math.hypot(item.position[0]-controller.position.x,item.position[2]-controller.position.z)<4.2);

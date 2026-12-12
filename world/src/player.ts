@@ -111,7 +111,9 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
           // Integrate acceleration on the physics clock, not the display clock.
           // Vector acceleration also brakes a reversal before changing direction.
           const braking = desiredVelocity.lengthSq() < velocity.lengthSq() || desiredVelocity.dot(velocity) < 0;
-          const acceleration = braking ? 9 : 6;
+          // Give a sprint a firmer initial brake, then ease back to the
+          // walking stop. No change to launch, contacts or cruising speed.
+          const acceleration=braking?9+4*THREE.MathUtils.smoothstep(velocity.lengthSq(),2.9,9):6;
           velocityChange.subVectors(desiredVelocity, velocity).clampLength(0, acceleration * fixedStep);
           velocity.add(velocityChange);
         } else velocity.copy(desiredVelocity);
@@ -288,8 +290,18 @@ export async function createPlayer(
       dt = Math.min(0.1, Math.max(0, dt));
       const move = input.getMove();
       const velocity = movementVector(move.x, move.forward, input.yaw, move.run ? 4.6 : 1.7);
+      const yaw=avatar.root.rotation.y;
+      const steering=enabled&&Math.hypot(velocity.x,velocity.z)>.15;
+      let wish=steering?headingError(yaw,velocity.x,velocity.z):0;
+      // A 180-degree cut is ambiguous within the physics skin. Commit to
+      // the first shoulder until the input is clear of that dead zone.
+      if(Math.abs(wish)>3.02)wish=Math.sign(turnVelocity||1)*Math.abs(wish);
+      // Brake into the plant, then allow the next stride to lengthen as the
+      // pelvis comes around. Avoid a full-speed sideways or backwards split.
+      const stride=steering&&motor.grounded
+        ?1-.88*THREE.MathUtils.smoothstep(Math.abs(wish),.46,1.60):1;
       oldPosition.copy(renderPosition);
-      motor.update(dt, enabled ? velocity.x : 0, enabled ? velocity.z : 0);
+      motor.update(dt,enabled?velocity.x*stride:0,enabled?velocity.z*stride:0);
       avatar.root.position.copy(renderPosition);
       const floor=footing.surface(renderPosition.x,renderPosition.z,renderPosition.y);
       // Absorb the collision skin and the small height difference between
@@ -303,16 +315,14 @@ export async function createPlayer(
       visualSpeed = THREE.MathUtils.lerp(visualSpeed, actualSpeed, 1 - Math.exp(-12 * dt));
       bodyMotion.travelX=dt>0?dx/dt:0;bodyMotion.travelZ=dt>0?dz/dt:0;
       bodyMotion.acceleration=dt>0?(visualSpeed-oldSpeed)/dt:0;
-      bodyMotion.turnRate=0;
+      bodyMotion.turnRate=0;bodyMotion.stepRate=0;
       bodyMotion.grounded=motor.grounded;bodyMotion.verticalVelocity=motor.verticalVelocity;
       bodyMotion.preparation=motor.preparation;bodyMotion.airTime=motor.airTime;bodyMotion.heightAboveGround=motor.verticalVelocity<0
         ?Math.max(0,renderPosition.y-floor-.015):motor.heightAboveGround;
       // The gaze follows intent while the planted legs finish changing course.
       // Move the body toward its measured path so a blocked player never
       // spins against a wall. Gradual angular acceleration softens reversals.
-      const yaw = avatar.root.rotation.y;
-      bodyMotion.lookAhead = enabled && Math.hypot(velocity.x, velocity.z) > .15
-        ? THREE.MathUtils.clamp(headingError(yaw, velocity.x, velocity.z), -.72, .72) : 0;
+      bodyMotion.lookAhead=THREE.MathUtils.clamp(wish,-.72,.72);
       if(Math.hypot(move.x,move.forward)>.075||!motor.grounded){
         if(partner&&!bodyMotion.pivot)avatar.gesture();
         partner=undefined;
@@ -339,15 +349,22 @@ export async function createPlayer(
         bodyMotion.lookAhead=THREE.MathUtils.clamp(p.start+p.angle-heading,-.7,.7);
         turnVelocity=0;
         if(p.progress===p.steps)partner=undefined;
-      }else if(actualSpeed>.05){
-        const error=headingError(yaw,dx,dz);
-        const targetRate = THREE.MathUtils.clamp(error * 9, -5.2, 5.2);
+      }else if(actualSpeed>.05||steering&&Math.abs(turnVelocity)>.12){
+        const path=actualSpeed>.05?headingError(yaw,dx,dz):wish;
+        // While braking for an about-face, lead the measured path with
+        // the intended heading. Wall slides still follow real displacement.
+        const lead=steering&&Math.abs(wish)>.08?
+          (1-THREE.MathUtils.smoothstep(actualSpeed,1.1,2.68))*THREE.MathUtils.smoothstep(Math.abs(wish),.08,.68):0;
+        const error=THREE.MathUtils.lerp(path,wish,lead);
+        const targetRate = THREE.MathUtils.clamp(error * 10, -6.1, 6.1);
         const nextRate = THREE.MathUtils.damp(turnVelocity, targetRate, 16, dt);
         let change = (turnVelocity + nextRate) * .5 * dt;
         if (change * error > 0 && Math.abs(change) >= Math.abs(error)) {
           change = error;
           turnVelocity = 0;
         } else turnVelocity = nextRate;
+        bodyMotion.stepRate=dt>0?change/dt:0;
+        if(motor.grounded)change=avatar.turn(change);
         avatar.root.rotation.y += change;
         bodyMotion.turnRate = dt > 0 ? change / dt : 0;
       } else turnVelocity = 0;

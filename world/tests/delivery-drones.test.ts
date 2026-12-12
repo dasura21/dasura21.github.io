@@ -211,3 +211,22 @@ test('pickup plinth stops the actual player capsule outside a returned drone’s
     }
   }finally{motor.dispose();delivery.dispose();}
 });
+
+test('a running jump from each side cannot land inside a courier or its parcel',async()=>{
+  const locker=createDeliveryDrones(new THREE.Scene(),[]);
+  for(const {pickup:[x,,z]} of DELIVERY_ROUTES)for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const start:[number,number,number]=[x-3.5*dx,0,z-3.5*dz];
+    const motor=await createMotor(locker.colliders,true,start);
+    try{
+      motor.jump();
+      let apex=0;
+      for(let i=0;i<120;i++){
+        motor.update(1/60,dx*4.6,dz*4.6);
+        apex=Math.max(apex,motor.position.y);
+        assert.ok(Math.hypot(x-motor.position.x,z-motor.position.z)>DRONE_RADIUS+.285);
+      }
+      assert.ok(apex>.8&&motor.position.y<.05);
+    }finally{motor.dispose();}
+  }
+  locker.dispose();
+});

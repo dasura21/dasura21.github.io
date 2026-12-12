@@ -1,3 +1,5 @@
+import type {Sightline} from './sightline.ts';
+import {createMarina} from './marina.ts';
 import {Airspace} from './airspace.ts';
 import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
@@ -29,7 +31,7 @@ type V3 = [number, number, number];
 type Part = { shape: 'box' | 'cylinder' | 'leaf'; material: THREE.Material; p: V3; s: V3; r?: V3 };
 
 /** Bespoke central district, pooled city extensions and Blender-authored vehicles. */
-export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTMLVideoElement): WorldView {
+export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTMLVideoElement,sightline?:Sightline): WorldView {
   const airspace=new Airspace();
   const firstObject=scene.children.length;
   const root = new THREE.Group();
@@ -59,6 +61,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   const neon = new THREE.MeshStandardMaterial({ color: 0xc5fff2, emissive: 0x70e8cc, emissiveIntensity: 0.7, roughness: 0.5 });
   const warm = new THREE.MeshStandardMaterial({ color: 0xffdfad, emissive: 0xffb75f, emissiveIntensity: 0.5 });
   const windows = new THREE.MeshStandardMaterial({ color: 0x60777b, emissive: 0xd6b981, emissiveIntensity: 0.08, metalness: 0.45, roughness: 0.38 });
+  for(const m of [rivet,steel,warm,stoneShade])sightline?.guard(m);
   const proxyMaterial = new THREE.MeshBasicMaterial({ visible: false });
   const batches = new Map<string, { shape: Part['shape']; material: THREE.Material; matrices: THREE.Matrix4[] }>();
   const temp = new THREE.Object3D();
@@ -145,7 +148,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     airspace.skyline.clear();airspace.skyline.capture(blocks);
   });
   const river=createRiver(scene);
-  const updateRiverwalk=createRiverwalk(scene);
+  const updateRiverwalk=createRiverwalk(scene,sightline);
   // Floating planting beds, inspired by the Riverwalk Jetty. Each folded
   // sedge blade has a dark root, a midrib and a sunlit tip in one shared mesh.
   const reeds:number[]=[],reedColors:number[]=[];
@@ -269,24 +272,36 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   facade(-15, -85, 10, 10, 59, lightStone, 3.4);
   const updateLandmarks=createLandmarks(root,airspace.fixed);
   facade(-30, -89, 10, 12, 43, lightStone);
-  box(stone, [-30, 46, -89], [7, 5, 8]);
+  // The narrow office annex steps back to a louvred rooftop plant room.
+  box(stoneShade, [-30,43.02,-89],[7.96,.41,8.31]);
+  box(dark,[-30,45.2,-89],[6.73,4.1,7.12]);
+  for(const s of [-1,1]){
+    for(let i=-2;i<=2;i++){
+      box(gold,[-30+s*3.4,45.25,-89+i*1.47],[.18,4.14,.11]);
+      box(gold,[-30+i*1.45,45.25,-89+s*3.57],[.13,4.14,.21]);
+    }
+    for(let j=0;j<9;j++){
+      box(steel,[-30+s*3.49,43.47+j*.43,-89],[.36,.115,7.41]);
+      box(steel,[-30,43.47+j*.43,-89+s*3.68],[7.28,.115,.38]);
+    }
+  }
+  box(warm,[-30,47.26,-89],[7.26,.092,7.66]);
+  box(lightStone,[-30,47.49,-89],[7.55,.422,7.94]);
+  box(steel,[-30,47.86,-89],[5.66,.36,5.86]);
+  for(const s of [-1,1]){
+    cylinder(dark,[-30+s*1.31,48.19,-89],[2.38,.48,2.38]);
+    cylinder(stoneShade,[-30+s*1.31,48.45,-89],[.52,.19,.52]);
+    for(let i=0;i<5;i++)box(steel,[-30+s*1.31,48.446,-89],[.087,.037,2.29],[0,i*Math.PI/5,0]);
+  }
   facade(13, -110, 19, 18, 74, lightStone);
   facade(13, -110, 12, 12, 81, stoneShade, 3.4);
-  // Marina City's rounded balcony stacks.
-  for (const x of [-76, -94]) {
-    cylinder(stoneShade, [x, 30, -83], [12, 60, 12]);
-    for (let y = 5; y < 64; y += 2.1) {
-      cylinder(lightStone, [x, y, -83], [15, 0.4, 15]);
-      cylinder(glass, [x, y + 0.9, -83], [12.8, 1.5, 12.8]);
-    }
-    cylinder(stone, [x, 66, -83], [11, 4, 11]);
-  }
+  const updateMarina=createMarina(root,airspace.fixed);
   // Modern vertical glass skyline, layered behind the landmarks.
   const towerSpecs: [number, number, number, number, number][] = [
-    [49, -133, 23, 25, 92], [79, -110, 19, 24, 62],
-    [104, -143, 28, 22, 120], [-116, -137, 25, 25, 86], [-145, -170, 30, 30, 110],
-    [149, -169, 30, 25, 80], [-5, -178, 24, 24, 125], [36, -200, 26, 28, 155],
-    [-76, -184, 30, 20, 145], [83, -208, 25, 25, 110], [187, -190, 35, 30, 104],
+    [49, -133, 23, 25, 92], [79, -114, 19, 19, 62],
+    [104, -143, 24, 22, 120], [-109, -139, 19, 25, 86], [-133, -187, 21, 30, 110],
+    [131, -178, 23, 23, 80], [-5, -178, 24, 24, 125], [36, -200, 26, 28, 155],
+    [-76, -184, 30, 20, 145], [83, -208, 25, 25, 110], [187, -190, 27, 30, 104],
   ];
   towerSpecs.forEach(([x, z, w, d, h], i) => {
     buildingSpecs.push({x,z,w,d,h,kind:'Glass'});
@@ -532,6 +547,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       shopLights(view.x,stormBlend);
       updateOuterSkyline(view.x,stormBlend);
       updateLandmarks(time,view.x,stormBlend,reduced);
+      updateMarina(view,stormBlend,economical);
       updateRiverwalk(time,view.x,stormBlend,reduced,economical);
       updateDestinations(time,view.x,economical,reduced);
       river.update(time,stormBlend,view);

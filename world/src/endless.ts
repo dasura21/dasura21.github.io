@@ -18,6 +18,9 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
   const wayfinding=createDistrictWayfinding(scene);
   const parts: Part[] = [];
   const localBuildings: BuildingSpec[] = [];
+  // The northeast parcel of the west tile is occupied by Marina City.
+  // Recess its entire block together, including its trim, camera and physics.
+  const parcelZ=(tile:number,x:number,z:number)=>tile===-1&&x>38&&z<-74&&z>-103?z-24:z;
   const localPlants:PlantSpec[]=[];let plants:PlantSpec[]=[];
   let buildings: BuildingSpec[] = [];
   const localColliders: CollisionBox[] = [];
@@ -86,7 +89,7 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
   // Frontage windows and skyline are instanced across the entire pool, not per building.
   const blocks: [number,number,number,number,number][] = [
     [-48,44,28,24,39],[-15,46,29,28,61],[19,45,28,26,47],[51,46,25,28,77],
-    [-48,-87,28,26,64],[-16,-89,28,28,43],[18,-91,29,32,87],[51,-88,25,27,54],
+    [-48,-87,28,26,64],[-16,-89,28,28,43],[18,-91,22,32,87],[51,-88,25,27,54],
   ];
   for(const [i,[x,z,w,d,h]] of blocks.entries()){
     const material=i%3===0?palette.stone:palette.glass;
@@ -178,24 +181,23 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
     for(let slot=0;slot<CITY_POOL_SIZE;slot++){
       const tile=centre+slot-Math.floor(CITY_POOL_SIZE/2),offset=tile*CITY_TILE_WIDTH;
       for(const batch of batches)batch.parts.forEach((part,i)=>{
-        temp.position.set(part.position[0]+offset,part.position[1],part.position[2]);
+        temp.position.set(part.position[0]+offset,part.position[1],parcelZ(tile,part.position[0],part.position[2]));
         temp.rotation.set(part.pitch,0,0);
         temp.scale.set(...part.scale);if(tile===0)temp.scale.setScalar(0);
         temp.updateMatrix();batch.mesh.setMatrixAt(slot*batch.parts.length+i,temp.matrix);
       });
       proxySlots[slot].forEach((proxy,i)=>{
-        const box=cameraBoxes[i];proxy.position.set(box.center[0]+offset,box.center[1],box.center[2]);proxy.visible=tile!==0;proxy.updateMatrixWorld(true);
+        const box=cameraBoxes[i];proxy.position.set(box.center[0]+offset,box.center[1],parcelZ(tile,box.center[0],box.center[2]));proxy.visible=tile!==0;proxy.updateMatrixWorld(true);
         if(tile!==0)cameraObstacles.push(proxy);
       });
       if(tile!==0)for(const plant of localPlants)plants.push({...plant,x:plant.x+offset});
       if(tile!==0)for(const building of localBuildings){
         // Leave a recess for Marina City's twin corncobs. Vary the occupied
         // heights deterministically so consecutive districts differ in profile.
-        const marina=tile===-1&&building.z===-88&&building.x===51;
         const phase=tile*4.831+building.x*1.769+building.z*.67;
-        buildings.push({...building,x:building.x+offset,z:marina?-116:building.z,h:building.h*(.96+.25*Math.cos(phase))});
+        buildings.push({...building,x:building.x+offset,z:parcelZ(tile,building.x,building.z),h:building.h*(.96+.25*Math.cos(phase))});
       }
-      if(tile!==0)for(const box of localColliders)colliders.push({center:[box.center[0]+offset,box.center[1],box.center[2]],half:box.half});
+      if(tile!==0)for(const box of localColliders)colliders.push({center:[box.center[0]+offset,box.center[1],parcelZ(tile,box.center[0],box.center[2])],half:box.half});
     }
     for(const {mesh} of batches){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingBox();mesh.computeBoundingSphere();}
     root.updateMatrixWorld(true);return true;

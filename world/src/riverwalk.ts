@@ -1,3 +1,4 @@
+import type {Sightline} from './sightline.ts';
 import * as THREE from 'three';
 import {cluster,randomSource,TAU} from './scenery.ts';
 
@@ -78,8 +79,9 @@ function tenderHouses(parent:THREE.Object3D){
   };
 }
 
-function quay(parent:THREE.Object3D){
+function quay(parent:THREE.Object3D,sightline?:Sightline){
   const deck=cluster(parent,'Riverside foundry · railings and tree grilles',{block:1320,rod:94,ring:28,shadow:60,light:128,glow:102});
+  sightline?.guard(deck.batches.get('block')!.material as THREE.Material);
   const {add,shadow,glow}=deck;
   const south=[-48,17,53];
   for(const z of [-9.7,-50.5]){
@@ -220,10 +222,10 @@ function plantings(parent:THREE.Object3D){
   return (clock:number,storm:number,reduced:boolean)=>{t.value=clock;wind.value=reduced?0:.03+storm*.08;};
 }
 
-export function createRiverwalk(scene:THREE.Scene){
+export function createRiverwalk(scene:THREE.Scene,sightline?:Sightline){
   const local=new THREE.Group();local.name='Riverwalk · detail';scene.add(local);
   const clocks=tenderHouses(local),flowers=plantings(local);
-  quay(local);
+  quay(local,sightline);
   return (time:number,x:number,storm:number,reduced:boolean,low:boolean)=>{
     local.visible=Math.abs(x)<(low?113:181);
     if(local.visible){clocks(reduced?0:time);flowers(time,storm,reduced);}

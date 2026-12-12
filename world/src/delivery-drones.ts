@@ -11,11 +11,14 @@ export interface DeliveryRoute {
   wallZ: number;
 }
 const bodyAboveDeck=.69;
+// This is an enclosed parcel locker, above a standing jump. The body,
+// parcel, illuminated edge and Rapier top all use the same landing plane.
+const lockerHeight=1.36, pickupY=lockerHeight+bodyAboveDeck;
 /** Balconies bolt to the south buildings; route heights pass below the Pink guideway. */
 export const DELIVERY_ROUTES: readonly DeliveryRoute[] = [
-  {pickup:[-38,1.42,-4],via:[[-38,7.8,-4],[-18,7.8,8],[-18,7.8,29]],drop:[-18,4.5+bodyAboveDeck,29],wallZ:31.5},
-  {pickup:[8,1.42,1],via:[[8,10.5,1],[7,10.5,29]],drop:[7,9+bodyAboveDeck,29],wallZ:31.5},
-  {pickup:[23,1.42,1],via:[[23,16.5,1],[48,16.5,10],[48,16.5,29]],drop:[48,15.5+bodyAboveDeck,29],wallZ:31.5},
+  {pickup:[-38,pickupY,-4],via:[[-38,7.8,-4],[-18,7.8,8],[-18,7.8,29]],drop:[-18,4.5+bodyAboveDeck,29],wallZ:31.5},
+  {pickup:[8,pickupY,1],via:[[8,10.5,1],[7,10.5,29]],drop:[7,9+bodyAboveDeck,29],wallZ:31.5},
+  {pickup:[23,pickupY,1],via:[[23,16.5,1],[48,16.5,10],[48,16.5,29]],drop:[48,15.5+bodyAboveDeck,29],wallZ:31.5},
 ];
 // Rotor corners reach1.147m at diagonal yaw, including their vertical offset.
 export const DRONE_RADIUS = 1.16;
@@ -166,12 +169,16 @@ export function createDeliveryDrones(scene:THREE.Scene,obstacles:readonly Collis
   const dark=new THREE.MeshStandardMaterial({color:0x25343d,roughness:.65});
   const amber=new THREE.MeshStandardMaterial({color:0xbd8751,roughness:.9});
   const light=new THREE.MeshStandardMaterial({color:0x76ffee,emissive:0x43e9d4,emissiveIntensity:1.3});
-  const green=new THREE.MeshStandardMaterial({color:0xaaffcf,emissive:0x41ffad,emissiveIntensity:.9});
+  const green=new THREE.MeshStandardMaterial({emissive:0xffffff,emissiveIntensity:.9});
+  green.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\n totalEmissiveRadiance*=vColor.rgb;');
+  };
   const mesh=(name:string,geometry:THREE.BufferGeometry,material:THREE.Material,count:number)=>{const m=new THREE.InstancedMesh(geometry,material,count);m.name=name;m.frustumCulled=false;m.castShadow=true;m.receiveShadow=true;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);root.add(m);return m;};
   const bodies=mesh('Delivery drone bodies',box,white,3),arms=mesh('Delivery drone arms and parcel latches',box,dark,18),rotors=mesh('Delivery drone rotors',rotor,dark,12),leds=mesh('Delivery drone navigation lamps',box,light,3);
   const packages=mesh('Persistent delivery parcels',box,amber,3),tape=mesh('Parcel tape',box,white,3);
-  const pads=mesh('Parcel transfer decks',box,dark,6),padEdges=mesh('Parcel pad illuminated rims',box,green,6);
-  const structure=mesh('Facade platform brackets and wall anchors',box,dark,18),markings=mesh('Delivery platform landing targets',box,white,24);
+  const pads=mesh('Parcel transfer decks',box,dark,6),padEdges=mesh('Parcel pad illuminated rims',box,green,18);
+  const structure=mesh('Facade platform brackets and wall anchors',box,dark,66),markings=mesh('Delivery platform landing targets',box,white,48);
   const matrix=new THREE.Object3D(),body=new THREE.Object3D(),combined=new THREE.Matrix4();
   const colliders:CollisionBox[]=[];
   const platformObstacles:CollisionBox[]=[];
@@ -185,6 +192,21 @@ export function createDeliveryDrones(scene:THREE.Scene,obstacles:readonly Collis
     // Balcony brackets reach their host facade.
     if(!index){
       matrix.position.set(p[0],(top-.24)/2,p[2]);matrix.scale.set(2.5,top-.24,2.5);matrix.updateMatrix();structure.setMatrixAt(routeIndex*6,matrix.matrix);
+      // Four service panels carry recessed vents and a status strip. Keep
+      // the visible edge inside the same footprint as the safety plinth.
+      for(let side=0;side<4;side++){
+        const a=side*Math.PI*.5,k=routeIndex*4+side;
+        const panel=(batch:THREE.InstancedMesh,slot:number,dx:number,y:number,d:number,w:number,h:number)=>{
+          matrix.position.set(p[0]+Math.sin(a)*d+Math.cos(a)*dx,y,p[2]+Math.cos(a)*d-Math.sin(a)*dx);
+          matrix.rotation.y=a;matrix.scale.set(w,h,.012);matrix.updateMatrix();batch.setMatrixAt(slot,matrix.matrix);
+        };
+        panel(markings,24+k*2,0,.587,1.248,2.25,.866);
+        panel(markings,25+k*2,0,1.24,1.25,1.95,.024);
+        panel(padEdges,6+k,.76,.837,1.259,.37,.067);
+        panel(structure,18+k*4,.298,.587,1.259,.03,.867);
+        for(let j=0;j<3;j++)panel(structure,19+k*4+j,-.702,.345+j*.092,1.259,.415,.042);
+      }
+      matrix.rotation.y=0;
     }else{
       for(let side=0;side<2;side++){
         const x=p[0]+(side?1.5:-1.5),from=new THREE.Vector3(x,top-.2,p[2]-1.25),to=new THREE.Vector3(x,top-2,drone.route.wallZ);
@@ -206,9 +228,17 @@ export function createDeliveryDrones(scene:THREE.Scene,obstacles:readonly Collis
     const others=platformObstacles.filter((_,index)=>Math.floor(index/2)!==i);
     if(!drone.points.slice(1).every((p,index)=>droneSegmentClear(drone.points[index],p,others)))drone.valid=false;
   });
+  const clear=new THREE.Color(0x41ffad),wait=new THREE.Color(0xff7032);
+  const waiting=simulation.drones.map(()=>false);
+  for(let i=0;i<padEdges.count;i++)padEdges.setColorAt(i,clear);
   function update(dt:number,player:THREE.Vector3,pilot?:THREE.Vector3){
     simulation.step(dt,player,pilot);
     simulation.drones.forEach((drone,i)=>{
+      if(waiting[i]!==drone.waiting){
+        waiting[i]=drone.waiting;
+        for(let j=0;j<4;j++)padEdges.setColorAt(6+i*4+j,drone.waiting?wait:clear);
+        padEdges.instanceColor!.needsUpdate=true;
+      }
       body.position.copy(drone.position);body.rotation.set(0,drone.yaw,0);body.updateMatrix();
       const part=(batch:THREE.InstancedMesh,index:number,p:Point,s:Point,angle=0)=>{matrix.position.set(...p);matrix.scale.set(...s);matrix.rotation.set(0,angle,0);matrix.updateMatrix();combined.multiplyMatrices(body.matrix,matrix.matrix);batch.setMatrixAt(index,combined);};
       part(bodies,i,[0,0,0],[.72,.22,.58]);part(leds,i,[0,.02,.30],[.48,.05,.025]);

@@ -118,7 +118,7 @@ button#radar{border-radius:50%}
 .desktop-hint{left:calc(var(--left) + clamp(124px,12vw,182px) + 15px);gap:16px;font-size:12px;color:#fff;text-shadow:0 1px 5px #020c11,0 1px 2px #020c11;white-space:nowrap}
 kbd{display:inline-grid;place-items:center;border:1px solid #fff7;background:#0b161c9c;padding:1px 5px;border-radius:4px;font:600 11px/1.6 Inter,sans-serif;min-width:20px;margin-right:2px}
 #interaction,.mode-status{position:absolute;left:50%;transform:translateX(-50%);border-radius:12px;font-weight:540;text-align:center;background:#0a141cf0;box-shadow:0 6px 24px #040b1633;border:var(--stroke)}
-#interaction{bottom:max(20vh,106px);display:flex;align-items:center;gap:14px;padding:7px 7px 7px 18px;white-space:nowrap}
+#interaction{left:auto;right:var(--right);transform:none;bottom:calc(var(--bottom) + 64px);display:flex;align-items:center;gap:14px;padding:7px 7px 7px 18px;white-space:nowrap}
 #interact,#stand-play{min-height:40px;font-size:14px;padding:8px 15px}
 #interact kbd{background:#fff4;border-color:#17161055}
 .mode-status{top:calc(var(--top) + 62px);max-width:80%;opacity:0;transition:opacity .25s;pointer-events:none;padding:10px 16px;font-size:13px;z-index:2}
@@ -164,6 +164,9 @@ body:not(.flying) #altitude-hint,#thrust{display:none}
 @media(max-width:420px){.playing .utilities{padding:2px;height:46px}}
 
 .touch.riding #touch-controls{display:none}
+@media(min-width:681px) and (min-aspect-ratio:4/5){
+  .touch #interaction{bottom:auto;top:calc(var(--top) + 62px)}
+}
 #joystick,#jump,#run{position:absolute;border-radius:50%;border:1px solid #fff8;background:#1a293682;bottom:calc(var(--bottom) + 30px);color:#fff}
 #joystick{width:clamp(100px,25vmin,144px);aspect-ratio:1;left:calc(var(--left) + 12px);display:grid;place-items:center;box-shadow:inset 0 0 15px #08111b5c}
 #stick{width:40%;height:40%;background:#fffb;border:2px solid #fffc;border-radius:50%;box-shadow:0 2px 6px #0003}
@@ -218,6 +221,7 @@ dialog .primary{margin:12px 0 0}
 #mission-list [data-kind=air] small{color:var(--ice)}
 #error{position:fixed;z-index:4;top:50%;left:50%;transform:translate(-50%,-50%)}
 #error button{padding:8px 12px;background:var(--gold);color:#10151c;margin-right:15px;border-radius:6px}
+body:has(#interaction:not([hidden])) #diagnostics{bottom:178px}
 #diagnostics{pointer-events:none;position:absolute;bottom:96px;right:18px;background:#000c;white-space:pre;font:11px/1.5 monospace;padding:10px}
 @media(max-width:1040px){
   .desktop-hint{gap:10px}.desktop-hint>span:nth-child(2){display:none}
@@ -256,13 +260,13 @@ dialog .primary{margin:12px 0 0}
   .playing #game-title{display:none}
   .playing .topbar{justify-content:end}
   #assignment,#flight-panel,#rail-panel{top:calc(var(--top) + 54px)}
-  #assignment{padding:9px 11px;gap:6px;max-width:calc(100vw - 170px);min-width:128px}
+  #assignment{padding:9px 11px;gap:6px;max-width:calc(100vw - var(--left) - var(--right) - 142px);min-width:128px}
   #assignment small{font-size:9px}#assignment strong{font-size:15px}
   #job-task{font-size:11px}#assignment>svg,.job-icon{display:none}
   #flight-panel,#rail-panel{padding:7px;gap:5px;min-width:114px;max-width:133px;font-size:11px}
   #flight-panel button,#rail-panel button{font-size:12px;padding:0 7px;min-height:36px}
   #flight-panel strong,#rail-panel strong{font-size:16px}
-  #interaction{bottom:calc(var(--bottom) + 74px);width:min(54vw,244px);flex-wrap:wrap;justify-content:center;gap:6px;padding:5px 5px 5px 10px;font-size:12px;max-width:95vw;white-space:normal}
+  #interaction{bottom:auto;top:calc(var(--top) + 54px);width:130px;flex-wrap:wrap;justify-content:center;gap:6px;padding:5px 5px 5px 10px;font-size:12px;max-width:95vw;white-space:normal}
   #interact,#stand-play{flex-shrink:0;font-size:13px;white-space:nowrap;padding:7px 10px}
   .mode-status{top:auto;bottom:23%;max-width:calc(100vw - 40px);width:max-content;font-size:12px}
   #radar,.touch #radar{width:88px;bottom:calc(var(--bottom) + 191px)}
@@ -299,7 +303,9 @@ dialog .primary{margin:12px 0 0}
   #flight-panel strong,#rail-panel strong{font-size:15px}
   #joystick,.touch #joystick,#run,.touch #run{bottom:calc(var(--bottom) + 6px)}
   #jump,.touch #jump{bottom:calc(var(--bottom) + 75px)}
-  #interaction{bottom:calc(var(--bottom) + 63px)}
+  #interaction{bottom:auto;top:calc(var(--top) + 49px);width:auto;max-width:38vw;padding:4px;gap:4px;flex-wrap:wrap;justify-content:end}
+  #interaction-name{display:none}
+  #interact,#stand-play{font-size:12px;padding:5px 9px;min-height:34px}
   .mode-status{top:calc(var(--top) + 48px);bottom:auto;max-width:40%;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){

@@ -1,3 +1,4 @@
+import type {Sightline} from './sightline.ts';
 import * as THREE from 'three';
 import type {CollisionBox} from './contracts.ts';
 import { CREW, type Dispatch, type Point, JOBS } from './missions.ts';
@@ -28,13 +29,16 @@ const matrix=(shape:THREE.Object3D,x:number,y:number,z:number,yaw:number,pitch=0
   if(base)shape.matrix.premultiply(base);
   return shape.matrix;
 };
-export function createCrew(scene:THREE.Scene,environment?:{colliders:readonly CollisionBox[]}){
+export function createCrew(scene:THREE.Scene,environment?:{colliders:readonly CollisionBox[]},sightline?:Sightline){
   const colliders=routes.map((_,i):CollisionBox=>{
     const p=patrol(i,0);
     return {center:[p.x,.87,p.z],half:[.23,.87,.208],dynamic:true};
   });
   const robot=cluster(scene,'River crew · articulated service robots',
     {round:312,rod:342,ball:158,block:342,light:126,shadow:55,glow:32},true);
+  robot.batches.forEach(mesh=>{
+    if(!Array.isArray(mesh.material)&&!mesh.material.transparent)sightline?.guard(mesh.material);
+  });
   const {add,shadow,glow,strut}=robot;
   const root=new THREE.Object3D(),torch=new THREE.Object3D(),visor=new THREE.Object3D(),arm=new THREE.Object3D(),forearm=new THREE.Object3D();
   const pos=new THREE.Vector3();
