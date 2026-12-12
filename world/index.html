@@ -153,8 +153,13 @@
     <button id="reset-discovery" class="text-button">Reset station visits</button>
     </section>
     <section id="places-page" role="tabpanel" aria-labelledby="places-tab" hidden>
-    <p>Explore a project up close or meet David at LaSalle.</p>
-    <div class="places"><button data-exhibit="drone">01 <span>Chicago · Drone</span> ↗</button><button data-exhibit="transit">02 <span>Jackson · DasuraGo</span> ↗</button><button data-exhibit="vision">03 <span>LaSalle · About David</span> ↗</button><button data-exhibit="research">04 <span>State–Lake · Research</span> ↗</button></div>
+    <p>Open each exhibit to mark your visit, including About David at LaSalle.</p>
+    <div class="places">
+      <button data-exhibit="drone">01 <span>Chicago · Drone</span> <span class="station-state" aria-hidden="true">↗</span></button>
+      <button data-exhibit="transit">02 <span>Jackson · DasuraGo</span> <span class="station-state" aria-hidden="true">↗</span></button>
+      <button data-exhibit="vision">03 <span>LaSalle · About David</span> <span class="station-state" aria-hidden="true">↗</span></button>
+      <button data-exhibit="research">04 <span>State–Lake · Research</span> <span class="station-state" aria-hidden="true">↗</span></button>
+    </div>
     <p class="guide-links"><a href="./character.html">Inspect the character ↗</a> <a href="../portfolio.html">David’s portfolio ↗</a></p>
     <button id="postcard" class="text-button">Save this view as a postcard ↓</button>
     </section>

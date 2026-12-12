@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 const key='dasura2047-projects-v1';
-export const PROJECT_IDS=['drone','transit','research'] as const;
+// All four exhibits earn a visit. Only project stations get a quest pin.
+export const STATION_IDS:readonly string[]=['drone','transit','vision','research'];
 export function createDiscovery(storage?:Pick<Storage,'getItem'|'setItem'>){
   let visited:string[]=[];
-  try{const value=JSON.parse(storage?.getItem(key)||'[]');if(Array.isArray(value))visited=PROJECT_IDS.filter(id=>value.includes(id));}catch{/* Discovery still works without storage. */}
+  try{const value=JSON.parse(storage?.getItem(key)||'[]');if(Array.isArray(value))visited=STATION_IDS.filter(id=>value.includes(id));}catch{/* Discovery still works without storage. */}
   const save=()=>{try{storage?.setItem(key,JSON.stringify(visited));}catch{}};
   return {
     get completed(){return visited.length;},
-    visible(id:string){return PROJECT_IDS.includes(id as typeof PROJECT_IDS[number])&&!visited.includes(id);},
-    visit(id:string){if(this.visible(id)){visited.push(id);save();}},
+    visited(id:string){return visited.includes(id);},
+    visible(id:string){return id!=='vision'&&STATION_IDS.includes(id)&&!visited.includes(id);},
+    visit(id:string){if(STATION_IDS.includes(id)&&!visited.includes(id)){visited.push(id);save();}},
     reset(){visited=[];save();},
   };
 }

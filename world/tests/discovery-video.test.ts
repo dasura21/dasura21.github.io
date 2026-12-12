@@ -5,13 +5,26 @@ import {createDiscovery,markerPosition,separateMarkers,createStationReminder} fr
 import {createVideoPlayback} from '../src/video-stand.ts';
 import {byteRange} from '../preview-range.mjs';
 
-test('existing discoveries survive adding the research destination',()=>{
-  let saved='["vision","unknown","drone"]';const storage={getItem:()=>saved,setItem:(_key:string,value:string)=>{saved=value;}};
-  const progress=createDiscovery(storage);assert.equal(progress.completed,1);assert.equal(progress.visible('transit'),true);assert.equal(progress.visible('vision'),false);
-  progress.visit('transit');progress.visit('transit');assert.equal(progress.completed,2);assert.deepEqual(JSON.parse(saved),['drone','transit']);
-  assert.equal(progress.visible('research'),true);progress.visit('research');assert.equal(progress.completed,3);
-  progress.reset();assert.equal(progress.visible('drone'),true);assert.equal(createDiscovery(storage).completed,0);
-  const blocked=createDiscovery({getItem(){throw new Error('denied');},setItem(){throw new Error('denied');}});blocked.visit('drone');assert.equal(blocked.completed,1);
+test('existing visits survive upgrades and LaSalle counts without a project pin',()=>{
+  let saved='["vision","unknown","drone","drone"]';
+  const storage={getItem:()=>saved,setItem:(_key:string,value:string)=>{saved=value;}};
+  const progress=createDiscovery(storage);
+  assert.equal(progress.completed,2);
+  assert.ok(progress.visited('vision')&&progress.visited('drone'));
+  assert.ok(progress.visible('transit')&&progress.visible('research'));
+  assert.equal(progress.visible('vision'),false);
+  progress.visit('transit');progress.visit('transit');progress.visit('unknown');
+  assert.equal(progress.completed,3);
+  assert.deepEqual(JSON.parse(saved),['drone','vision','transit']);
+  progress.visit('research');
+  assert.equal(createDiscovery(storage).completed,4);
+  progress.reset();
+  assert.ok(progress.visible('drone')&&!progress.visible('vision'));
+  assert.equal(createDiscovery(storage).completed,0);
+  progress.visit('vision');
+  assert.equal(createDiscovery(storage).completed,1);
+  const blocked=createDiscovery({getItem(){throw new Error('denied');},setItem(){throw new Error('denied');}});
+  blocked.visit('drone');assert.equal(blocked.completed,1);
 });
 
 test('three project markers remain separated inside a portrait viewport',()=>{

@@ -17,7 +17,7 @@ import { createAtmosphere } from './atmosphere';
 import { Ambience } from './audio';
 import { StormMusic } from './music.ts';
 import { loadWorldAssets } from './assets';
-import { createDiscovery, PROJECT_IDS } from './discovery';
+import { createDiscovery, STATION_IDS } from './discovery';
 import { Dispatch, JOBS, type JobId, type Point } from './missions.ts';
 import { createDispatchScene } from './dispatch-scene.ts';
 import { createCrew } from './crew.ts';
@@ -127,9 +127,16 @@ async function start(){
   const discovery=createDiscovery(storage);
   const missions=new Dispatch(storage);
   const selectTab=bindGuideTabs();
+  const stations=guide.querySelectorAll<HTMLButtonElement>('[data-exhibit]');
   const openGuide=()=>{
     selectTab(0);
-    label('guide-progress',discovery.completed+' of '+PROJECT_IDS.length+' stations visited · '+missions.completed+' of '+JOBS.length+' missions complete');
+    for(const station of stations){
+      const visited=discovery.visited(station.dataset.exhibit!);
+      station.querySelector('.station-state')!.textContent=visited?'✓':'↗';
+      station.setAttribute('aria-description',visited?'Visited':'Open exhibit');
+      station.classList.toggle('visited',visited);
+    }
+    label('guide-progress',discovery.completed+' of '+STATION_IDS.length+' stations visited · '+missions.completed+' of '+JOBS.length+' missions complete');
     $('postcard').hidden=$('show-map').hidden=!playing;
     label('resume',playing?'Back to the river →':'Back to the title →');
     guide.showModal();
@@ -628,7 +635,7 @@ async function start(){
       dispatchEvent(new CustomEvent('portfolio:station',{detail:{id:null}}));
     }
   });
-  document.querySelectorAll<HTMLButtonElement>('[data-exhibit]').forEach(button=>button.addEventListener('click',()=>{
+  stations.forEach(button=>button.addEventListener('click',()=>{
     const item=world.exhibits.find(e=>e.id===button.dataset.exhibit);if(item)openExhibit(item);
   }));
   const interact=()=>{
