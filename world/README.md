@@ -1,4 +1,89 @@
-# Dasura 2047 — playable Riverwalk district
+# Dasura 2047 · River Dispatch
+
+[Play on davidsura.com](https://davidsura.com/2047/) · [Playtest report and fixes](reviews/river-dispatch.md) · [Portfolio](https://davidsura.com/portfolio.html)
+
+Take the Riverwalk through a speculative Chicago in 2047. Meet Ada by Wabash Bridge, land in the gold circles at River Steps or race Pip toward West Market. Deliver three loads by drone to complete the six routes. The final reward is a replayable performance above the river.
+
+## First play
+
+Open **Missions** to pick a job. The board can return you to an unfinished route. **Map** has seven travel stops, the nearest stop for a tracked foot objective and a launch camera. The four exhibit visits are separate from the six jobs. Chicago has the drone, Jackson has DasuraGo and its video, LaSalle introduces David, and State–Lake has the research lab.
+
+| Action | Desktop | Phone |
+| --- | --- | --- |
+| Move and look | WASD or arrow keys, drag the scene | Left stick, drag the scene |
+| Run, jump, talk | Hold Shift, press Space, press E | Toggle Run, tap the jump arrow or the action prompt |
+| Board, map, field guide | M, G, Escape | Mission card, minimap, menu |
+| Start or end flight | F | Drone icon |
+| Climb, descend, hover | Hold Space or Page Up to rise. Hold Q or Page Down to descend. Release to hover. | Hold ↑ or ↓. Release to hover. |
+| Fly faster, face an objective | Hold Shift, press E | Toggle Boost, tap Face |
+| Set flight height | R selects the target altitude. In free flight it cycles 36, 58 and 82 m. | Tap Set |
+| Sky trial, Canyon run | X, Z | Choose the course while flying |
+| Train, water taxi, Cybercab | T, B, C | Bottom bar |
+| Switch service or camera | R changes routes. Use the ride panel for views. | Ride panel |
+| Track a launch | V | Map → Launch camera |
+| Frame a photo | P, drag or arrows, wheel, H to hide tools | Camera icon, drag, zoom slider, tap to hide tools |
+
+**Riverwalk passport.** Open **Map → Passport** or **Missions → Riverwalk passport**. Follow the marker and press E or tap the prompt at each stand. You can visit in any order and pause between stops. All four stamps unlock a Chicago print in either mood. Opening the same exhibit from the field guide counts as a visit. Stamps require going there in the world.
+
+**First flight.** Try the survey over Wabash Bridge. Brake before the beacon, then hover for 0.65 seconds. During a survey, delivery or Sky trial, R sets the height shown on the marker. Q and Space take over immediately unless the winch is latched. After manual input in free flight, R selects the nearest level first. In Canyon run you control altitude throughout. When a marker points straight up or down, release forward input and adjust height before you turn.
+
+**Sound.** City ambience and the optional storm soundtrack have independent controls. Storm music starts off. Choose the supplied 2093 instrumental mix or the alternative [game tracks by Eric Matyas](public/music-credits.html). Open **Settings** for the soundtrack, detail, touch controls, sensitivity and reduced atmospheric motion. Station visits, milestones and race records are stored locally when the browser permits. The reset for station visits leaves mission records intact.
+
+## Build and verify
+
+Use Node 24 in `world/`. The source app uses Vite, TypeScript, Three.js and Rapier.
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm run build
+npm run preview
+```
+
+Visit the printed address, normally `http://localhost:4174/`. The preview serves the production build and portfolio, and prints a LAN address for a phone on the same Wi-Fi. Use `npm run dev` for source iteration. Append `?touch` to the world URL to exercise the touch interface on desktop or `?debug` to display render diagnostics. The field guide links to the motion studio at `/2047/character.html`.
+
+**[Inspect a slow walk from the side](https://davidsura.com/2047/character.html?motion=walk&view=side&focus=feet&rate=0.25&outfit=storm)**. The studio runs the same collision and animation controller as the world. Choose **Feet** for a two-second trace of outsole contact, or **Face** to inspect the likeness. K pauses playback, → advances one simulation step, and Space jumps when the scene has focus. Cadence uses simulation time even at quarter speed.
+
+To reproduce the motion and scene measurements, run the following in `world/`.
+
+```sh
+node --experimental-strip-types art/analyze-locomotion.ts
+node --experimental-strip-types art/analyze-turns.ts
+node --experimental-strip-types art/analyze-shoes.ts
+node --experimental-strip-types art/measure-scene.ts --brief
+```
+
+From the repository root, `npm test` checks the public pages. `node scripts/package-pages.mjs` assembles `pages-dist/` and checks relative links. The [Pages workflow](../.github/workflows/world.yml) rebuilds from source on Node 24 and publishes a verified push to `main`. The root opens 2047. Existing portfolio section links still resolve in `portfolio.html`.
+
+## How the city works
+
+- [Player](src/player.ts), [gait](src/gait.ts), [avatar](src/avatar.ts) and [footing](src/footing.ts) separate fixed-step collision, continuous walking, joint pose and foot contact. The camera follows ground travel directly and eases vertical changes.
+- [Dispatch](src/missions.ts) owns job state, partial routes, scoring and cargo. [Relay](src/relay.ts) and [flight trials](src/sky-trial.ts) keep independent best runs. A run longer than 180 seconds on foot or 240 seconds in flight retains its time without a replay path.
+- [Airspace](src/airspace.ts) handles building, rail and moving obstacles. Free flight spans 8,192 m east to west with a height range of 2.9–205 m, subject to clearance. Repeated districts keep the corridor populated. This is an imagined district with finite flight limits.
+- [World](src/world.ts) assembles models and instanced street details. [Water](src/water.ts) uses a moving reflective surface. [Traffic](src/traffic.ts) changes mesh detail by distance. Touch devices default to the direct renderer, with a 1.2 pixel-ratio cap. High detail can use the [HDR lens](src/lens.ts). Walking and diagonal key combinations leave render resolution unchanged.
+- [Audio](src/soundscape.ts) synthesizes positional events. The [player](src/music.ts) streams one section of the selected [playlist](src/music-playlist.ts) at a time. [Photo mode](src/photo.ts) saves the rendered scene locally. The title illustrations under `public/art/` are separate from the interactive 3D scene.
+
+## Blender assets
+
+The editable build scripts live in `art/`. Exported models in `public/models/` are sufficient for web builds. To edit or regenerate models with Blender, use the individual commands below. The drone script reads `../FullDroneAssemblySura.glb`. Local working scenes under `art/source/` are ignored.
+
+```sh
+blender --background --python-exit-code 1 --python art/build_fleet.py
+blender --background --python-exit-code 1 --python art/build_transit.py
+blender --background --python-exit-code 1 --python art/build_drone.py
+blender --background --python-exit-code 1 --python art/build_architecture.py
+blender --background --python-exit-code 1 --python art/build_character.py
+blender --background --python-exit-code 1 --python art/build_nature.py
+```
+
+The web build creates content-versioned gzip copies of the models alongside the raw GLB fallback. [Asset loading](src/assets.ts) supports browsers or servers that handle decompression differently. The character is a hand-authored likeness based on the provided references. Local source photos are excluded from the game build.
+
+<details>
+<summary>Historical release notes, asset provenance and research</summary>
+
+These notes describe earlier builds. For the current controls and results, see the sections above and the [River Dispatch review](reviews/river-dispatch.md).
+
+## Dasura 2047 — playable Riverwalk district
 
 A Chicago-inspired browser world with third-person keyboard/touch walking, optimistic and storm moods, a repeating east/west district, four portfolio stations, glass-enclosed elevated trains, autonomous traffic and a repeating Starship launch/return. Blender-authored buildings, character, vehicles and spacecraft load as local GLBs in Three.js. The original portfolio remains available. The public artifact is deployed to GitHub Pages by the workflow in this repository.
 
@@ -18,7 +103,7 @@ Open `http://localhost:4174/`. The homepage opens Dasura 2047; the classic portf
 
 ## Controls
 
-MUSIC now plays the user-provided 2093 instrumental mix, supplied from the shared Drive folder on November 14, 2026. Waveform RMS and surrounding spectral changes identify 23 musical sections from the original 70:30 MP3. Boundaries are refined to local energy minima; 120-ms fade-ins and 250-ms fade-outs soften shuffled joins. Sections range from 1:51 to 5:25, at most 5.2 MB each, encoded as stereo 128-kbps MP3s in `media/2047-music/`. The complete mix is retained. These are edited sections, not verified song identities. Source offsets and durations are recorded in `src/music-playlist.ts`. A shuffled bag plays each section once per cycle and prevents immediate repeats across cycles. Audio streams through one reusable HTML audio element on explicit request; it is not fetched during initial world loading. Music pauses in daylight or hidden tabs and resumes the same section when returning. Source SHA-256: `cf724eac89d9564c3346aa3e26ca8ca116886c3db8be30fc91f6f70b4de01448`. This replaces the generated instrumental described in the older development notes below.
+MUSIC now plays the user-provided 2093 instrumental mix, supplied from the shared Drive folder on November 14, 2026. Waveform RMS and surrounding spectral changes identify 23 musical sections from the original 70:30 MP3. Boundaries are refined to local energy minima; 120-ms fade-ins and 250-ms fade-outs soften shuffled joins. Sections range from 1:51 to 5:25, at most 5.2 MB each, encoded as stereo 128-kbps MP3s in `media/2047-music/`. The complete mix is retained. These are edited sections, not verified song identities. A shuffled bag plays each section once per cycle and prevents immediate repeats across cycles. Audio streams through one reusable HTML audio element on explicit request; it is not fetched during initial world loading. Music pauses in daylight or hidden tabs and resumes the same section when returning. Source SHA-256: `cf724eac89d9564c3346aa3e26ca8ca116886c3db8be30fc91f6f70b4de01448`. This replaces the generated instrumental described in the older development notes below.
 
 - Desktop: WASD/arrows, Shift to run, drag to orbit, E to inspect a nearby exhibit, Escape for the field guide.
 - Phone: left thumbstick to move, drag the scene to look, Run toggle, nearby Explore button.
@@ -153,3 +238,5 @@ Cross Wabash Bridge and turn left to jump up the four River Steps terraces. Near
 The movement pass lets the head and chest anticipate changes of heading and gives the arms separate swing timing. It preserves jump, landing, foot placement and the transition back to standing. The harbor now launches two distinct stages, separates them aloft and returns them to the tower. Cybercab glazing, trim and wheels were rebuilt in Blender. Moving headlights and brake lights show up on wet roads. The skyline now has ground between distant towers, more detailed lit rooms, varied tree crowns, rain rings and softer pavement joints at a distance.
 
 The optional storm soundtrack defaults to shuffled segments of the supplied 2093 instrumental mix. The field guide also offers the previous game soundtrack with its existing credits.
+
+</details>
