@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PerspectiveCamera,Scene,Vector3} from 'three';
+import {InstancedMesh,Matrix4,PerspectiveCamera,Scene,Vector3} from 'three';
 import {Dispatch,JOBS,RELAY,TERRACES,BRIDGE_NODES,CREW,footRoute,DOCK_TIME} from '../src/missions.ts';
 import {START} from '../src/relay.ts';
 import {SurveyFlight} from '../src/survey-flight.ts';
@@ -220,4 +220,53 @@ test('rejoining a loaded route at pickup keeps cargo attached, destination and f
   assert.ok(Math.abs(d.parcel(JOBS[4],f.position,new Vector3()).distanceTo(f.position)-1.14)<1e-6);
   for(let k=0;k<24;k++)d.fly(to.point,0,.1,to.level,0);
   assert.equal(d.done('power'),true);assert.ok(!d.carrying);
+});
+
+test('Sol scores only the first landing, restores progress and keeps a perfect run across replays',()=>{
+  const save=memory();let d=new Dispatch(save);
+  d.select('steps');d.act(CREW[1].point);
+  assert.ok(!d.replaySteps());
+  for(const [i,p] of TERRACES.entries()){
+    assert.ok(!d.walk(p,false,.02));
+    assert.ok(d.walk(p,true,.02));
+    assert.equal(d.walk(p,true,.02),false);
+    d=new Dispatch(save);
+    assert.equal(d.centers,i+1);
+    assert.equal(d.petals,(i+1)/4);
+  }
+  assert.equal(d.bestCenters,4);assert.ok(d.done('steps'));
+  d.select('steps');assert.ok(d.replaySteps());assert.ok(!d.replaySteps());
+  assert.equal(d.step,1);assert.equal(d.petals,0);assert.equal(d.centers,0);
+  for(const p of TERRACES)assert.ok(d.walk({...p,z:p.z+1.15},true,.016));
+  assert.equal(d.centers,0);assert.equal(d.bestCenters,4);
+  assert.equal(new Dispatch(save).bestCenters,4);
+  const corrupt=new Dispatch(memory('{"steps":2,"hits":15,"centers":10}'));
+  assert.equal(corrupt.bestCenters,0);assert.equal(corrupt.centers,0);
+});
+
+test('all four layers of the kinetic garden clear the visitor and fit the protected flight volume',()=>{
+  const scene=new Scene(),d=new Dispatch(),paint=createDispatchScene(scene,d);
+  const petals=scene.getObjectByName('Sol · River lotus') as InstancedMesh;
+  const vertex=new Vector3(),m=new Matrix4(),positions=petals.geometry.getAttribute('position');
+  assert.equal(petals.count,28);
+  d.select('steps');d.act(CREW[1].point);
+  const outer=[];
+  for(let step=0;step<=4;step++){
+    if(step)d.walk(TERRACES[step-1],true,.05);
+    let radius=0,low=Infinity,high=0;
+    for(let k=0;k<10;k++){
+      paint(k,.02,1,zero,zero,false,false,'garden');
+      for(let i=0;i<petals.count;i++){
+        petals.getMatrixAt(i,m);
+        for(let j=0;j<positions.count;j++){
+          vertex.fromBufferAttribute(positions,j).applyMatrix4(m);
+          radius=Math.max(radius,Math.hypot(vertex.x,vertex.z));
+          low=Math.min(low,vertex.y);high=Math.max(high,vertex.y);
+        }
+      }
+    }
+    assert.ok(low>2.07&&high<5.4&&radius<2.8,JSON.stringify({low,high,radius}));
+    outer.push(radius);
+  }
+  assert.ok(outer[0]<1.2&&outer[4]>2.4);
 });

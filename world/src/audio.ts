@@ -89,6 +89,9 @@ export class Ambience {
     this.score.sample(frame);
   }
   setPaused(value:boolean){this.score?.pause(value);}
+  terrace(step:number,center:boolean){
+    if(this.allowed&&this.enabled)this.score?.terrace(step,center);
+  }
   cue(event:Cue){
     if(this.allowed&&this.enabled)this.score?.cue(event);
   }

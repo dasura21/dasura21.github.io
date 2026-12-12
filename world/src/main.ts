@@ -245,6 +245,7 @@ async function start(){
     renderer.setPixelRatio(actualDpr);renderer.setSize(innerWidth,innerHeight,false);lens.setSize(lowDetail);
     world.refreshReflection();
     if(ready&&playing&&paused()&&!document.hidden&&!contextLost&&!exhibitDialog.open){
+      if(photoDialog.open){photo.refresh();return;}
       const eye=flight.active?flight.position:riding()?camera.position:controller.position;
       world.update(time,0,cab.active?cab.passenger:controller.position,railTime,eye,surveyAircraft.position);
       atmosphere.update(0,time,eye,audio.lightning);
@@ -278,20 +279,24 @@ async function start(){
   };
   let screening=false;
   const photo=createPhotoMode(photoDialog,camera,canvas,(view,elapsed=0)=>{
-    if(view==='skyline'){
+    if(view){
       if(!screening){
         // The pilot may have flown several kilometres away. Stream the
         // central district for the shot without advancing any mission.
+        surveyAircraft.visible=false;
         world.update(time,0,controller.position,railTime,camera.position,surveyAircraft.position);
-        showOrders(time,0,atmosphere.blend,camera.position,surveyAircraft.position,false,prefs.reduced);
+        showOrders(time,0,atmosphere.blend,camera.position,surveyAircraft.position,false,prefs.reduced,view);
         world.refreshReflection();screening=true;
       }
       atmosphere.update(0,time+elapsed,camera.position);
-      skyShow(true,elapsed,camera);
+      if(view==='skyline')skyShow(true,elapsed,camera);
     }else world.refreshReflection();
     lens.render(atmosphere.blend);
   },syncEnabled,()=>prefs.reduced);
-  photoDialog.addEventListener('close',()=>{screening=false;world.refreshReflection();});
+  photoDialog.addEventListener('close',()=>{
+    if(screening)surveyAircraft.visible=true;
+    screening=false;world.refreshReflection();
+  });
   $('photo').addEventListener('click',photo.open);
   // Keep a completion action handy without stopping the world or moving
   // the player until they explicitly choose to replay or view a reward.
@@ -458,6 +463,7 @@ async function start(){
       const airborne=missions.job!.kind==='air';
       if(airborne)surveying=false;
       if(!setFlight(airborne))return;
+      if(id==='steps')missions.replaySteps();
       if(!airborne)resumeCheckpoint();
       if(id==='relay'&&(missions.racing||missions.done(id))){
         missions.startRelay();stageSprint();
@@ -509,6 +515,10 @@ async function start(){
         desc.textContent='Return to the start and race again.'+(missions.best?' Best '+missions.best.toFixed(2)+' s.':'');
       }else if(job.kind==='foot'&&missions.progress(job.id))desc.textContent='Resume · '+(job.id==='bridge'?
         'Connect the '+(missions.progress(job.id)===1?'south':'north')+' relay.':'Start from the last landing. Jump to terrace '+missions.progress(job.id)+' of 4.');
+      if(job.id==='steps'&&missions.done('steps')){
+        if(!missions.progress('steps'))desc.textContent='Replay from the steps. Hit all four gold centers.';
+        desc.textContent+=' Best '+missions.bestCenters+' / 4.';
+      }
       action.textContent=missions.done(job.id)?'↻':'→';action.setAttribute('aria-hidden','true');
       copy.append(head,title,desc);row.append(copy,action);row.addEventListener('click',()=>choose(job.id));list.append(row);
     }
@@ -702,7 +712,7 @@ async function start(){
         else if(Math.hypot(goal.x-position.x,goal.z-position.z)<4.8)task='Release controls to dock';
       }else task=missions.target!.task;
     }
-    label('job-category',job?(job.kind==='foot'?'Missions  ·  On foot':'Missions  ·  Drone'):'Missions  ·  '+missions.completed+' / '+JOBS.length);
+    label('job-category',job?.id==='steps'&&missions.step?'Gold centers · '+missions.centers+' / 4':job?(job.kind==='foot'?'Missions  ·  On foot':'Missions  ·  Drone'):'Missions  ·  '+missions.completed+' / '+JOBS.length);
     label('job-title',missions.racing?'West bank'+splitText(missions.relay.delta):job?.title??(missions.carrying?'Cargo aboard':missions.festival?'All six complete':'River dispatch'));
     label('job-task',task);
   };
@@ -797,9 +807,10 @@ async function start(){
       $('flight-height').toggleAttribute('disabled',missions.busy);
     }else{
       controller.update(dt,time);
-      const job=missions.job;
+      const job=missions.job,step=missions.step;
       if(missions.walk(controller.position,controller.grounded,dt)){
-        audio.cue(missions.job?'checkpoint':'complete');
+        if(job?.id==='steps')audio.terrace(step,missions.centered(step-1));
+        if(job?.id!=='steps'||!missions.job)audio.cue(missions.job?'checkpoint':'complete');
         if(!missions.job&&job)offer(job.id);
       }
       if(missions.job?.kind==='foot')goal=missions.target?.point;

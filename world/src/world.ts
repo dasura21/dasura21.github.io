@@ -433,6 +433,16 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   for(const item of research.colliders)collider(item.center,[item.half[0]*2,item.half[1]*2,item.half[2]*2]);
 
   collider([11,1.1,-57],[2.24,2.2,2.24]);
+  // Low planted borders behind the kinetic garden leave a continuous
+  // walking lane past the rear of the stairs on the north bank.
+  for(const x of [7.2,14.8]){
+    box(stoneShade,[x,.31,-62.1],[6.3,.57,1.64]);
+    box(dark,[x,.069,-62.1],[6.46,.115,1.76]);
+    box(warm,[x,.47,-61.272],[6.13,.041,.034]);
+    box(wood,[x,.615,-61.354],[6.33,.116,.338]);
+    collider([x,.57,-62.1],[6.35,1.14,1.8]);
+    for(let i=0;i<7;i++)plantSpecs.push({x:x+(i-3)*.9,z:-62.18,scale:i%2?.82:1,kind:'Shrub',y:.577});
+  }
   for(const bot of CREW)collider([bot.point.x,.85,bot.point.z],[.55,1.7,.49],false);
   for(const post of BRIDGE_NODES)collider([post.x,.65,post.z],[.43,1.3,.43],false);
 

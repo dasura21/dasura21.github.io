@@ -192,6 +192,7 @@ export class SurveyFlight {
       this.boom.set(0,.78,distance).applyQuaternion(camera.quaternion);
       return this.space.boomFraction(this.position,this.boom);
     };
+    const fit=clamp(1.5/(distance*camera.aspect*Math.tan(camera.fov*Math.PI/360)),.55,.92);
     let pitch=this.smoothPitch,scale=probe(pitch);
     if(scale<.91){
       let best=scale;
@@ -206,12 +207,20 @@ export class SurveyFlight {
         if(scale===1)break;
       }
     }
+    // At a pier the only unobstructed ray can be directly beneath
+    // the aircraft, between the last angular sample and the pitch stop.
+    if(scale<fit){
+      for(const limit of [this.cameraPitch,1.42,-1.48,-1.47,-1.45,-1.42]){
+        const allowed=probe(limit);
+        if(allowed>scale){pitch=limit;scale=allowed;}
+        if(scale>=fit)break;
+      }
+    }
     this.cameraPitch=this.firstFrame?pitch:MathUtils.damp(this.cameraPitch,pitch,scale<this.boomScale?22:10,dt);
     let allowed=probe(this.cameraPitch);
     // On a narrow screen, turning away from a facade can force the lens
     // between the rotors before the pitch spring catches up. Use the
     // smallest additional tilt with room for the guards and near plane.
-    const fit=clamp(1.5/(distance*camera.aspect*Math.tan(camera.fov*Math.PI/360)),.55,.92);
     if(allowed<fit&&scale>allowed){
       const from=this.cameraPitch;
       for(let n=1;n<=5;n++){

@@ -54,8 +54,9 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
       camera.position.set(31-Math.max(35,41/camera.aspect),8,-31);
       camera.lookAt(31,2.4,-30);
     }else if(scene==='garden'){
-      camera.position.set(11,3.8,-49+Math.max(0,6/camera.aspect-8));
-      camera.lookAt(11,2.7,-57);
+      const distance=Math.max(8.7,6.4/camera.aspect);
+      camera.position.set(12.1+.34*distance,3.22,-57+.94*distance);
+      camera.lookAt(12.1,2.66,-57);
     }
     home.copy(camera.quaternion);homeZoom=camera.zoom;
     info.textContent=scene==='skyline'?'Skyline show · All six complete':'Drag to frame · Tap to hide controls';
@@ -124,5 +125,5 @@ export function createPhotoMode(dialog:HTMLDialogElement,camera:PerspectiveCamer
     else return;
     e.preventDefault();adjust();
   });
-  return {open:()=>open(),reveal:open,draw};
+  return {open:()=>open(),reveal:open,draw,refresh(){dirty=true;draw(0);}};
 }

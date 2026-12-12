@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createSkylineShow,frameSkyline} from '../src/skyline-show.ts';
-import {PerspectiveCamera,Scene,Vector3,Box3,Points} from 'three';
+import {PerspectiveCamera,Scene,Vector3,Box3,Points,Mesh,MathUtils} from 'three';
 import {loadModel} from './load-model.ts';
 import {createWorld} from '../src/world.ts';
-import {SurveyFlight} from '../src/survey-flight.ts';
+import {SurveyFlight,createSurveyAircraft} from '../src/survey-flight.ts';
 import {CANYON_GATES,SkyTrial} from '../src/sky-trial.ts';
 import {Airspace} from '../src/airspace.ts';
 import {createDeliverySimulation} from '../src/delivery-drones.ts';
@@ -220,6 +220,42 @@ test('a rapid turn beside the skyline keeps rotor tips in portrait view',()=>{
     for(const x of [-1.17,1.17])for(const z of [-.94,.94]){
       pt.set(x,.04,z).add(f.position).project(camera);
       assert.ok(Math.abs(pt.x)<1&&Math.abs(pt.y)<1&&Math.abs(pt.z)<1,`cropped guard at frame ${i}`);
+    }
+  }
+});
+
+test('boosting under the Blue and western piers leaves a clear camera path around the aircraft',()=>{
+  const w=createWorld(new Scene(),assets),avatar=new Vector3(12,0,6),pt=new Vector3();
+  const {aircraft}=createSurveyAircraft();
+  const shell=(aircraft.children[0] as Mesh).geometry.getAttribute('position');
+  for(const [x,y,z] of [[-4,7,-18],[-4,9,-18],[-109,7,-38]]){
+    for(const [aspect,hz,mass] of [[390/844,30,0],[390/844,15,1],[16/9,30,0]]){
+      const camera=new PerspectiveCamera(56,aspect,.12,600);
+      const f=new SurveyFlight(w.airspace),dt=1/hz;
+      f.position.set(x,y,z);f.connect(camera);
+      let t=0;
+      const turn=(seconds:number,angle:number,pitch:number,forward=0)=>{
+        for(let i=0;i<Math.ceil(hz*seconds);i++){
+          t+=dt;
+          w.update(t,dt,avatar,t,f.position,f.position);
+          f.update(camera,dt,{x:0,forward,run:true},angle-Math.PI/2,pitch,{mass});
+          camera.fov=MathUtils.damp(camera.fov,(aspect<.8?61:55)+f.speed*.34,5.2,dt);
+          camera.updateProjectionMatrix();camera.updateMatrixWorld();
+          aircraft.position.copy(f.position);
+          aircraft.rotation.set(f.attitude.x,f.attitude.y,f.attitude.z,'YXZ');aircraft.updateMatrixWorld();
+          for(let k=0;k<=36;k++){
+            pt.lerpVectors(f.position,camera.position,k/36);
+            assert.ok(w.airspace.clear(pt.x,pt.y,pt.z,.12),'obstruction between pilot and camera');
+          }
+          for(let j=0;j<shell.count;j+=29){
+            pt.fromBufferAttribute(shell,j).applyMatrix4(aircraft.matrixWorld).project(camera);
+            if(Math.max(Math.abs(pt.x),Math.abs(pt.y),Math.abs(pt.z))>=1)
+              assert.fail(`cropped at ${x},${y},${z} after ${t}s at ${hz} Hz`);
+          }
+        }
+      };
+      turn(.8,0,.27,1);turn(.25,0,.27);
+      for(const [a,b] of [[Math.PI,.27],[Math.PI/2,.85],[-Math.PI/2,-.75],[Math.PI,-.75],[0,.85],[Math.PI,.27]])turn(.65,a,b);
     }
   }
 });

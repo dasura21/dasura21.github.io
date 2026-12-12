@@ -12,10 +12,11 @@ export const CREW = [
   {name:'Pip', point:site(-33,1), paint:0x9ece66},
 ] as const;
 export const BRIDGE_NODES = [site(26.8,-9.36),site(35,-50.82)];
+export const CENTER_RADIUS=.64;
 export const TERRACES = [site(23.8,-57,.4),site(21.3,-57,.8),site(18.8,-57,1.2),site(16.3,-57,1.6)];
 export const JOBS = [
   {id:'bridge',kind:'foot',title:'Light the river',description:'Meet Ada and bring both ends of Wabash Bridge back online.'},
-  {id:'steps',kind:'foot',title:'A higher calling',description:'Climb the River Steps for Sol and wake the kinetic sculpture.'},
+  {id:'steps',kind:'foot',title:'A higher calling',description:'Climb the River Steps for Sol. Land in the gold circles for a perfect bloom.'},
   {id:'relay',kind:'foot',title:'West bank sprint',description:'Race Pip’s eight gates to the night market. Beat your best time.'},
   {id:'mail',kind:'air',title:'First class',description:'Carry a parcel across the river at 36 m. A gentle first flight.'},
   {id:'power',kind:'air',title:'Power transfer',description:'Lift a heavy battery between the West Works and Jackson at 58 m.'},
@@ -52,6 +53,17 @@ export class Dispatch {
   readonly relay=new RelayClock();
   private transfer=0;
   private freight:Job|null=null;
+  private hits=0;
+  private record=0;
+  get bestCenters(){return this.record;}
+  get centers(){return TERRACES.reduce((score,_,i)=>score+Number(this.centered(i)),0);}
+  centered(i:number){return (this.hits&(1<<i))!==0;}
+  // Each successful step opens a layer of the sculpture. A fresh replay
+  // closes it again. Looking at the map never changes the score.
+  get petals(){
+    const progress=this.progress('steps');
+    return progress?(progress-1)/TERRACES.length:this.done('steps')?1:0;
+  }
   get best(){return this.relay.best?.seconds??null;}
   constructor(storage?:Save){
     this.storage=storage;
@@ -69,6 +81,11 @@ export class Dispatch {
         const max=id==='bridge'?BRIDGE_NODES.length:TERRACES.length;
         if(Number.isInteger(step)&&step>0&&step<=max)this.checkpoints.set(id,step);
       }
+      const stage=this.progress('steps');
+      const scored=stage?stage-1:this.done('steps')?TERRACES.length:0;
+      if(Number.isInteger(record?.hits)&&record.hits>=0&&record.hits<1<<scored)this.hits=record.hits;
+      if(this.done('steps')&&Number.isInteger(record?.centers)&&record.centers>=0&&record.centers<=TERRACES.length)
+        this.record=record.centers;
       this.freight=JOBS.find(j=>j.kind==='air'&&j.id===record?.loaded)??null;
       if(this.freight)this.checkpoints.set(this.freight.id,1);
       if(record?.free)this.focus=null;
@@ -78,7 +95,7 @@ export class Dispatch {
   }
   private save(){
     try{this.storage?.setItem(STORAGE_KEY,JSON.stringify({done:[...this.cleared],flipped:[...this.reversed],
-      sprint:this.relay.best,bridge:this.progress('bridge'),steps:this.progress('steps'),
+      sprint:this.relay.best,bridge:this.progress('bridge'),steps:this.progress('steps'),hits:this.hits,centers:this.record,
       free:!this.focus,active:this.focus?.id,loaded:this.freight?.id}));}catch{}
   }
   get job(){return this.focus;}
@@ -109,6 +126,11 @@ export class Dispatch {
   }
   get clock(){return this.relay.elapsed;}
   get racing(){return this.focus?.id==='relay'&&this.step>0;}
+  replaySteps(){
+    if(this.focus?.id!=='steps'||!this.done('steps')||this.step)return false;
+    this.hits=0;this.checkpoints.set('steps',1);this.save();
+    return true;
+  }
   startRelay(){
     if(this.focus?.id!=='relay')return false;
     this.relay.reset();this.checkpoints.set('relay',1);this.save();
@@ -191,7 +213,11 @@ export class Dispatch {
       note=(this.relay.fresh?'Personal best':'Finish')+' · '+this.clock.toFixed(2)+' s';
     }
     if(job.id==='bridge')note='Wabash Bridge is lit. Look back across the river.';
-    if(job.id==='steps')note='River Steps online · The garden is in bloom.';
+    if(job.id==='steps'){
+      this.record=Math.max(this.record,this.centers);
+      note=this.centers===TERRACES.length?'Perfect bloom · Four centers · Gold petals unlocked':
+        'Garden in bloom · '+this.centers+' / 4 centers · Best '+this.bestCenters+' / 4';
+    }
     this.cleared.add(job.id);this.checkpoints.delete(job.id);
     this.focus=null;this.save();
     this.messages.push(note);
@@ -203,9 +229,10 @@ export class Dispatch {
     const id=this.focus.id;
     if(this.step===0){
       if(id==='relay')return this.startRelay();
+      if(id==='steps')this.hits=0;
       const greeting={
         bridge:'Ada · Connect the two gold relays at Wabash Bridge.',
-        steps:'Sol · Land on each glowing step to start the garden.',
+        steps:'Sol · Light all four terraces. Aim for the gold circles.',
       };
       this.messages.push(greeting[id as keyof typeof greeting]);
     }else if(id==='bridge'){
@@ -226,6 +253,7 @@ export class Dispatch {
     }else{
       const target=this.target!;
       if(!grounded||Math.abs(position.y-target.point.y)>.12||planar(position,target.point)>target.radius)return false;
+      if(planar(position,target.point)<=CENTER_RADIUS)this.hits|=1<<(this.step-1);
       if(this.step===TERRACES.length)return this.finish();
     }
     this.checkpoints.set(id,this.step+1);

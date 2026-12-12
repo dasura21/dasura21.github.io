@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { BRIDGE_NODES, JOBS, PORTS, RELAY, TERRACES, trayExtension, TRAY_REACH, TRAY_OUT, type Dispatch, type Point } from './missions.ts';
+import {createGarden} from './garden.ts';
+import { BRIDGE_NODES, CENTER_RADIUS, JOBS, PORTS, RELAY, TERRACES, trayExtension, TRAY_REACH, TRAY_OUT, type Dispatch, type Point } from './missions.ts';
 import {GATE_HALF_WIDTH,START} from './relay.ts';
 import { cluster, TAU } from './scenery.ts';
 
@@ -39,7 +40,7 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
     }
   }
   depot.flush();
-  const permanent=cluster(scene,'Wabash relays and river instruments',{round:10,rod:20,block:128,light:80,shadow:6,ring:14});
+  const permanent=cluster(scene,'Wabash relays and river instruments',{round:10,rod:24,block:128,light:80,shadow:6,ring:14});
   for(const {x,y,z} of BRIDGE_NODES){
     permanent.add('rod',dark,x,y+.09,z,.67,.18,.67);
     permanent.add('round',dark,x,y+.68,z,.44,1.11,.43);
@@ -47,19 +48,13 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
     permanent.add('block',dark,x,y+1.29,z,.51,.105,.49);
     permanent.shadow(x,z,1.2,.81,.7,.05);
   }
-  // The sculpture's pivot is on its own planted plinth, away from the stairs.
-  permanent.add('rod',steel,11,.31,-57,2.3,.64,2.3);
-  permanent.add('rod',dark,11,.69,-57,2.01,.18,2.01);
-  permanent.add('rod',steel,11,1.45,-57,.38,1.64,.38);
-  permanent.add('ring',honey,11,.802,-57,1.78,1.78,.92,Math.PI/2);
-  permanent.shadow(11,-57,4.8,3.6);
+  const garden=createGarden(scene,permanent);
   permanent.flush();
   const activity=cluster(scene,'Dispatch lights and cargo',{block:90,round:22,rod:20,ball:16,glow:168,light:240,ring:32,shadow:24},true);
   const {add,glow,strut}=activity;
   const cargo=new THREE.Vector3(),pivot=new THREE.Object3D();
   let lightProgress=orders.done('bridge')?1:0;
-  let open=orders.done('steps')?1:0;
-  return (time:number,dt:number,storm:number,eye:Point,aircraft:THREE.Vector3,flying:boolean,reduced:boolean)=>{
+  return (time:number,dt:number,storm:number,eye:Point,aircraft:THREE.Vector3,flying:boolean,reduced:boolean,shot?:'bridge'|'garden'|'skyline')=>{
     const t=reduced?0:time;
     activity.clear();
     const transfer=orders.carrying?1-orders.fraction:orders.fraction;
@@ -78,6 +73,7 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
     }
     // A single visible parcel follows each route, including at rest.
     for(const [i,job] of JOBS.slice(3).entries()){
+      if(shot&&orders.carrying===job.id)continue;
       orders.parcel(job,aircraft,cargo);
       const {x,y,z}=cargo;
       const moving=orders.job===job&&orders.busy;
@@ -117,7 +113,9 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
 
     const job=orders.job?.id;
     const relayOn=orders.done('bridge');
-    lightProgress=THREE.MathUtils.damp(lightProgress,relayOn?1:orders.celebration?.32:0,2,dt);
+    lightProgress=shot==='bridge'&&relayOn?1:THREE.MathUtils.damp(lightProgress,relayOn?1:orders.celebration?.32:0,2,dt);
+    const nearGarden=distance(eye,{x:11,y:2,z:-57})<96;
+    garden(activity,t,dt,orders.petals,storm,orders.bestCenters===TERRACES.length,reduced||shot==='garden',nearGarden);
     if(eye.x>-115&&eye.x<180){
       for(const [i,{x,z}] of BRIDGE_NODES.entries()){
         const color=relayOn||orders.progress('bridge')>i+1?mint:honey;
@@ -140,24 +138,21 @@ export function createDispatchScene(scene:THREE.Scene,orders:Dispatch){
           add('light',0xffab63,x,2.78,-10-20*lightProgress,.27,.071,40*lightProgress);
         }
       }
-      open=THREE.MathUtils.damp(open,orders.done('steps')?1:0,2.65,dt);
-      if(distance(eye,{x:11,y:2,z:-57})<96){
-        add('ball',0xffbb65,11,2.58,-57,.67,.67,.67);
-        for(let i=0;i<11;i++){
-          const a=i*TAU/11+t*.18*open;
-          const r=.39+open*(.92+.19*Math.cos(t*1.5+2*a));
-          const x=11+r*Math.sin(a),z=-57+r*Math.cos(a);
-          const y=2.15+open*.76+Math.cos(t*.88+3*a)*open*.28;
-          add('ring',i%2?0xd7a65b:0x66dbe0,x,y,z,.82,3.5,2.1,.17+open*.85,a,0);
-          const tx=11+Math.sin(a)*r*2.1,tz=-57+Math.cos(a)*r*2.1;
-          add('light',mint,tx,y+1.53-open*.84,tz,.108,.129,.119);
-          if(open>.25)glow(mint,tx,y+1.53-open*.84,tz,1.2,1.2,open);
-        }
+      if(nearGarden){
         for(const [i,{x,y,z}] of TERRACES.entries()){
           const active=job==='steps'&&orders.step===i+1;
-          if(active||orders.done('steps')||orders.progress('steps')>i+1){
-            add('light',active?honey:mint,x+1.262,y-.065,z,.047,.073,5.58);
-            if(active)add('ring',honey,x,y+.05,z,1.86,1.86,.5,Math.PI*.5);
+          const cleared=orders.petals*TERRACES.length>i;
+          if(!active&&!cleared)continue;
+          const gold=cleared&&orders.centered(i),tint=active||gold?honey:mint;
+          add('light',tint,x+1.262,y-.065,z,.047,.073,5.58);
+          add('ring',tint,x,y+.055,z,2.08*CENTER_RADIUS,2.08*CENTER_RADIUS,.47,Math.PI*.5);
+          if(active){
+            for(let k=0;k<8;k++){
+              const a=k*TAU/8+t*.7,r=.825+.064*Math.sin(t*3.4);
+              add('light',honey,x+r*Math.sin(a),y+.044,z+r*Math.cos(a),.19,.019,.036,0,a);
+            }
+          }else if(gold){
+            for(let k=0;k<3;k++)add('light',honey,x,y+.046,z,.45,.018,.037,0,k*Math.PI/3);
           }
         }
       }

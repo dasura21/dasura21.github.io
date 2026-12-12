@@ -130,6 +130,16 @@ export class Soundscape {
     voice.stop(start+duration+.015);
     voice.onended=()=>{voice.disconnect();filter?.disconnect();gain.disconnect();stereo.disconnect();};
   }
+  terrace(step:number,center:boolean){
+    const f=[293.66,369.99,440,587.33][step-1];
+    if(!f)return;
+    this.note(f,f,.6,.065,0,.025,'sine',.012);
+    this.note(f*2,f*2,.28,.029,.14,.025,'sine');
+    if(center){
+      this.note(f*3,f*3,.98,.034,-.18,.11,'sine',.016);
+      this.note(f*4,f*4,1.15,.018,.18,.168,'sine',.016);
+    }
+  }
   cue(kind:Cue){
     switch(kind){
       case 'robot':
