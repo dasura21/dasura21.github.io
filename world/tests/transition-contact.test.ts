@@ -275,7 +275,7 @@ test('four rapid jump taps register in order and do not hang on a riser or lose 
       key('KeyW');key('ShiftLeft');
       if(period===.82)for(let j=0;j<.3*hz;j++)player.update(1/hz,now+=1/hz);
       const hops=[0,1,2,3].map(step=>Math.round(step*period*hz));
-      const landings:number[]=[];
+      const landings:number[]=[],score=job.walk.bind(job);
       for(let i=0;i<hz*4.1;i++){
         if(hops.includes(i)){
           if(period===.9)player.jump(); // same entry point as the touch button
@@ -283,9 +283,8 @@ test('four rapid jump taps register in order and do not hang on a riser or lose 
         }
         if(i===Math.round((3*period+.8)*hz))key('KeyW',false);
         const wasDown=player.grounded;
-        player.update(1/hz,now+=1/hz);
+        player.update(1/hz,now+=1/hz,score);
         if(!wasDown&&player.grounded)landings.push(player.position.y);
-        job.walk(player.position,player.grounded,1/hz);
       }
       const info=hz+' Hz, '+period+' s, contacts '+landings;
       assert.ok(job.done('steps')&&landings.length>=4,info);
@@ -338,4 +337,35 @@ test('dropping past the garden ledge keeps the follow camera above the stone and
   }finally{
     player.dispose();
   }
+});
+
+test('four identical walking jumps score the same contacts at 15–120 Hz',async t=>{
+  (await createMotor([])).dispose();
+  const scene=new THREE.Scene(),world=createWorld(scene),root=await loadCharacter();
+  const {key,surface}=testInput(t);
+  const player=await createPlayer(scene,new THREE.PerspectiveCamera(),world.colliders,[],surface,surface,surface,root);
+  player.setEnabled(true);
+  let now=0,baseline:number[]|undefined;
+  try{
+    for(const hz of [60,15,20,30,90,120]){
+      const job=new Dispatch();
+      job.select('steps');job.act(CREW[1].point);player.reset(job.checkpoint!);
+      for(let i=0;i<hz*.4;i++)player.update(1/hz,now+=1/hz);
+      const contacts:number[]=[];
+      function score(point:THREE.Vector3,grounded:boolean,dt:number){
+        if(job.walk(point,grounded,dt))contacts.push(Math.round(point.x*10000));
+      }
+      key('KeyW');
+      for(let i=0;i<8*hz;i++){
+        if(i%(2*hz)===hz)player.jump();
+        player.update(1/hz,now+=1/hz,score);
+      }
+      key('KeyW',false);
+      assert.equal(contacts.length,4);
+      assert.ok(job.done('steps'));
+      const values=[...contacts,job.bestCenters];
+      if(!baseline)baseline=values;
+      assert.deepEqual(values,baseline,hz+' Hz must score the same touchdown as 60 Hz');
+    }
+  }finally{player.dispose();}
 });

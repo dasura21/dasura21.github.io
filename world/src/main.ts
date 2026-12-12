@@ -816,6 +816,13 @@ async function start(){
     label('job-title',missions.racing?'West bank'+splitText(missions.relay.delta):job?.title??(missions.carrying?'Cargo aboard':missions.festival?'All six complete':'River dispatch'));
     label('job-task',task);
   };
+  const scoreTravel=(point:Point,grounded:boolean,seconds:number)=>{
+    const job=missions.job,step=missions.step;
+    if(!job||!missions.walk(point,grounded,seconds))return;
+    if(job.id==='steps')audio.terrace(step,missions.centered(step-1));
+    if(job.id!=='steps'||!missions.job)audio.cue(missions.job?'checkpoint':'complete');
+    if(!missions.job)offer(job.id);
+  };
   renderer.setAnimationLoop((now:number)=>{
     const raw=(now-previous)/1000;previous=now;
     if(!playing||paused()){
@@ -906,13 +913,7 @@ async function start(){
       label('climb-rate',flight.atBoundary?'Map edge':Math.abs(flight.verticalSpeed)>.35?(flight.verticalSpeed>0?'↑ ':'↓ ')+Math.abs(flight.verticalSpeed).toFixed(1)+' m/s':flight.obstructed?'Hold':flight.manual?'Hover':'Level');
       $('flight-height').toggleAttribute('disabled',missions.busy);
     }else{
-      controller.update(dt,time);
-      const job=missions.job,step=missions.step;
-      if(missions.walk(controller.position,controller.grounded,dt)){
-        if(job?.id==='steps')audio.terrace(step,missions.centered(step-1));
-        if(job?.id!=='steps'||!missions.job)audio.cue(missions.job?'checkpoint':'complete');
-        if(!missions.job&&job)offer(job.id);
-      }
+      controller.update(dt,time,missions.job?.kind==='foot'?scoreTravel:undefined);
       if(missions.job?.kind==='foot')goal=missions.target?.point;
       else if(passport.target)goal=passport.target.point;
     }

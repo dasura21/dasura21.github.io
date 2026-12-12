@@ -11,6 +11,7 @@ const capsuleRadius = 0.29;
 const capsuleHalfHeight = 0.65;
 const capsuleCentre = capsuleRadius + capsuleHalfHeight;
 const fixedStep = 1 / 60;
+type TravelSample=(position:THREE.Vector3,grounded:boolean,seconds:number)=>void;
 let initialized: Promise<typeof Rapier> | undefined;
 export function initPhysics(){
   return initialized??=import('@dimforge/rapier3d-compat').then(async({default:engine})=>{
@@ -147,7 +148,7 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
     },
     get heightAboveGround(){return Math.max(0,renderPosition.y-groundHeight);},
     jump,requestJump,
-    update(dt: number, velocityX: number, velocityZ: number) {
+    update(dt: number, velocityX: number, velocityZ: number, sample?:TravelSample) {
       syncDynamicColliders();
       // Never catch up an entire background-tab interval in one frame.
       accumulator += Math.min(0.1, Math.max(0, dt));
@@ -227,6 +228,9 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
           else queuedTicks--;
         }
         accumulator = Math.max(0, accumulator - fixedStep);
+        // A slow frame can contain a touchdown followed by several walking
+        // ticks. Score the contact before that extra travel changes the result.
+        sample?.(position,grounded,fixedStep);
       }
       // Present between the two most recent fixed states, one simulation tick
       // behind. Rendering the current state directly causes alternating 0/full
@@ -267,7 +271,7 @@ export interface PlayerController {
   readonly grounded:boolean;
   readonly facing:number;
   gesture(target?:{x:number;z:number}):void;
-  update(dt: number, time: number): void;
+  update(dt: number, time: number, sample?:TravelSample): void;
   setEnabled(enabled: boolean): void;
   setPassenger(aboard:boolean):void;
   reset(place?:{x:number;z:number;yaw:number;pitch?:number}): void;
@@ -373,7 +377,7 @@ export async function createPlayer(
       delete bodyMotion.pivot;
       if(!target)avatar.gesture();
     },
-    update(dt, time) {
+    update(dt, time, sample) {
       dt = Math.min(0.1, Math.max(0, dt));
       const move = input.getMove();
       const velocity = movementVector(move.x, move.forward, input.yaw, move.run ? 4.6 : 1.7);
@@ -388,7 +392,7 @@ export async function createPlayer(
       const stride=steering&&motor.grounded
         ?1-.88*THREE.MathUtils.smoothstep(Math.abs(wish),.46,1.60):1;
       oldPosition.copy(renderPosition);
-      motor.update(dt,enabled?velocity.x*stride:0,enabled?velocity.z*stride:0);
+      motor.update(dt,enabled?velocity.x*stride:0,enabled?velocity.z*stride:0,sample);
       avatar.root.position.copy(renderPosition);
       const floor=footing.surface(renderPosition.x,renderPosition.z,renderPosition.y);
       // Absorb the collision skin and the small height difference between
