@@ -85,6 +85,16 @@ The new sprint uses a different start and scoring rule. Earlier times from the o
 - **Pilot skill.** Sky trial has ten gates. Canyon run has twelve, starting 7 m above the river and climbing to 89 m. A missed climb now cues both the turn and the height correction. Both courses have separate medals, splits and saved best paths. In 24 delayed-steering runs, all flights finished. Six touch-style runs also finished. Browser runs used a mix of keyboard and on-screen controls.
 - **Clearance.** Descending above the Jackson pickup once pushed the drone 2.87 m sideways. Resolving the floor first removed the shift. Both close-pier reproductions kept the aircraft in frame in 576 turns covering 51,840 frames. The wider junction sweep caught ten edge crops. The tester checked every rotor and shell vertex again in 18,240 original and 18,240 reduced-motion portrait frames. All stayed in view, with clear camera paths.
 
+![Q held on the public site during a descent, with the train passing below](evidence/drone-descent.jpg)
+
+### Control layout
+
+On the public site, the optional Privacy button reached 16 pixels into Play on a 390 × 844 screen and 10 pixels into the joystick area in landscape. The studio now reserves its own footer space. A wider pass found that tablets scaled the joystick without moving the map. The two now share a baseline. The compact flight hint fits between the weather and audio controls, and compass bearings spell out East and West to distinguish them from the E and W keys.
+
+The retest used the production styles and a local copy of the optional button with analytics disabled. At 52 sizes, from 320 × 568 and 568 × 320 through tablet and desktop, the visible action buttons and joystick had no overlapping hit boxes in the walking, free-flight and survey cases. The studio check covered 21 sizes. The first-visit consent notice is a separate panel. These checks cover layout only.
+
+For a quick regression check, enter the game, press F and start a survey. Rotate the screen, hold the down arrow on the touch panel and open the map. The altitude, active target and flight controls should remain visible. In landscape on a short phone, open **Field guide → River map**. In [Motion Studio](https://davidsura.com/2047/character.html), tap Play and Step with the optional Privacy control present.
+
 ### Visual and sound review
 
 - The front fleece patch is visible in the character viewer. Back-facing gameplay and the entry illustration leave the back clear. The storm shell uses a white chest mark. The avatar is an artist-built likeness.
@@ -111,13 +121,13 @@ The scene measurement estimates visible geometry for a 390 × 844 low-detail vie
 
 The Blender models total 8,714,272 raw bytes or 4,354,640 bytes as gzip. The site retains the originals as a fallback. Music and trucking video are separate from this figure.
 
-**Verification.** The TypeScript build and all 231 game tests passed before and after a cleanup that shared the sightline material guard and isolated shoe clearance. The walking and running measurements were byte-identical after cleanup. The release suite includes [the studio](../tests/studio.test.ts), [passport progress](../tests/passport.test.ts), [contact and camera](../tests/transition-contact.test.ts), [jump behavior](../tests/jump.test.ts), [world contact](../tests/world.test.ts), [end-to-end routes](../tests/playtest.test.ts), [flight](../tests/survey-flight.test.ts), [races](../tests/sky-trial.test.ts), [dispatch](../tests/dispatch.test.ts), [station progress](../tests/discovery-video.test.ts) and [city interactions](../tests/river-life.test.ts). The larger sweeps above were additional exploratory runs. See the [build instructions](../README.md) to rerun the persistent checks.
+**Verification.** The final TypeScript build and all 232 tests passed. The [entry test](../tests/entry.test.ts) also checks that sharing the root uses the game cover while the portfolio keeps its own. The walking and running measurements were byte-identical before and after isolating shoe clearance and sharing the sightline material guard. The release suite includes [the studio](../tests/studio.test.ts), [passport progress](../tests/passport.test.ts), [contact and camera](../tests/transition-contact.test.ts), [jump behavior](../tests/jump.test.ts), [world contact](../tests/world.test.ts), [end-to-end routes](../tests/playtest.test.ts), [flight](../tests/survey-flight.test.ts), [races](../tests/sky-trial.test.ts), [dispatch](../tests/dispatch.test.ts), [station progress](../tests/discovery-video.test.ts) and [city interactions](../tests/river-life.test.ts). The larger sweeps above were additional exploratory runs. See the [build instructions](../README.md) to rerun the persistent checks.
 
 **Limits.** A desktop browser with a phone viewport exercises layout and pointer handling. Physical iOS and Android multitouch, heat over a long session, cellular loading and battery use remain unmeasured. The skyline is stylized and the outer blocks repeat. The experience is a bounded simulation.
 
 ## Review trail
 
-Three independent design reviews looked at the person, outside environment and vehicles. The main revisions were the hand, shoe and walking pass (`db39a53`), hair and lighting (`cdfa01c`), vehicle detail at distance (`6614682`), the garden camera (`a019328`), scoring and failed jumps (`7b19ee6`, `f6ff709`), station rewards (`289d597`), the studio (`f9392b3`, `f7c57a7`), the altitude preset (`cd17987`) and final cleanup (`3350753`).
+Three independent design reviews looked at the person, outside environment and vehicles. The main revisions were the hand, shoe and walking pass (`db39a53`), hair and lighting (`cdfa01c`), vehicle detail at distance (`6614682`), the garden camera (`a019328`), scoring and failed jumps (`7b19ee6`, `f6ff709`), station rewards (`289d597`), the studio (`f9392b3`, `f7c57a7`), the altitude preset (`cd17987`) and cleanup (`3350753`). Follow-up layout work and the homepage preview are in `92fce99` and `77fe59a`.
 
 ## Design references
 
