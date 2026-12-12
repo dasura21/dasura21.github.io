@@ -786,7 +786,7 @@ async function start(){
       return;
     }
     if(flight.active&&surveying){
-      label('job-category','River survey  ·  '+Math.min(3,survey.progress+1)+' / 3');
+      label('job-category','River survey · '+Math.min(3,survey.progress+1)+'/3');
       label('job-title',survey.target?.name??'Survey complete');
       label('job-task',survey.target?survey.guidance(flight.position,flight.heading,flight.closingSpeed(survey.target.point)):'Save a postcard in the field guide');
       return;

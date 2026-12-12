@@ -6,7 +6,8 @@ const landmarks = [
   { name: 'Launch tower overlook', point: new Vector3(90, 82, -26) },
 ];
 const surveyRadius = 5, dwellTime = .65, hoverSpeed = 1.2;
-const compassPoints = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+// E and W are also controls. Spell out the heading to avoid implying a key press.
+const compassPoints = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'];
 
 export class RiverSurvey {
   progress = 0;
@@ -45,7 +46,7 @@ export class RiverSurvey {
     const direction = compassPoints[(Math.round(bearing / (Math.PI / 4)) + 8) % 8];
     const error = Math.atan2(Math.sin(bearing + cameraYaw), Math.cos(bearing + cameraYaw));
     const steer = Math.abs(error) < Math.PI / 10 ? 'Ahead' : error < 0 ? 'Turn left' : 'Turn right';
-    return steer+' · '+direction+' · Level '+point.y+' m';
+    return steer+' · '+direction+' · '+point.y+' m';
   }
 }
 

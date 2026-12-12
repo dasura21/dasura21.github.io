@@ -109,7 +109,6 @@ kbd+ kbd{margin-left:9px}
   header{padding-block:15px}
   .intro,h2,.keys{display:none}
   #panel{padding:14px var(--pad) max(18px,env(safe-area-inset-bottom));gap:9px;width:min(100%,540px);margin:auto}
-  body:has(.ds-analytics-settings) #panel{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
   #orbit{display:flex;gap:4px;font-size:10px}
   button{min-height:44px}
 }
@@ -120,6 +119,11 @@ kbd+ kbd{margin-left:9px}
   #panel{gap:5px;padding-top:8px}
   #orbit{display:none}
 }
+
+/* The optional site control sits below playback and does not inherit
+   the height of the studio buttons. Reserve its row only when present. */
+body>.ds-analytics-settings{left:var(--pad);min-height:28px}
+body:has(>.ds-analytics-settings) #panel{padding-bottom:calc(38px + env(safe-area-inset-bottom))}
 
 /* Footwork study. Each lane shows two seconds of contact on the fixed grid. */
 #stage{container-type:size}

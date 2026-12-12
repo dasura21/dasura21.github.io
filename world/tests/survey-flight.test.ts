@@ -85,7 +85,7 @@ test('survey requires a continuous hover at the correct altitude at each landmar
   const route=new RiverSurvey();
   const start = new Vector3(0,36,-30);
   assert.match(route.guidance(start,0), /Turn right/);
-  assert.match(route.guidance(start,-Math.PI/2), /Ahead/);
+  assert.equal(route.guidance(start,-Math.PI/2),'Ahead · East · 36 m');
   assert.match(route.guidance(start,-Math.PI), /Turn left/);
   for(let i=0;i<3;i++){
     const point=route.target.point.clone();
