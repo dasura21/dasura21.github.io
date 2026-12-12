@@ -227,7 +227,42 @@ dialog .close{position:absolute;right:18px;top:18px;border-radius:50%;background
 dialog p,#error p{font-size:14px;color:#cfdae1;line-height:1.62;margin:10px 0 18px}
 dialog a{color:var(--gold);text-underline-offset:3px}
 dialog .primary{margin:12px 0 0}
+#guide{width:min(634px,94vw);padding:clamp(20px,3vw,32px)}
+#guide-title{margin-bottom:4px}
+#guide-progress{color:#b4c5ce;font-size:13px;margin:7px 0 16px}
+#guide [role=tablist]{display:flex;border-bottom:var(--stroke);gap:22px;margin-bottom:18px}
+#guide [role=tab]{font-size:14px;min-height:42px;font-weight:600;color:#adbfce;border-bottom:2px solid transparent}
+#guide [role=tab][aria-selected=true]{color:var(--gold);border-color:currentColor}
+#guide [role=tabpanel]:focus-visible{outline:1px solid var(--gold);outline-offset:5px}
 .guide-controls,.places,.settings{gap:12px;align-items:stretch;flex-wrap:wrap}
+.guide-controls{column-gap:30px}
+.guide-controls h3{font:600 17px Space,sans-serif;margin:0 0 5px;color:#fff9ee}
+.guide-controls dl,.guide-controls dd{margin:0}
+.guide-controls dl>div{display:flex;align-items:center;justify-content:space-between;min-height:31px;font-size:13px;color:#d2dee7}
+.guide-controls dd{color:var(--text);font-weight:600}
+.guide-controls kbd,.travel-keys kbd{font-size:12px;border-color:#ffffff36;background:#ffffff0c;border-radius:6px;min-width:24px;margin:0}
+.guide-controls kbd+kbd{margin-left:4px}
+.flight-keys h3,.flight-keys kbd,.flight-keys dd{color:var(--ice)}
+.flying .flight-keys{order:-1}
+#guide .guide-tip{font-size:13px;line-height:1.48;border-left:2px solid var(--ice);color:#e4eef2;margin:16px 0;padding:0 12px}
+.travel-keys{display:grid;grid-template-columns:repeat(4,auto 1fr);align-items:center;gap:8px;font-size:12px;white-space:nowrap;color:#d2dee7}
+.guide-footer,.guide-links{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+.guide-footer{margin-top:20px;justify-content:space-between}
+.guide-footer button,#guide #postcard{margin:0}
+.guide-touch,.guide-controls dd span,.touch .travel-keys{display:none}
+.touch .guide-touch,.touch .guide-controls dd span{display:block}
+#guide .guide-touch,#guide .audio-note{font-size:13px;margin-bottom:0}
+#guide a{display:inline-block;line-height:1.6}
+@media(max-width:580px){
+  .travel-keys{grid-template-columns:repeat(2,auto 1fr)}
+  .guide-controls dl>div{min-height:28px}
+  #guide [role=tablist]{gap:0;justify-content:space-between}
+  #guide .settings label{flex-wrap:wrap}
+  #guide .settings select{max-width:100%}
+  #guide .text-button{min-height:40px;margin:0}
+  #guide .guide-footer{gap:6px}
+  #guide .guide-links{gap:6px 16px}
+}
 .guide-controls>div,.places button,.settings>label{flex:1 1 195px}
 .guide-controls p,.audio-note,.settings label,.places button,.text-button{font-size:13px}
 .settings label{display:flex;justify-content:space-between;align-items:center;gap:8px}

@@ -104,8 +104,27 @@ async function start(){
   let storage:Storage|undefined;try{storage=localStorage;}catch{}
   const discovery=createDiscovery(storage);
   const missions=new Dispatch(storage);
+  const tabs=Array.from(guide.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  function selectTab(index:number){
+    tabs.forEach((tab,i)=>{
+      const selected=i===index;
+      tab.setAttribute('aria-selected',String(selected));
+      tab.tabIndex=selected?0:-1;
+      $(tab.getAttribute('aria-controls')!).hidden=!selected;
+    });
+    guide.scrollTop=0;
+  }
+  tabs.forEach((tab,i)=>{
+    tab.addEventListener('click',()=>selectTab(i));
+    tab.addEventListener('keydown',event=>{
+      const next={ArrowLeft:(i-1+tabs.length)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1}[event.key];
+      if(next===undefined)return;
+      event.preventDefault();selectTab(next);tabs[next].focus();
+    });
+  });
   const openGuide=()=>{
-    label('guide-progress',discovery.completed+' of '+PROJECT_IDS.length+' projects visited · '+missions.completed+' of '+JOBS.length+' missions complete');
+    selectTab(0);
+    label('guide-progress',discovery.completed+' of '+PROJECT_IDS.length+' stations visited · '+missions.completed+' of '+JOBS.length+' missions complete');
     $('postcard').hidden=$('show-map').hidden=!playing;
     label('resume',playing?'Back to the river →':'Back to the title →');
     guide.showModal();

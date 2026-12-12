@@ -106,18 +106,62 @@
       <button id="photo-save" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v14m-6-6 6 6 6-6M3 17v4h18v-4"/></svg>Save<span> photo</span></button>
     </div>
   </dialog>
-  <dialog id="guide">
-    <button class="close" aria-label="Close field guide">×</button><span class="eyebrow">Dasura 2047</span><h2>Field guide</h2>
-    <div class="guide-controls"><div><strong>Explore on foot</strong><p>Walk with WASD, arrow keys or the thumbstick. Drag to look around. Hold Shift or tap Run to sprint. Press Space or tap the jump icon. Press E or tap the action by a station or a robot.</p></div>
-    <div><strong>Take to the sky</strong><p>F launches the drone. Steer like walking. Hold Space to climb or Q to descend, or hold the arrows on your right. Release to hover. Shift boosts. R returns to a preset height. Press E to face your target. Release near a pad to dock or hold still inside a survey ring. X starts the Sky trial. Z starts the Canyon run. Climb and dive between the towers using manual altitude. Cross orange rings in order. A blue ghost follows your best flight. T rides the rails. B boards a water taxi. C takes a Cybercab and requests a stop. M opens missions. Tap the map or press G to travel. V follows Starship. P freezes any scene for a photo. Escape pauses the world.</p></div></div>
-    <p id="guide-progress"></p><button id="show-map" class="text-button" hidden>Open the river map →</button>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <button class="close" aria-label="Close field guide">×</button>
+    <span class="eyebrow">Dasura 2047</span><h2 id="guide-title">Field guide</h2>
+    <p id="guide-progress"></p>
+    <div role="tablist" aria-label="Field guide sections">
+      <button id="help-tab" role="tab" aria-selected="true" aria-controls="help-page">Controls</button>
+      <button id="places-tab" role="tab" aria-selected="false" aria-controls="places-page" tabindex="-1">Stations</button>
+      <button id="settings-tab" role="tab" aria-selected="false" aria-controls="settings-page" tabindex="-1">Settings</button>
+    </div>
+    <section id="help-page" role="tabpanel" tabindex="0" aria-labelledby="help-tab">
+      <div class="guide-controls">
+        <div>
+          <h3>Explore</h3>
+          <dl>
+            <div><dt>Move</dt><dd><kbd>WASD</kbd><kbd>← ↑ ↓ →</kbd><span>Left stick</span></dd></div>
+            <div><dt>Look around</dt><dd>Drag</dd></div>
+            <div><dt>Run</dt><dd><kbd>Shift</kbd><span>Tap Run</span></dd></div>
+            <div><dt>Jump</dt><dd><kbd>Space</kbd><span>↑</span></dd></div>
+            <div><dt>Talk or inspect</dt><dd><kbd>E</kbd><span>Tap action</span></dd></div>
+            <div><dt>Missions</dt><dd><kbd>M</kbd><span>Top left</span></dd></div>
+          </dl>
+        </div>
+        <div class="flight-keys">
+          <h3>Fly the drone</h3>
+          <dl>
+            <div><dt>Start or end flight</dt><dd><kbd>F</kbd><span>Drone icon</span></dd></div>
+            <div><dt>Climb</dt><dd><kbd>Space</kbd><span>Hold ↑</span></dd></div>
+            <div><dt>Descend</dt><dd><kbd>Q</kbd><span>Hold ↓</span></dd></div>
+            <div><dt>Boost</dt><dd><kbd>Shift</kbd><span>Tap Boost</span></dd></div>
+            <div><dt>Face target</dt><dd><kbd>E</kbd><span>Face button</span></dd></div>
+            <div><dt>Preset height</dt><dd><kbd>R</kbd><span>Level</span></dd></div>
+          </dl>
+        </div>
+      </div>
+      <p class="guide-tip">Release to hover. For deliveries, hold still over the pad. In Canyon run, climb and dive manually through the gates.</p>
+      <div class="travel-keys">
+        <kbd>T</kbd> Train <kbd>B</kbd> Water taxi <kbd>C</kbd> Cybercab <kbd>V</kbd> Launch camera
+        <kbd>G</kbd> Map <kbd>P</kbd> Photo <kbd>X</kbd> Sky trial <kbd>Z</kbd> Canyon run
+      </div>
+      <p class="guide-touch">Choose a ride from the bottom bar. Tap the map to travel or watch a launch. Start a time trial in flight.</p>
+    </section>
+    <section id="settings-page" role="tabpanel" aria-labelledby="settings-tab" hidden>
     <div class="settings"><label>Storm soundtrack <select id="soundtrack"><option value="2093">2093 instrumental mix</option><option value="game">Original game soundtrack</option></select></label><label>Detail <select id="quality"><option value="auto">Automatic</option><option value="high">High</option><option value="low">Low</option></select></label><label>Camera sensitivity <input id="sensitivity" type="range" min="0.4" max="1.8" step="0.1" value="1" aria-label="Camera sensitivity"></label><label class="check"><input id="touch-toggle" type="checkbox"> Show touch controls</label><label class="check"><input id="motion" type="checkbox"> Reduce atmospheric motion</label></div>
     <p class="audio-note">City sound starts when you enter, unless muted. The music button adds a separate soundtrack in a storm. Original score by <a href="https://soundimage.org/" target="_blank" rel="noopener">Eric Matyas</a> · <a href="./music-credits.html">Music credits</a></p>
-    <div class="places"><button data-exhibit="drone">01 <span>Chicago · Drone</span> ↗</button><button data-exhibit="transit">02 <span>Jackson · DasuraGo</span> ↗</button><button data-exhibit="vision">03 <span>LaSalle · About David</span> ↗</button><button data-exhibit="research">04 <span>State–Lake · Research</span> ↗</button></div>
-    <button id="postcard" class="text-button">Save this view as a postcard ↓</button>
     <button id="reset-discovery" class="text-button">Reset station visits</button>
-    <p><a href="./character.html">Inspect the character ↗</a> &nbsp; <a href="../portfolio.html">David’s portfolio ↗</a></p>
-    <button id="resume" class="primary">Back to the river →</button>
+    </section>
+    <section id="places-page" role="tabpanel" aria-labelledby="places-tab" hidden>
+    <p>Explore a project up close or meet David at LaSalle.</p>
+    <div class="places"><button data-exhibit="drone">01 <span>Chicago · Drone</span> ↗</button><button data-exhibit="transit">02 <span>Jackson · DasuraGo</span> ↗</button><button data-exhibit="vision">03 <span>LaSalle · About David</span> ↗</button><button data-exhibit="research">04 <span>State–Lake · Research</span> ↗</button></div>
+    <p class="guide-links"><a href="./character.html">Inspect the character ↗</a> <a href="../portfolio.html">David’s portfolio ↗</a></p>
+    <button id="postcard" class="text-button">Save this view as a postcard ↓</button>
+    </section>
+    <div class="guide-footer">
+      <button id="resume" class="primary">Back to the river →</button>
+      <button id="show-map" class="text-button" hidden>River map →</button>
+    </div>
   </dialog>
   <dialog id="atlas" aria-labelledby="atlas-title">
     <button class="close" aria-label="Close river map">×</button><span class="eyebrow">Chicago · 2047</span>

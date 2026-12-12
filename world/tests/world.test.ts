@@ -107,3 +107,28 @@ test('the visitor can cross Wabash Bridge and jump up all four lookout terraces'
     }
   } finally {motor.dispose();}
 });
+
+test('walk-offs and jumps under an awning touch pavement before a queued rebound',async()=>{
+  const world=createWorld(new THREE.Scene());
+  const motor=await createMotor(world.colliders,true);
+  try{
+    for(const [x,z] of [[18.8,-54.75],[23.8,-54.75],[-110,5.43]])for(const rebound of [false,true]){
+      motor.reset({x,z});
+      const awning=x<0;
+      if(awning)motor.requestJump();
+      let queued=false,contacts=0;
+      for(let i=0;i<130;i++){
+        const before=motor.grounded;
+        if(rebound&&!queued&&!before&&motor.verticalVelocity<0&&motor.position.y<.28){
+          motor.requestJump();queued=true;
+        }
+        motor.update(1/60,0,awning?0:1.7);
+        if(!before&&motor.grounded){
+          contacts++;
+          assert.ok(Math.abs(motor.position.y-.03)<.002,'early ground at '+motor.position.toArray());
+        }
+      }
+      assert.equal(contacts,rebound?2:1,'contacts at '+x+','+z);
+    }
+  }finally{motor.dispose();}
+});

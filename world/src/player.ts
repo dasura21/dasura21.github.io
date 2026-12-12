@@ -94,9 +94,37 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
       if(Math.max(Math.abs(position.z-z),Math.abs(position.z+dz-z))<=d-.08)return base;
     }
   }
+  // Rapier predicts ground within a small distance of the moving capsule.
+  // Only accept a new landing when the contact skin actually reaches the
+  // ground or a box top. Otherwise the next tick would discard fall speed.
+  function supportedAt(px:number,centre:number,pz:number){
+    if(centre<=groundCentre+.002)return true;
+    const top=centre-capsuleCentre-.015;
+    if(activeBoxes)for(const {center:[x,y,z],half:[w,h,d]} of activeBoxes){
+      if(Math.abs(top-y-h)>.002)continue;
+      if(Math.abs(px-x)<=w+.03&&Math.abs(pz-z)<=d+.03)return true;
+    }
+    return false;
+  }
   const atRest={x:0,y:0,z:0};
+  // Accept one fresh press during the last eight simulation ticks of
+  // descent. A held key never repeats and this never grants an air jump.
+  let queuedTicks=0,loadTime=PREPARATION_TIME;
   let grounded=true,verticalVelocity=0,airTime=0,preparing=false,preparationElapsed=0,groundHeight=position.y;
+  function jump(){
+    if(!grounded||preparing)return false;
+    preparing=true;preparationElapsed=0;
+    // The knees are already flexing on a landing. Reuse part of that
+    // compression instead of making the player squat a second time.
+    loadTime=queuedTicks>0?.10:PREPARATION_TIME;
+    queuedTicks=0;
+    return true;
+  }
+  function requestJump(){
+    if(!jump()&&!grounded&&verticalVelocity<0)queuedTicks=8;
+  }
   const stop = () => {
+    queuedTicks=0;
     velocity.set(0, 0);
     accumulator = 0;
     previousPosition.copy(position);
@@ -115,10 +143,10 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
     get airTime(){return Math.max(0,airTime+accumulator-fixedStep);},
     get preparation(){
       return preparing||(!grounded&&airTime===0&&verticalVelocity>0)
-        ?jumpPreparation(preparationElapsed+accumulator-fixedStep):0;
+        ?jumpPreparation((preparationElapsed+accumulator-fixedStep)*PREPARATION_TIME/loadTime)*loadTime/PREPARATION_TIME:0;
     },
     get heightAboveGround(){return Math.max(0,renderPosition.y-groundHeight);},
-    jump(){if(!grounded||preparing)return false;preparing=true;preparationElapsed=0;return true;},
+    jump,requestJump,
     update(dt: number, velocityX: number, velocityZ: number) {
       syncDynamicColliders();
       // Never catch up an entire background-tab interval in one frame.
@@ -142,12 +170,25 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
           // length sweep while preparing a stationary jump.
           dy=-.002;
           preparationElapsed+=fixedStep;
-          if(preparationElapsed+1e-8>=PREPARATION_TIME){preparing=false;launch=true;verticalVelocity=JUMP_SPEED;airTime=0;}
+          if(preparationElapsed+1e-8>=loadTime){preparing=false;launch=true;verticalVelocity=JUMP_SPEED;airTime=0;}
         }else{
           dy=verticalVelocity*fixedStep-.5*GRAVITY*fixedStep**2;
           verticalVelocity-=GRAVITY*fixedStep;
         }
-        const dx=velocity.x*fixedStep,dz=velocity.y*fixedStep;
+        let dx=velocity.x*fixedStep,dz=velocity.y*fixedStep;
+        if(!grounded&&dy<0){
+          // After missing the top of a riser the rounded lower capsule can
+          // hang on its corner. Keep the side clear so gravity can carry
+          // the shoes down to the actual tread; tangential motion is free.
+          const margin=capsuleRadius+.016;
+          for(const {box:{center:[x,y,z],half:[w,h,d]}} of treads){
+            if(position.y>y+h-.06)continue;
+            const px=position.x-x,pz=position.z-z;
+            const gapX=Math.abs(px)-w,gapZ=Math.abs(pz)-d;
+            if(gapZ<0&&gapX>=margin&&gapX+dx*Math.sign(px)<margin)dx=(margin-gapX)*Math.sign(px);
+            if(gapX<0&&gapZ>=margin&&gapZ+dz*Math.sign(pz)<margin)dz=(margin-gapZ)*Math.sign(pz);
+          }
+        }
         const support=grounded&&dy<=0?treadUnderfoot(dx,dz):undefined;
         let delta=atRest;
         if(!support||Math.abs(dx)+Math.abs(dz)>1e-7){
@@ -160,18 +201,16 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
         const p = body.translation();
         let nextY=support?p.y:Math.max(groundCentre,p.y+delta.y);
         if(!launch){
-          if(dy>0&&delta.y<dy-1e-5)verticalVelocity=0; // Head/ceiling contact.
-          grounded=dy<=0&&(!!support||controller.computedGrounded()||nextY<=groundCentre+1e-6);
-          // Rapier's predictive contact can flag a landing while the
-          // capsule is still several centimetres above the riser. Continue
-          // falling until the flat top actually supports the sole.
-          if(grounded&&!support&&dy<0&&nextY>groundCentre+.1){
-            for(const {box:{center:[x,y,z],half:[w,h,d]}} of treads){
-              if(Math.abs(p.x+delta.x-x)>w||Math.abs(p.z+delta.z-z)>d)continue;
-              const gap=nextY-capsuleCentre-y-h-.015;
-              if(gap>.002&&gap<.08)grounded=false;
+          // A shallow side scrape can trim an upward sweep by a fraction
+          // of a millimetre. Cancel lift only on an overhead contact.
+          if(dy>0&&delta.y<dy-1e-5){
+            for(let i=0;i<controller.numComputedCollisions();i++){
+              const collision=controller.computedCollision(i);
+              if(collision&&collision.normal1.y<-.25){verticalVelocity=0;break;}
             }
           }
+          const contact=!!support||nextY<=groundCentre+1e-6||controller.computedGrounded();
+          grounded=dy<=0&&contact&&(!!support||supportedAt(p.x+delta.x,nextY,p.z+delta.z));
           if(grounded){
             verticalVelocity=0;airTime=0;
             // Remove the controller's sub-millimetre support nudge on the
@@ -183,6 +222,10 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
         world.step();
         sync();
         if(grounded)groundHeight=position.y;
+        if(queuedTicks>0){
+          if(grounded)jump();
+          else queuedTicks--;
+        }
         accumulator = Math.max(0, accumulator - fixedStep);
       }
       // Present between the two most recent fixed states, one simulation tick
@@ -208,7 +251,7 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
       previousPosition.copy(position);
       renderPosition.copy(position);
       velocity.set(0, 0);
-      verticalVelocity=0;grounded=true;preparing=false;preparationElapsed=airTime=0;groundHeight=position.y;
+      queuedTicks=0;verticalVelocity=0;grounded=true;preparing=false;preparationElapsed=airTime=0;groundHeight=position.y;
     },
     dispose() { world.free(); },
   };
@@ -249,7 +292,7 @@ export async function createPlayer(
   const motor = await createMotor(colliders, true, RIVER_ENTRY);
   const input = new PlayerInput(canvas, joystick, stick);
   input.onInterrupt = () => motor.stop();
-  input.onJump=()=>motor.jump();
+  input.onJump=motor.requestJump;
   const avatar = createAvatar(avatarAsset);
   const footing=new Footing();footing.setColliders(colliders);
   const contact=cluster(scene,'Shoes · ambient contact',{shadow:3},true);
@@ -463,7 +506,7 @@ export async function createPlayer(
     setEnabled(value) { enabled = value; input.setEnabled(value); },
     setPassenger(aboard) { avatar.root.visible=contact.group.visible=!aboard; },
     setRunning(value) { input.setRunning(value); },
-    jump(){if(enabled)motor.jump();},
+    jump(){if(enabled)motor.requestJump();},
     setSensitivity(value) { input.setSensitivity(value); },
     setStorm(value) { avatar.setStorm(value); },
     setColliders(value) { motor.setColliders(value);footing.setColliders(value); },

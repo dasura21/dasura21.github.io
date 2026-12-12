@@ -116,3 +116,32 @@ test('a flat tread holds speed, blocks the next riser and releases at the edge',
     assert.ok(motor.grounded&&motor.position.y<.031,'leaving the tread should release its support');
   }finally{motor.dispose();}
 });
+
+test('one late press launches only after contact and never survives an interruption',async()=>{
+  const motor=await createMotor([],true);
+  try{
+    for(const action of ['finish','too early','ascending','stop','reset','preparing']){
+      motor.reset();
+      motor.requestJump();
+      let launches=0,landedAt=-1,next=-1;
+      for(let i=0;i<145;i++){
+        const tick=action==='preparing'?6:action==='ascending'?18:action==='too early'?47:53;
+        if(i===tick){
+          motor.requestJump();
+          motor.requestJump();
+          if(action==='stop')motor.stop();
+          if(action==='reset')motor.reset();
+        }
+        const supported=motor.grounded;
+        motor.update(1/60,0,0);
+        if(!supported&&motor.grounded&&landedAt<0)landedAt=i;
+        if(supported&&!motor.grounded){
+          if(++launches===2)next=i;
+        }
+      }
+      assert.equal(launches,action==='finish'?2:1,action);
+      if(action==='finish')assert.ok(landedAt>53&&next-landedAt===6,'missing landing load');
+      assert.ok(motor.grounded);
+    }
+  }finally{motor.dispose();}
+});

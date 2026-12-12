@@ -292,6 +292,9 @@ export function createAvatar(template: THREE.Group) {
       const stepAngle=phase*4*Math.PI;
       const walkY=-.042-.037*Math.cos(stepAngle-.89);
       const runY=-.131-.022*Math.cos(stepAngle-1.22);
+      // When a second jump uses the landing compression, taper the
+      // impact pose before pushing off again instead of stacking two dips.
+      if((motion?.preparation??0)>0&&landingTime<.34)landingImpact*=Math.exp(-24*dt);
       const landing=landingTime<.34?Math.sin(Math.PI*landingTime/.34)**2*landingImpact:0;
       let height=pelvisHeight-.002+THREE.MathUtils.lerp(walkY,runY,running)*gait
         +Math.sin(time*1.8)*(1-gait)*.0007-(motion?.preparation??0)*.075-landing;

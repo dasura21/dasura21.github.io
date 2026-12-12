@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import {createMotor, createPlayer} from '../src/player.ts';
+import {Dispatch,CREW} from '../src/missions.ts';
 import {createWorld} from '../src/world.ts';
 import {loadCharacter} from './load-character.ts';
 
@@ -265,5 +266,45 @@ test('the loaded rig keeps a planted launch, prepares for touchdown, and clears 
   }finally{
     player.dispose();
     for(const [key,value] of originals)if(value)Object.defineProperty(globalThis,key,value);else Reflect.deleteProperty(globalThis,key);
+  }
+});
+
+test('four rapid jump taps register in order and do not hang on a riser or lose a jump to a side scrape',async()=>{
+  (await createMotor([])).dispose();
+  const scene=new THREE.Scene(),world=createWorld(scene),root=await loadCharacter();
+  const originals=['window','document','Element'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)] as const);
+  const keyboard=new EventTarget(),surface=new InputSurface() as unknown as HTMLCanvasElement;
+  Object.assign(globalThis,{window:keyboard,document:new EventTarget(),Element:InputSurface});
+  const key=(code:string,down=true)=>keyboard.dispatchEvent(Object.assign(
+    new Event(down?'keydown':'keyup',{cancelable:true}),{code}));
+  const player=await createPlayer(scene,new THREE.PerspectiveCamera(),world.colliders,[],surface,surface,surface,root);
+  player.setEnabled(true);
+  let now=0;
+  try{
+    for(const hz of [15,20,30,60,90,120])for(const period of [.8,.85,.9]){
+      const job=new Dispatch();
+      job.select('steps');job.act(CREW[1].point);player.reset(job.checkpoint!);
+      for(let j=0;j<hz*.4;j++)player.update(1/hz,now+=1/hz);
+      key('KeyW');key('ShiftLeft');
+      const hops=[0,1,2,3].map(step=>Math.round(step*period*hz));
+      const landings:number[]=[];
+      for(let i=0;i<hz*4.1;i++){
+        if(hops.includes(i)){
+          if(period===.9)player.jump(); // same entry point as the touch button
+          else{key('Space',false);key('Space');}
+        }
+        if(i===Math.round((3*period+.8)*hz))key('KeyW',false);
+        const wasDown=player.grounded;
+        player.update(1/hz,now+=1/hz);
+        if(!wasDown&&player.grounded)landings.push(player.position.y);
+        job.walk(player.position,player.grounded,1/hz);
+      }
+      const info=hz+' Hz, '+period+' s, contacts '+landings;
+      assert.ok(job.done('steps')&&landings.length>=4,info);
+      landings.slice(0,4).forEach((y,i)=>assert.ok(Math.abs(y-.4*(i+1)-.015)<.003,info));
+    }
+  }finally{
+    player.dispose();
+    for(const [k,v] of originals)if(v)Object.defineProperty(globalThis,k,v);else Reflect.deleteProperty(globalThis,k);
   }
 });
