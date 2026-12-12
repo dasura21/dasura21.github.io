@@ -85,8 +85,10 @@ export class SurveyFlight {
   }
 
   preset(height?:number){
-    if(this.manual)return nearestLevel(height??this.position.y);
-    return (this.level+1)%SURVEY_LEVELS.length;
+    // During a job one press should always mean the height on the marker.
+    // In free flight, resume at the closest level before cycling presets.
+    if(height!==undefined)return nearestLevel(height);
+    return this.manual?nearestLevel(this.position.y):(this.level+1)%SURVEY_LEVELS.length;
   }
   changeLevel(height?:number){
     this.level=this.preset(height);

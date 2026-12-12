@@ -121,3 +121,25 @@ test('the rendered aircraft and its rotors fit in the phone and desktop chase vi
     }
   }
 });
+
+test('one height action selects any objective directly and manual lift can always override it',()=>{
+  const camera=new PerspectiveCamera(60,1,.12,600);
+  for(const [start,y] of SURVEY_LEVELS.entries()){
+    for(const [target,goal] of SURVEY_LEVELS.entries()){
+      const flight=new SurveyFlight();
+      flight.connect(camera);flight.recall({x:0,y,z:-30});
+      assert.equal(flight.preset(),(start+1)%SURVEY_LEVELS.length);
+      assert.equal(flight.preset(goal),target);
+      flight.changeLevel(goal);
+      assert.equal(flight.level,target);
+      flight.changeLevel(goal); // Repeated presses cannot overshoot the job.
+      pilot(flight,camera,60,9);
+      assert.equal(flight.position.y,goal);
+      pilot(flight,camera,60,.5,0,-1);
+      assert.ok(flight.manual&&flight.position.y<goal-2);
+      flight.changeLevel(goal);
+      pilot(flight,camera,60,4);
+      assert.equal(flight.position.y,goal);
+    }
+  }
+});

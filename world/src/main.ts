@@ -271,7 +271,7 @@ async function start(){
       aimAt(trial.guide!);
       const challenge=trial.best?'Best '+trial.best.seconds.toFixed(2)+' s':'Gold under '+trial.info.medals[0]+' s';
       const cue=staged?'Move to start':course==='sky'?'Cross the start ring':
-        document.body.classList.contains('touch')?'Use ↑ and ↓ to dive and climb':'Q to dive · Space to climb';
+        document.body.classList.contains('touch')?'↓ to dive · ↑ to climb':'Q to dive · Space to climb';
       announce(cue+' · '+challenge,3250);
       audio.cue('route');
     }
@@ -910,9 +910,14 @@ async function start(){
       }
       label('flight-altitude',Math.round(flight.position.y)+' m');
       label('speed',Math.round(flight.speed*3.6)+' km/h');
-      label('flight-height',flight.manual?'Set '+SURVEY_LEVELS[flight.preset(flightGoal()?.y)]+' m ↕':'Level '+SURVEY_LEVELS[flight.level]+' m ↕');
+      const targetHeight=flightGoal()?.y;
+      const preset=flight.preset(targetHeight);
+      const tracking=targetHeight!==undefined&&!flight.manual&&preset===flight.level;
+      const heightText=SURVEY_LEVELS[preset]+' m';
+      const autoLabel=flight.atLevel(SURVEY_LEVELS[preset],.1)?'Level '+heightText+' ✓':'Auto → '+heightText;
+      label('flight-height',tracking?autoLabel:'Set '+heightText+' ↕');
       label('climb-rate',flight.atBoundary?'Map edge':Math.abs(flight.verticalSpeed)>.35?(flight.verticalSpeed>0?'↑ ':'↓ ')+Math.abs(flight.verticalSpeed).toFixed(1)+' m/s':flight.obstructed?'Hold':flight.manual?'Hover':'Level');
-      $('flight-height').toggleAttribute('disabled',missions.busy);
+      $('flight-height').toggleAttribute('disabled',missions.busy||tracking);
     }else{
       controller.update(dt,time,missions.job?.kind==='foot'?scoreTravel:undefined);
       if(missions.job?.kind==='foot')goal=missions.target?.point;

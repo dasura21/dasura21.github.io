@@ -142,6 +142,7 @@ kbd{display:inline-grid;place-items:center;border:1px solid #fff7;background:#0b
 #flight-panel strong,#rail-panel strong{font:650 19px Space,sans-serif}
 #flight-panel button,#rail-panel button{height:36px;border-radius:6px;background:#ffffff16}
 #flight-panel button:hover,#rail-panel button:hover{background:#ffffff25}
+#flight-panel #flight-height:disabled{cursor:default;background:#81d7c51c;color:#b4f2e0}
 #survey-face{color:var(--gold)}
 #flight-panel #survey-route.reverse{background:#173844;color:#a2f9fb;box-shadow:inset 0 0 0 1px var(--ice)}
 #canyon-lift{display:grid;place-content:center;color:var(--ice);font:650 13px Space,sans-serif;min-height:30px;font-variant-numeric:tabular-nums}
