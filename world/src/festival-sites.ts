@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {cluster,TAU} from './scenery.ts';
 import type {Airspace} from './airspace.ts';
 import type {Obstacle} from './boulevards.ts';
+import {WHEEL,SECTOR} from './pier-stunt.ts';
 import {DISTRICTS} from './streets.ts';
 import {createWayfindingSign} from './signage.ts';
 
@@ -97,20 +98,36 @@ export function createFestivalSites(scene:THREE.Object3D,solid:Obstacle,air:Airs
         add('ring',n===1?ink:slate,x,.008,z,20+n*.75,20+n*.75,.61,-Math.PI/2);
       }
     }else if(index===2){
-      const hubZ=z-12;
+      const {z:hubZ,y:height,radius}=WHEEL;
       for(const d of [-1,1])for(const end of [-1,1]){
         const xx=x+d*18,zz=hubZ+end*7;
-        strut(white,[xx,0,zz],[x,29,hubZ+end*3.2],1.27);
-        strut(ink,[xx,.5,zz+.82],[x,29,hubZ+end*3.2+.82],.17,'light');
+        // Airspace indexes individual instance bounds. A single diagonal
+        // member would wall off the whole span between the feet and axle.
+        for(let i=0;i<16;i++){
+          const point=(k:number,strip=false):[number,number,number]=>[
+            xx+(x-xx)*k/16,height*k/16,zz-end*3.8*k/16+(strip?.79*end:0)
+          ];
+          strut(white,point(i),point(i+1),1.27);
+          strut(ink,point(i,true),point(i+1,true),.17,'light');
+        }
         add('block',slate,xx,1,zz,3.93,2.07,3.84);
         solid([xx,1.9,zz],[3.91,3.8,3.82]);
       }
-      add('rod',slate,x,29,hubZ,4.12,9,4.12,Math.PI/2);
-      add('light',ink,x,29,hubZ+4.54,3.3,3.3,.39);
+      add('rod',slate,x,height,hubZ,4.12,9,4.12,Math.PI/2);
+      for(const side of [-1,1]){
+        const zz=hubZ+side*4.5;
+        add('rod',aluminum,x,height,zz,4.36,.31,4.36,Math.PI/2);
+        add('rod',slate,x,height,zz+side*.15,3.89,.32,3.89,Math.PI/2);
+        for(let i=0;i<6;i++){
+          const a=i*TAU/6;
+          add('light',ink,x+.71*Math.sin(a),height+.71*Math.cos(a),zz+side*.37,.48,1.72,.108,0,0,-a);
+        }
+        glow(ink,x,height,zz+side*.69,6.6,6.6,.7);
+      }
       // Rotor collision follows the actual annulus instead of blocking the sky below.
       for(let i=0;i<32;i++){
         const a=TAU*(i+.5)/32;
-        const px=x+24*Math.cos(a),py=29+24*Math.sin(a);
+        const px=x+radius*Math.cos(a),py=height+radius*Math.sin(a);
         solid([px,py,hubZ],[5.98,5.99,6.2],false);
         air.fixed.box(px,py,hubZ,5.98,5.99,6.2);
       }
@@ -143,7 +160,7 @@ export function createFestivalSites(scene:THREE.Object3D,solid:Obstacle,air:Airs
     kit.flush();
     return kit;
   });
-  const wheel=cluster(scene,'Pier 47 · observation wheel',{ring:4,rod:110,block:120,light:96,glow:20},true);
+  const wheel=cluster(scene,'Pier 47 · observation wheel',{ring:2,rod:92,block:183,light:130,glow:20},true);
   const fans=cluster(scene,'Burnham Field · wind garden',{rod:12,block:18,light:12},true);
   return function update(view:THREE.Vector3,time:number,storm:number,low:boolean,reduced:boolean){
     for(const [i,site] of DISTRICTS.entries()){
@@ -164,25 +181,33 @@ export function createFestivalSites(scene:THREE.Object3D,solid:Obstacle,air:Airs
     }
     wheel.group.visible=sets[2].group.visible;
     if(wheel.group.visible){
-      const {x,z}=DISTRICTS[2],zz=z-12;
+      const {x,z:zz,y:cy,radius}=WHEEL;
       wheel.clear();
       for(const s of [-1,1]){
-        wheel.add('ring',0xeeeeee,x,29,zz+s*1.74,50,50,9);
-        wheel.add('ring',0x445763,x,29,zz+s*1.74,47,47,9);
+        wheel.add('ring',0x445763,x,cy,zz+s*1.74,radius/.48,radius/.48,9);
       }
-      for(let j=0;j<18;j++){
-        const a=TAU*j/18+t*.064;
-        const px=x+24*Math.sin(a),y=29+24*Math.cos(a);
+      for(let j=0;j<WHEEL.spokes;j++){
+        const a=SECTOR*j+t*WHEEL.rate;
+        const dx=Math.sin(a),dy=Math.cos(a),px=x+radius*dx,y=cy+radius*dy;
+        const tint=j%2?0xff924a:0x58e6ef;
         for(const s of [-1,1]){
-          blade(x,29,zz+s*2,a,24,.12);
-          wheel.strut(white,[x,29,zz+s*2.3],[px,y,zz+s*1.74],.109);
-          wheel.strut(0x53e5fa,[px,y,zz+s*2.04],[x+24*Math.sin(a+TAU/18),29+24*Math.cos(a+TAU/18),zz+s*2.04],.114,'light');
+          blade(x,cy,zz+s*2,a,radius,.12);
+          wheel.strut(white,[x,cy,zz+s*2.3],[px,y,zz+s*1.74],.123);
+          wheel.strut(tint,[x+2*dx,cy+2*dy,zz+s*2.41],[px,y,zz+s*1.95],.057,'light');
+          wheel.strut(0x53e5fa,[px,y,zz+s*2.04],[x+radius*Math.sin(a+SECTOR),cy+radius*Math.cos(a+SECTOR),zz+s*2.04],.114,'light');
         }
-        wheel.add('rod',slate,px,y,zz,.24,4.8,.24,Math.PI/2);
-        wheel.add('block',0x1b4e67,px,y-1.19,zz,2.4,2,3.06);
-        for(const h of [-.18,-2.21])wheel.add('block',white,px,y+h,zz,2.62,.23,3.22);
-        wheel.add('light',j%2?0xff9957:0x58e6ef,px,y-1.82,zz+1.54,2.39,.21,.064);
-        wheel.glow(0x65dbff,px,y,zz+1.9,3.7,3.7,storm*.75);
+        // Suspended cabins stay upright as the pivots circle the axle.
+        // Keep the occupied faces below the rim, inside the annular collider.
+        wheel.add('rod',slate,px,y,zz,.29,4.8,.29,Math.PI/2);
+        wheel.add('block',0x152a3d,px,y-1.56,zz,2.4,2.36,3.06);
+        for(const h of [-.44,-2.66])wheel.add('block',white,px,y+h,zz,2.62,.24,3.22);
+        for(const s of [-1,1]){
+          wheel.add('block',aluminum,px+1.135*s,y-1.58,zz,.165,2.24,3.19);
+          wheel.add('block',0x365864,px,y-1.43,zz+s*1.54,2.09,1.2,.05);
+          wheel.add('block',slate,px,y-1.47,zz+s*1.591,.115,1.83,.13);
+          wheel.add('light',tint,px,y-2.27,zz+s*1.555,2.39,.225,.135);
+        }
+        wheel.glow(tint,px,y-2.25,zz+1.92,4.8,3.8,storm*.95);
       }
       wheel.flush();
     }

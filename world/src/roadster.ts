@@ -17,6 +17,7 @@ export const ENAMELS=[
   {name:'Solar gold',hex:0xffc122},
   {name:'Polar white',hex:0xf7feff},
   {name:'Lagoon pearl',hex:0x09dbad},
+  {name:'Carousel pink',hex:0xff278a},
 ];
 
 /** Place wheel rotation in a parent of the export's left/right mirror.

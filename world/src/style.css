@@ -713,7 +713,7 @@ body.transferring :is(#hud,.mood-switch,.topbar,.mode-status,#diagnostics){displ
 .enamels{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:18px 0 8px;padding-top:13px;border-top:var(--stroke)}
 .enamels small{display:block;color:#abc2d0;margin-bottom:2px}
 .enamels strong{font:640 15px/1.25 Space,sans-serif}
-#paints{display:flex;gap:4px}
+#paints{display:flex;gap:4px;max-width:100%}
 #paints button{
   width:42px;height:42px;border-radius:50%;position:relative;isolation:isolate;
   font-size:17px;font-weight:bold;color:white;text-shadow:0 1px 3px #06111f;
@@ -755,8 +755,9 @@ body.transferring :is(#hud,.mood-switch,.topbar,.mode-status,#diagnostics){displ
 .circuit .urgent :is(strong,.job-icon){color:#ff9769}
 .circuit .utilities,.circuit.echo #radar,.circuit.echo #jump,.circuit.echo .desktop-hint{display:none}
 @media(max-width:740px){
-  #hosts{grid-template-columns:1fr;gap:8px}
-  .invitation{padding:11px 21px 11px 8px;grid-template-columns:69px 1fr;gap:10px}
+  #hosts{grid-template-columns:1fr;gap:7px}
+  .enamels{margin:12px 0 0;padding-top:10px}
+  .invitation{padding:9px 21px 9px 8px;grid-template-columns:69px 1fr;gap:10px}
   .invitation>span{gap:2px}.invitation strong{font-size:18px}.invitation em{margin-top:3px}
   .invitation span span,#circuit-intro{font-size:12px}
   .invitation b{right:10px;top:7px}.invitation.completed b{top:6px;font-size:19px}
@@ -769,7 +770,8 @@ body.transferring :is(#hud,.mood-switch,.topbar,.mode-status,#diagnostics){displ
   #challenge h2{font-size:28px}
   #host-line{font-size:16px}
   #accepts button,#race-actions button{font-size:13px;padding:9px 12px}
-  #paints{gap:2px}
+  #paints{gap:2px;width:min(100%,350px)}
+  #paints button{flex:1;height:auto;aspect-ratio:1}
 }
 @media(max-width:370px){
   #hosts .invitation{grid-template-columns:50px 1fr}
@@ -777,7 +779,6 @@ body.transferring :is(#hud,.mood-switch,.topbar,.mode-status,#diagnostics){displ
   .job-tabs span,.job-tabs #mission-count{font-size:10px}
   #hosts strong{font-size:16px}
   #race-tools #recover{padding:0 7px}
-  #paints button{width:clamp(31px,10.1vw,37px);height:clamp(31px,10.1vw,37px)}
   #race-tools button{font-size:11px}
 }
 @media(max-height:540px){

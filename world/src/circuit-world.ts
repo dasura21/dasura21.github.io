@@ -3,6 +3,7 @@ import type {Point} from './missions.ts';
 import {cluster,TAU,type Shape} from './scenery.ts';
 import {DISTRICTS,HOST_POINTS} from './streets.ts';
 import type {Attempt,CircuitBook} from './circuit.ts';
+import {GAP,WHEEL,STUNT,RIM_DEPTH,THROAT} from './pier-stunt.ts';
 import {CAR_RADIUS} from './drive.ts';
 import {ECHO,PADS,SLEEVE_HALF,DRONE_SPAN,heading,laneWidth,opening,turnCorner,type AirGate,type RoadLeg} from './courses.ts';
 
@@ -269,6 +270,34 @@ function stage(kit:Kit,a:Attempt,p:Point){
   }
 }
 
+function pierLights(kit:Kit,a:Attempt){
+  const {add,glow,strut}=kit;
+  function hoop(z:number,r:number,c:number){
+    add('ring',black,GAP.x,GAP.y,z,r/.46,r/.46,9);
+    add('ring',steel,GAP.x,GAP.y,z+.052,r/.48,r/.48,12);
+    for(let i=0;i<32;i++){
+      const angle=i*TAU/32;
+      const x=GAP.x+r*Math.sin(angle),y=GAP.y+r*Math.cos(angle);
+      add('light',i%4?c:white,x,y,z+.317,r*.181,.179,.132,0,0,-angle);
+      if(i%8===0)glow(c,x,y,z+.412,3.4,3.4,.95);
+    }
+  }
+  if(!a.index)hoop(STUNT.gates[0].point.z,opening(STUNT.gates[0],0,false).radius+DRONE_SPAN,ice);
+  const ready=a.launchDelay===0,ink=a.index?ready?green:red:0xff63ad;
+  const radius=THROAT+DRONE_SPAN;
+  for(const s of [-1,1]){
+    hoop(WHEEL.z+s*RIM_DEPTH,radius,s>0?ink:0xff63ad);
+    if(!a.index)continue;
+    const x=GAP.x+4.4*s,y=GAP.y,z=WHEEL.z+RIM_DEPTH;
+    add('block',black,x,y,z,1.81,2.57,.32);
+    // A play arrow and a pause symbol make the cue readable without colour.
+    for(const sign of [-1,1]){
+      if(ready)strut(green,[x-.37,y+sign*.58,z+.23],[x+.37,y,z+.23],.246,'light');
+      else add('light',red,x+sign*.28,y,z+.23,.23,1.21,.17);
+    }
+  }
+}
+
 export function createCircuitScene(parent:Object3D){
   const host=cluster(parent,'Four Star Circuit · marshals',{block:25,rod:32,light:48,shadow:4,glow:8,round:76,ring:12,ball:18},true);
   const race=cluster(parent,'Four Star Circuit · course',{block:178,rod:30,light:349,ring:16,glow:54},true);
@@ -282,7 +311,8 @@ export function createCircuitScene(parent:Object3D){
       flightGate(race,a.leg.gates.at(-1)!,t,a.expert,true,true);
     }else if(a?.playing){
       const leg=a.leg;
-      if(leg.kind==='echo')stage(race,a,p);
+      if(a.bonus)pierLights(race,a);
+      else if(leg.kind==='echo')stage(race,a,p);
       else if(leg.kind==='drive')rally(race,a,leg);
       else for(let i=a.index;i<Math.min(a.index+3,leg.gates.length);i++)
         flightGate(race,leg.gates[i],a.clock,a.expert,i===a.index);

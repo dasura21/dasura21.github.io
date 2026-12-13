@@ -1,3 +1,4 @@
+import {STUNT,GAP,RIM_DEPTH,launchWindow,wheelPass} from './pier-stunt.ts';
 import {beatsRafa,splitAt} from './pace.ts';
 import {MathUtils,Vector3} from 'three';
 import {airContact,STOP_SPEED,STOP_TIME,ECHO,SLEEVE_HALF,EVENTS,heading,laneWidth,opening,PADS,turnCorner,type Leg} from './courses.ts';
@@ -5,6 +6,7 @@ import type {Point} from './missions.ts';
 
 type Save=Pick<Storage,'getItem'|'setItem'>;
 const KEY='dasura-circuit-v1';
+export type Route=number|'wheel';
 export type Start=Point&{heading?:number};
 export type Signal=
   |{kind:'pass';perfect:boolean}
@@ -26,6 +28,7 @@ export class CircuitBook {
   private readonly times=EVENTS.map(()=>[0,0]);
   private transfer=[0,0];
   paint=0;
+  wheelBest=0;
   persisted=false;
   constructor(storage?:Save){
     this.storage=storage;
@@ -38,6 +41,7 @@ export class CircuitBook {
         this.times[i][e]=readRecord(obj?.times?.[i]?.[e],i===3?28:11,limit);
         if(i===3)this.transfer[e]=readRecord(obj?.transfer?.[e],14,e?legs[0].expert:legs[0].limit);
       }
+      this.wheelBest=readRecord(obj?.wheelBest,1.8,STUNT.limit);
       if(this.unlocked(obj?.paint))this.paint=obj.paint;
     }catch{/* Local progress is optional in private browsing. */}
   }
@@ -45,7 +49,7 @@ export class CircuitBook {
     this.persisted=false;
     if(!this.storage)return;
     try{
-      this.storage.setItem(KEY,JSON.stringify({times:this.times,paint:this.paint,transfer:this.transfer}));
+      this.storage.setItem(KEY,JSON.stringify({times:this.times,paint:this.paint,transfer:this.transfer,wheelBest:this.wheelBest}));
       this.persisted=true;
     }catch{/* Show session-only status on the result sheet. */}
   }
@@ -56,6 +60,7 @@ export class CircuitBook {
     return beatsRafa(this.best(0,pro),pro);
   }
   unlocked(i:number){
+    if(i===7)return this.wheelBest>0;
     if(i===6)return this.beatRafa(false)||this.beatRafa(true);
     return Number.isInteger(i)&&(i===0||(i===5?this.stars===4:this.won(i-1)));
   }
@@ -68,6 +73,11 @@ export class CircuitBook {
       return false;
     }
     if(state!=='won')return false;
+    if(attempt.bonus){
+      const record=!this.wheelBest||total<this.wheelBest;
+      if(record){this.wheelBest=total;this.save();}
+      return record;
+    }
     if(id===3)this.transfer[e]=0;
     const record=!this.best(id,expert)||total<this.best(id,expert);
     if(record)this.times[id][e]=total;
@@ -100,11 +110,14 @@ export class Attempt {
   private message='';
   private messageTime=0;
 
-  constructor(id:number,expert=false,prior=0,random=Math.random){
-    this.id=id;
-    this.prior=id===3?prior:0;
-    this.leg=EVENTS[id].legs[this.prior?1:0];
-    this.expert=expert;
+  launchDelay=Infinity;
+  readonly route:Route;
+  constructor(route:Route,expert=false,prior=0,random=Math.random){
+    this.route=route;
+    this.id=route==='wheel'?2:route;
+    this.prior=route===3?prior:0;
+    this.leg=route==='wheel'?STUNT:EVENTS[route].legs[this.prior?1:0];
+    this.expert=expert&&route!=='wheel';
     this.previous.copy(this.leg.start);
     this.random=random;
     if(this.leg.kind==='echo'){
@@ -112,6 +125,7 @@ export class Attempt {
       this.phrase();
     }
   }
+  get bonus(){return this.route==='wheel';}
   get limit(){return this.expert?this.leg.expert:this.leg.limit;}
   get time(){return this.clock+this.penalties;}
   get total(){return this.prior+this.time;}
@@ -120,11 +134,15 @@ export class Attempt {
   get listen(){return this.leg.kind==='echo'&&this.playHead<0;}
   get stage(){return this.id===3?(this.prior?'2 / 2':'1 / 2'):'';}
   get playing(){return this.state==='armed'||this.state==='active';}
+  // The wheel's final approach is sheltered. Keep normal wind on the
+  // climb, and let the pilot time the gap from a stable hover.
+  windExposure(storm:number){return this.bonus&&this.index?0:storm;}
   get wind(){return this.leg.kind==='fly'&&this.leg.gates[this.index]?.wind;}
   get activeGate(){return this.leg.kind==='echo'?undefined:this.leg.gates[this.index];}
   get goal():Point|undefined{
     if(!this.playing)return;
     const leg=this.leg;
+    if(this.bonus&&this.index)return {...GAP,z:GAP.z-RIM_DEPTH};
     if(leg.kind==='fly')return opening(leg.gates[this.index],this.clock,this.expert).aim;
     if(leg.kind==='drive'){
       const previous=leg.gates[this.index-1],gate=leg.gates[this.index];
@@ -186,6 +204,7 @@ export class Attempt {
     const leg=this.leg;
     if(leg.kind==='echo'||!this.index)return leg.start;
     const last=leg.gates[this.index-1].point;
+    if(this.bonus)return {...last,z:last.z-3};
     if(leg.kind==='fly')return {...last,x:last.x-7};
     return {...last,heading:heading(leg.gates[this.index-1])};
   }
@@ -200,9 +219,11 @@ export class Attempt {
   }
   /** Pass inputs only while the game is running. All moving obstacles,
    * clocks and demonstration notes freeze together when a sheet opens. */
-  advance(p:Point,dt:number,speed=0,contact=0,grounded=true):Signal|undefined{
+  advance(p:Point,dt:number,speed=0,contact=0,grounded=true,wheelTime?:number):Signal|undefined{
     if(!this.playing)return;
+    if(this.bonus&&this.index)this.launchDelay=launchWindow(p,dt?(this.previous.z-p.z)/dt:0,wheelTime);
     if(this.state==='armed'){
+      if(this.bonus)this.messageTime=Math.max(0,this.messageTime-dt);
       if(this.previous.distanceToSquared(p)<.000004&&Math.abs(speed)<.02)return;
       this.state='active';
     }
@@ -211,7 +232,7 @@ export class Attempt {
     this.messageTime=Math.max(0,this.messageTime-dt);
     if(this.time>=this.limit){this.state='lost';return {kind:'lost'};}
     const signal=this.leg.kind==='echo'?this.echo(p,dt,grounded):
-      this.leg.kind==='drive'?this.road(p,dt,speed,contact):this.flight(p,before,speed);
+      this.leg.kind==='drive'?this.road(p,dt,speed,contact):this.bonus?this.pier(p,dt,wheelTime):this.flight(p,before,speed);
     if(signal?.kind!=='penalty'||!signal.reset)this.previous.copy(p);
     return signal;
   }
@@ -240,13 +261,31 @@ export class Attempt {
     const far=last?.turn?Math.abs(this.previous[side]-g.point[side])>65:cross>18;
     if(far||along>9||along< -113)return this.fault('Off course',3,this.checkpoint());
   }
+  private pier(p:Point,dt:number,time?:number):Signal|undefined{
+    if(this.index){
+      const result=wheelPass(this.previous,p,dt,time);
+      if(result==='clear')return this.pass(true);
+      if(result)return this.fault(result,3,this.checkpoint());
+    }else{
+      const ring=STUNT.gates[0].point;
+      if(this.previous.z>=ring.z&&p.z<=ring.z&&p.z<this.previous.z){
+        const u=(this.previous.z-ring.z)/(this.previous.z-p.z);
+        const x=MathUtils.lerp(this.previous.x,p.x,u),y=MathUtils.lerp(this.previous.y,p.y,u);
+        const miss=Math.hypot(x-ring.x,y-ring.y);
+        if(miss>opening(STUNT.gates[0],0,false).radius)return this.fault('Missed the ring',3,this.checkpoint());
+        this.launchDelay=launchWindow(p,(this.previous.z-p.z)/dt,time);
+        return this.pass(miss<1.4);
+      }
+      if(p.z>STUNT.start.z+12||Math.abs(p.x-ring.x)>20)return this.fault('Off course',3,this.checkpoint());
+    }
+  }
   private dockHeight(y:number,pad:number){
     return y>=pad-(this.prior?.095:.37)&&y<pad+1.63;
   }
   private lift(p:Point,aim:Point){
     if(this.leg.kind!=='fly')return 0;
     const g=this.leg.gates[this.index],dy=aim.y-p.y;
-    const level=g.type==='dock'?this.dockHeight(p.y,g.point.y):Math.abs(dy)<(g.type==='rotor'?.78:1.45);
+    const level=g.type==='dock'?this.dockHeight(p.y,g.point.y):Math.abs(dy)<(g.type==='rotor'||this.bonus?.78:1.45);
     return level?0:dy;
   }
   liftCue(p:Point,aim=this.goal){
@@ -317,7 +356,7 @@ export class Attempt {
     return {kind:'round',pad:under};
   }
   hint(p:Point,crossing?:string){
-    if(this.state==='armed'&&this.misses)return this.message;
+    if(this.state==='armed'&&this.misses&&this.messageTime>0)return this.message;
     if(!(this.listen&&this.flash)&&this.messageTime>0&&this.message!=='Clean line'&&this.message!=='Cleared')return this.message;
     const leg=this.leg;
     if(leg.kind==='echo'){
@@ -325,6 +364,12 @@ export class Attempt {
         return this.flash&&this.activePad>=0?'Watch  '+PADS[this.activePad].icon+'  '+PADS[this.activePad].title:'Watch the floor';
       }
       return 'Your turn · '+this.playHead+' / '+this.melody.length;
+    }
+    if(this.bonus){
+      if(!this.index)return 'Climb through blue';
+      if(this.launchDelay===Infinity)return 'Center on the ring';
+      if(this.launchDelay>0)return 'Wait · '+seconds(this.launchDelay);
+      return 'Go through now';
     }
     if(this.state==='armed')return leg.kind==='fly'?'Fly forward to start':'Accelerate to start';
     if(this.hold>0)return 'Hold · '+Math.floor(this.hold/(leg.kind==='fly'?1.12:STOP_TIME)*100)+'%';

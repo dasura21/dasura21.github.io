@@ -1,5 +1,6 @@
-import {Attempt,CircuitBook,seconds} from './circuit.ts';
+import {Attempt,CircuitBook,seconds,type Route} from './circuit.ts';
 import {beatsRafa,targetLap} from './pace.ts';
+import {STUNT} from './pier-stunt.ts';
 import {EVENTS} from './courses.ts';
 import {ENAMELS} from './roadster.ts';
 import {DISTRICTS,HOSTS} from './streets.ts';
@@ -7,7 +8,7 @@ import {paintHex,portrait} from './host-art.ts';
 
 type Actions={
   travel:(id:number)=>void;
-  start:(id:number,expert:boolean,prior:number)=>void;
+  start:(id:Route,expert:boolean,prior:number)=>void;
   paint:(id:number)=>void;
   abandon:()=>void;
   pause:()=>void;
@@ -61,7 +62,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
         book.repaint(i);actions.paint(i);paints();
       });
       b.style.setProperty('--car-ink',paintHex(hex));
-      b.title=open?name:name+' · '+(i===5?'Earn all four stars':i===6?'Beat Rafa on Lake Street':'Win '+EVENTS[i-1].title);
+      b.title=open?name:name+' · '+(i===7?'Fly through the wheel with Jun':i===5?'Earn all four stars':i===6?'Beat Rafa on Lake Street':'Win '+EVENTS[i-1].title);
       b.setAttribute('aria-label',b.title);
       b.setAttribute('aria-pressed',String(i===book.paint));
       b.classList.toggle('locked',!open);
@@ -77,13 +78,13 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
     if(a){
       pause.append(
         button('Continue · '+seconds(a.remaining),()=>board.close(),'resume'),
-        button('Restart leg',()=>{board.close();actions.start(a.id,a.expert,a.prior);}),
+        button('Restart leg',()=>{board.close();actions.start(a.route,a.expert,a.prior);}),
         button('End challenge',()=>{board.close();actions.abandon();})
       );
     }
     show('circuit-intro',a?'Travel ends this attempt. Your saved times and any completed relay leg stay here.':
       book.stars===4?'Four stars earned. Polar white paint and the skyline show are yours. Try for a faster time on Pro.':
-      'Travel to a host and talk to them to start. Each win earns a star and a new Roadster color.');
+      'Meet the crew. Win stars and Roadster paint.');
     cards.forEach(({item,name,mark,travel},i)=>{
       const best=[record(book,i,false),record(book,i,true)].filter(Boolean);
       const resume=i===3&&(book.firstLeg(false)||book.firstLeg(true));
@@ -94,26 +95,33 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
     });
     paints();
   }
-  function detail(id:number,run?:Attempt,recorded=false,fresh=false){
+  function detail(id:number,run?:Attempt,recorded=false,fresh=false,bonus=!!run?.bonus){
     const host=HOSTS[id],event=EVENTS[id],leg=run?.leg??event.legs[0],blocked=actions.blocked(id);
     const win=run?.state==='won',handoff=run?.state==='transfer';
     const ahead=win&&id===0&&beatsRafa(run!.total,run!.expert);
-    const caption=win?fresh?'✶  Star earned · '+book.stars+' / 4':recorded?'Personal best':'Course complete':
+    const caption=bonus?(win?fresh?'Bonus · Paint earned':recorded?'Personal best':'Stunt complete':run?'Time’s up':'Bonus · Pier 47'):win?fresh?'✶  Star earned · '+book.stars+' / 4':recorded?'Personal best':'Course complete':
       handoff?book.persisted?'Checkpoint saved':'Checkpoint · This session only':run?'Time’s up':event.tag+'  /  '+(id+1)+' of 4';
     tone(dialog,id);
     $('host-portrait').replaceChildren(portrait(id));
     show('host-role',event.role);show('host-name',host);
     show('host-location',DISTRICTS[id].name);
     show('event-category',caption);
-    show('event-name',handoff?'Take the drone':event.title);
-    show('host-line','“'+(ahead?'You beat my lap. There’s a can of Lagoon pearl in the shop with your name on it.':
+    show('event-name',bonus?'Split the spokes':handoff?'Take the drone':event.title);
+    const stuntLine=win?'You threaded the wheel. Here’s the brightest paint on the pier. Try it in the rain.':
+      run?'Hover after the first ring. Wait for the play arrows, then fly straight through.':
+      'Ever flown through an observation wheel? Climb through blue, then wait for the arrows. Clear both sides between the spokes for Carousel pink.';
+    show('host-line','“'+(bonus?stuntLine:ahead?'You beat my lap. There’s a can of Lagoon pearl in the shop with your name on it.':
       win?event.thanks:handoff?
       'Good driving. The grid is still dark west of here. Fly the inverter through the hoops, then hover over the H. I’ll save your road time.':
       run?leg.kind==='echo'?'Slow down between notes. Watch my first move and follow the lights.':
         leg.kind==='fly'?'Let the drone hover before a tight opening. You can steer and change height at the same time.':
         'You’ll save more time by braking early than by boosting into the turn. Try another lap?':event.ask)+'”');
     const label=$('event-score');label.replaceChildren();
-    if(run){
+    if(bonus){
+      if(run)label.append(tag('strong',seconds(run.total)+' · '+run.misses+' miss'+(run.misses===1?'':'es')));
+      label.append(tag('span',book.wheelBest?'Best · '+seconds(book.wheelBest):'Bonus paint · Carousel pink'));
+      if(win&&!book.persisted)label.append(tag('span','Progress lasts for this session only.'));
+    }else if(run){
       const details=[(run.expert?'Pro':'Street')+' · '+seconds(run.total),(run.prior?'Flight · ':'')+run.misses+' miss'+(run.misses===1?'':'es')];
       if(leg.kind!=='echo')details.push(run.perfect+' clean');
       if(!win&&!handoff)details.push(run.index+' / '+run.count+(leg.kind==='echo'?' rounds':' gates'));
@@ -135,7 +143,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
     const tip=$('host-tip') as HTMLDetailsElement;
     tip.open=false;tip.hidden=win;
     show('ask-host','Ask '+host+' for a tip');
-    show('host-answer',handoff||run?.prior?EVENTS[2].hint:event.hint);
+    show('host-answer',bonus?'Release the stick to hover at 45 m. Line up in the middle. Green predicts the opening at regular speed, so leave boost off.':handoff||run?.prior?EVENTS[2].hint:event.hint);
     const touch=document.body.classList.contains('touch');
     const mode=handoff?'fly':leg.kind;
     show('event-controls',blocked||(win?'':mode==='drive'?
@@ -149,8 +157,13 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
       buttons.append(button(title,()=>{dialog.close();fn();},main?'start':''));
     };
     const start=(expert:boolean,prior=0)=>()=>actions.start(id,expert,prior);
+    const wheel=()=>detail(2,undefined,false,false,true);
     if(blocked){
       add('Return to delivery',actions.resumeCargo,true);
+    }else if(bonus){
+      if(win)add('Use Carousel pink',()=>{book.repaint(7);actions.paint(7);},true);
+      add((run?'Retry':'Fly the wheel')+' · '+STUNT.limit+' s',()=>actions.start('wheel',false,0),!win);
+      add('Back to Jun',()=>detail(2));
     }else if(handoff){
       add('Launch · '+(run.expert?event.legs[1].expert:event.legs[1].limit)+' s',start(run.expert,run.total),true);
       add(book.persisted?'Save for later':'Continue later this session',()=>{});
@@ -158,6 +171,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
       const next=[1,2,3].map(d=>(id+d)%4).find(j=>!book.won(j));
       if(next!==undefined)add('Meet '+HOSTS[next]+' →',()=>actions.travel(next),true);
       else add('See my stars →',actions.pause,true);
+      if(id===2)add('Bonus · Fly the wheel',wheel);
       const finish=ahead?6:id+1;
       add('Use '+ENAMELS[finish].name,()=>{book.repaint(finish);actions.paint(finish);});
       if(id===0&&!ahead)add('Rematch',start(run.expert));
@@ -175,6 +189,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
       const clock=(pro:boolean)=>event.legs.map(x=>pro?x.expert:x.limit).join(' + ')+' s';
       add(verbs[id]+' · '+clock(false),start(false),true);
       add('Pro · '+clock(true),start(true));
+      if(id===2)add('Bonus · Fly the wheel',wheel);
       add('All missions',actions.pause);
     }
     dialog.showModal();dialog.scrollTop=0;

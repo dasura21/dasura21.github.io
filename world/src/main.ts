@@ -6,7 +6,7 @@ import {targetLap} from './pace.ts';
 import {createCircuitBoard} from './circuit-board.ts';
 import {createCircuitScene} from './circuit-world.ts';
 import {EVENTS,ECHO,RELIGHT} from './courses.ts';
-import {Attempt,CircuitBook,seconds,type Signal,type Start} from './circuit.ts';
+import {Attempt,CircuitBook,seconds,type Route,type Signal,type Start} from './circuit.ts';
 import {Roadster} from './roadster.ts';
 import {driveSpawn,type CarPose} from './drive.ts';
 import {departure,StreetTrip} from './directions.ts';
@@ -746,15 +746,16 @@ async function start(){
     }else if(mode==='fly'){
       flight.recall(point);
       if(!setFlight(true)){clearAttempt();return;}
-      flight.manual=true;flightInput.yaw=Math.PI/2;flightInput.pitch=.115;
+      flight.manual=true;flightInput.yaw=attempt.bonus?0:Math.PI/2;
+      flightInput.pitch=attempt.bonus&&!attempt.index?-.23:.115;
     }else{
       if(riding()||flight.active)setFlight(false);
       controller.reset({...point,yaw:0,pitch:.19});nearest=undefined;
       updateControls();
     }
   }
-  function beginChallenge(id:number,expert:boolean,prior:number){
-    if(missions.busy||missions.carrying&&id>=2||!missions.select(null))return;
+  function beginChallenge(id:Route,expert:boolean,prior:number){
+    if(missions.busy||missions.carrying&&(id==='wheel'||id>=2)||!missions.select(null))return;
     trip=undefined;clearAttempt();clearReward();passport.stop();trial.stop();surveying=false;
     attempt=new Attempt(id,expert,prior);
     const echo=attempt.leg.kind==='echo';
@@ -783,7 +784,7 @@ async function start(){
       if(event.reset)stage(event.reset);
       audio.cue('land');return;
     }
-    const fresh=a.state==='won'&&!book.won(a.id);
+    const fresh=a.state==='won'&&(a.bonus?!book.wheelBest:!book.won(a.id));
     const best=book.store(a);
     if(a.state==='lost'){
       if(a.leg.kind==='drive')stage(a.checkpoint());
@@ -1033,7 +1034,7 @@ async function start(){
       const a=attempt,mode=a.leg.kind,echo=mode==='echo';
       const p=car.active?car.position:flight.active?flight.position:controller.position;
       const suffix=a.stage?' · '+a.stage:'';
-      label('job-category',HOSTS[a.id]+suffix+' · '+(a.expert?'Pro ':'')+(echo?'Round ':'Gate ')+(a.index+1)+'/'+a.count);
+      label('job-category',(a.bonus?'Pier 47':HOSTS[a.id])+suffix+' · '+(a.expert?'Pro ':'')+(echo?'Round ':'Gate ')+(a.index+1)+'/'+a.count);
       const ready=a.misses?(flight.active?touch?'Fly':'W':touch?'Tap Go':'W'):'Ready';
       label('job-title',seconds(a.remaining)+(a.state==='armed'?' · '+ready:''));
       const alert=a.id===3&&car.active?crossingAlert(p,-car.drive.velocity.z,world.traffic):undefined;
@@ -1215,7 +1216,7 @@ async function start(){
       $('lift-up').classList.toggle('held',controls.climb===1);
       flight.update(camera,dt,controls,flightInput.yaw,flightInput.pitch,{
         target:missions.assist(flight.position,flight.level),locked:missions.busy,
-        storm:atmosphere.blend,mass:missions.mass,crosswind:!!attempt?.wind||missions.job?.id==='garden',reduced:prefs.reduced
+        storm:attempt?.windExposure(atmosphere.blend)??atmosphere.blend,mass:missions.mass,crosswind:!!attempt?.wind||missions.job?.id==='garden',reduced:prefs.reduced
       });
       surveyAircraft.position.copy(flight.position);
       surveyAircraft.rotation.set(flight.attitude.x,flight.attitude.y,flight.attitude.z,'YXZ');
@@ -1286,7 +1287,7 @@ async function start(){
     const scored=attempt;
     if(attempt){
       const speed=car.active?car.drive.speed:flight.active?Math.hypot(flight.speed,flight.verticalSpeed):controller.speed;
-      respond(attempt.advance(eye,dt,speed,car.active?car.drive.impact:0,controller.grounded));
+      respond(attempt.advance(eye,dt,speed,car.active?car.drive.impact:0,controller.grounded,prefs.reduced?undefined:time));
       goal=attempt?.goal;
       if(attempt?.leg.kind==='echo'){
         // Keep all four pads in frame even on a narrow portrait display.
