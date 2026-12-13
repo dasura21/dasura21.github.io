@@ -462,13 +462,12 @@ async function start(){
   }
   function parkCar(keep=true){
     if(!car.active)return;
-    const destination=car.leave(withCrew(),keep);
-    if(trip){
-      if(!keep||!destination||trip.remaining>36)trip=undefined;
-      else{
-        const host=HOST_POINTS[trip.id];
-        destination.yaw=Math.atan2(destination.x-host.x,destination.z-host.z);
-      }
+    const host=keep&&trip&&(trip.parking||trip.remaining<=36)?HOST_POINTS[trip.id]:undefined;
+    const destination=car.leave(withCrew(),keep,host);
+    if(!destination||!host)trip=undefined;
+    else{
+      destination.yaw=Math.atan2(destination.x-host.x,destination.z-host.z);
+      if(trip)trip.parking=false;
     }
     controller.reset(destination);controller.setPassenger(false);
   }
@@ -537,7 +536,10 @@ async function start(){
     if(attempt){openBoard();return;}
     if(car.active){
       if(Math.abs(car.drive.speed)<.04){parkCar();announce('Parked · Drive to get back in',2100);}
-      else car.stopping=!car.stopping;
+      else{
+        car.stopping=!car.stopping;
+        if(trip)trip.parking=car.stopping&&trip.parkNow(car.drive,atmosphere.blend);
+      }
       updateControls();
     }else if(drive()){
       announce(document.body.classList.contains('touch')?'Steer left or right · Hold Go or Rev':'W to accelerate · A / D steer · Space brakes · R parks',3300);
@@ -833,7 +835,8 @@ async function start(){
     const at=car.active?car.position:flight.active?flight.position:riding()?camera.position:controller.position;
     const target=missions.target;
     const walk=flight.active?undefined:passport.target;
-    const goal=attempt?.goal??trip?.destination??(flight.active?flightGoal():target?.point??walk?.point);
+    const waypoint=trip&&(car.active?trip.destination:HOST_POINTS[trip.id]);
+    const goal=attempt?.goal??waypoint??(flight.active?flightGoal():target?.point??walk?.point);
     const canRoute=city&&!attempt&&!missions.job&&!missions.carrying&&!passport.target&&!trial.active&&!flight.active&&(!riding()||car.active);
     const driveThere=canRoute&&byRoad;
     $('travel-method').hidden=!canRoute;$('end-route').hidden=!trip;
@@ -1031,10 +1034,11 @@ async function start(){
       return;
     }
     if(trip){
-      const walk=!car.active;
+      const walk=!car.active,park=trip.parkNow(car.drive,atmosphere.blend);
+      const parkKey=document.body.classList.contains('touch')?'Tap Park to get out':'R to park';
       label('job-category','Meet '+HOSTS[trip.id]+(walk?'':' · '+Math.round(trip.remaining)+' m'));
-      label('job-title',walk?'On foot':car.stopping?'Stopping…':trip.arrived?'You’re here':trip.hint);
-      label('job-task',walk?'Walk to the host':trip.arrived?touch?'Tap Park to get out':'R to park':CITY_STOPS[trip.id].title);
+      label('job-title',walk?'On foot':car.stopping?'Stopping…':trip.arrived?'You’re here':park?'Brake for the pin':trip.hint);
+      label('job-task',walk?'Walk to the host':car.stopping?'Stay on course':park?parkKey:CITY_STOPS[trip.id].title);
       return;
     }
     if(car.active){

@@ -11,6 +11,11 @@ export const PARKED:DriveInput={steer:0,power:0,brake:false,boost:false};
 const damp=MathUtils.damp,clamp=MathUtils.clamp;
 export const CAR_RADIUS=.979;
 const length=1.31,girth=CAR_RADIUS;
+const gripFactor=(rain:number)=>1-.18*rain;
+const brakeForce=16.2;
+export function stoppingDistance(speed:number,rain:number){
+  return speed*speed/(2*brakeForce*gripFactor(rain));
+}
 function intersects(x:number,z:number,boxes:readonly CollisionBox[],radius:number){
   return boxes.some(({center:c,half:h})=>c[1]-h[1]<1.95&&c[1]+h[1]>.06&&Math.abs(x-c[0])<h[0]+radius&&Math.abs(z-c[2])<h[2]+radius);
 }
@@ -30,15 +35,15 @@ export function driveSpawn(p:XZ,boxes:readonly CollisionBox[],preferred=1):CarPo
     }
   }
 }
-export function stepOut(p:CarPose,boxes:readonly CollisionBox[]){
+export function stepOut(p:CarPose,boxes:readonly CollisionBox[],toward:XZ=p){
   const ok=(x:number,z:number)=>!(z<-9.48&&z>-50.54)&&!intersects(x,z,boxes,.53);
   const road=closestStreet(p);
-  const side=road.east?(p.z<road.axis?-1:1):(p.x<road.axis?-1:1);
+  const side=(road.east?toward.z:toward.x)<road.axis?-1:1;
   const face=(x:number,z:number)=>({x,z,yaw:Math.atan2(x-p.x,z-p.z),pitch:.092});
   const bridge=p.z<-9.48&&p.z>-50.54;
   if(!bridge){
-    // Walk out toward the nearest pavement, beyond the swept lane even
-    // if traffic happens to be stopped. Keep the car in the camera frame.
+    // A guided arrival starts on the host’s sidewalk. Otherwise use the
+    // nearest exit, with the car still in view.
     for(const s of [side,-side])for(let k=0;k<26;k++){
       const off=(road.half+1.43)*s,along=(k%2?-1:1)*Math.ceil(k/2)*.87;
       const x=road.east?p.x+along:road.axis+off,z=road.east?road.axis+off:p.z+along;
@@ -110,7 +115,7 @@ export class RoadsterDrive {
     const dt=DRIVE_TICK,prev=this.speed,v=Math.abs(prev);
     const pedal=clamp(input.power,-1,1),wheel=clamp(input.steer,-1,1);
     this.nextHit=Math.max(0,this.nextHit-dt);
-    const grip=1-.18*rain;
+    const grip=gripFactor(rain);
     const opposite=prev*pedal<0;
     if(pedal>=0||v>.24)this.shiftHold=0;
     else if(pedal<0)this.shiftHold+=dt;
@@ -128,7 +133,7 @@ export class RoadsterDrive {
     const turnIntent=Math.abs(wheel);
     const coast=2.25+v*v*.0029;
     if(this.braking){
-      const rate=(input.brake?16.2:12.3)*grip;
+      const rate=(input.brake?brakeForce:12.3)*grip;
       this.speed=Math.sign(prev)*Math.max(0,v-rate*dt);
     }else if(Math.abs(pedal)<.03){
       this.speed=Math.sign(prev)*Math.max(0,v-coast*dt);

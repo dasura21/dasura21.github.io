@@ -119,9 +119,9 @@ export class Roadster {
     return true;
   }
   recenter(input:PlayerInput){input.yaw=0;input.pitch=.248;}
-  leave(boxes:readonly CollisionBox[],park=true){
+  leave(boxes:readonly CollisionBox[],park=true,toward?:XZ){
     const m=this.drive;
-    const exit=stepOut(m,boxes);
+    const exit=stepOut(m,boxes,toward);
     this.active=false;this.stopping=false;
     m.speed=m.acceleration=m.lateral=m.steer=0;m.braking=true;
     if(park&&exit){

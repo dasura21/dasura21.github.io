@@ -116,3 +116,71 @@ test('The Pink Line clears Wacker in both Blender levels of detail and leaves a 
     }
   }
 });
+
+test('An upcoming turn stays on the HUD until the driver actually takes it, even when the next turn is opposite',()=>{
+  for(const id of [0,2,3]){
+    const origin={x:-6,z:18.5};
+    const dir=departure(origin,id),heading=dir*Math.PI/2;
+    const p={x:origin.x,z:18.5+dir*3.5,heading};
+    const trip=new StreetTrip(p,id);
+    const x=trip.goal.x;
+    trip.update({...p,x:x-11*dir});
+    const turn=trip.hint;
+    assert.match(turn,/(Right|Left) now/);
+    for(let i=-9;i<=3;i++) {
+      trip.update({...p,x:x+i*dir});
+      assert.equal(trip.hint,turn,'junction '+x+' with '+i+' m progress');
+    }
+    const zDir=Math.sign(trip.goal.z-18.5);
+    trip.update({x,z:18.5+5*zDir,heading:zDir<0?0:Math.PI});
+    assert.notEqual(trip.hint,turn);
+  }
+});
+
+test('The Park cue includes a full stop from boost even in rain',async()=>{
+  const {RoadsterDrive,PARKED}=await import('../src/drive.ts');
+  for(const rain of [0,1])for(const speed of [10,22,32,40]){
+    const m=new RoadsterDrive();
+    m.reset({x:-204,z:79.07,heading:-Math.PI/2});m.speed=speed;
+    const route=new StreetTrip(m,0);
+    assert.ok(!route.parkNow(m,rain));
+    let park=false;
+    for(let tick=0;tick<480&&Math.abs(m.speed)>.01;tick++){
+      if(route.parkNow(m,rain))park=true;
+      m.update(1/30,{...PARKED,power:park?0:1,brake:park},rain,[]);
+      route.update(m);
+    }
+    assert.ok(park&&route.remaining<16,'stop '+speed+' remaining '+route.remaining);
+  }
+});
+
+test('Either travel lane leads from the car door to each host with the parked Roadster solid',async()=>{
+  const {createMotor}=await import('../src/player.ts');
+  const {createGroundGuide}=await import('../src/wayfinding.ts');
+  const {Roadster}=await import('../src/roadster.ts');
+  const {loadModel}=await import('./load-model.ts');
+  const {Scene}=await import('three');
+  const world=build();
+  const car=new Roadster(new Scene(),await loadModel('roadster'));
+  for(const id of DROP_OFFS.keys()){
+    const h=HOST_POINTS[id],pin=DROP_OFFS[id];
+    world.update(0,0,new Vector3().copy(pin));
+    const boxes=world.colliders.concat(car.parked);
+    const guide=createGroundGuide(boxes),motor=await createMotor(boxes,true);
+    try{
+      for(const lane of [-1,1])for(const offset of [0,-13,13]){
+        const pose={x:pin.x+offset,z:pin.z+lane*2.93,heading:Math.PI*.5*lane};
+        car.call(pose,world.colliders,{} as never,pose);
+        const exit=car.leave(world.colliders,true,h);
+        assert.ok(exit);
+        motor.reset(exit);
+        for(let i=0;i<420&&motor.position.distanceTo(h)>3;i++){
+          const p=motor.position,target=guide(p,h);
+          const d=Math.hypot(target.x-p.x,target.z-p.z);
+          motor.update(1/60,(target.x-p.x)*4.6/d,(target.z-p.z)*4.6/d);
+        }
+        assert.ok(motor.position.distanceTo(h)<4.3,`Host ${id} lane ${lane} offset ${offset} stopped at ${motor.position.toArray()}`);
+      }
+    }finally{motor.dispose();}
+  }
+});

@@ -1,5 +1,5 @@
 import type {Point} from './missions.ts';
-import type {CarPose} from './drive.ts';
+import {stoppingDistance,type CarPose} from './drive.ts';
 import {AVENUES,DISTRICTS,NORTH,SOUTH,STREETS,bounded,closestStreet,type Street,type XZ} from './streets.ts';
 
 const row=[SOUTH[0],NORTH[1],NORTH[1],SOUTH[1]];
@@ -71,11 +71,17 @@ export function departure(p:XZ,id:number){
   return !b||b.x>a.x||b.z<a.z?1:-1;
 }
 
+function turnName(a:XZ,b:XZ,c:XZ){
+  return (b.x-a.x)*(c.z-b.z)-(b.z-a.z)*(c.x-b.x)>0?'↱ Right':'↰ Left';
+}
+
 export class StreetTrip{
   readonly id:number;
   path:Point[];
   remaining=0;
   hint='';
+  parking=false;
+  private maneuver='';
   constructor(p:CarPose,id:number){
     this.id=id;this.path=directions(p,id);
     this.update(p);
@@ -83,12 +89,25 @@ export class StreetTrip{
   get goal(){return this.path[1]??this.path[0];}
   get destination(){return DROP_OFFS[this.id];}
   get arrived(){return this.remaining<15;}
+  parkNow(p:CarPose&{speed:number},rain:number){
+    if(this.arrived)return true;
+    if(this.path.length>2||p.speed<=0)return false;
+    const d=stoppingDistance(p.speed,rain);
+    const dx=p.x+Math.sin(p.heading)*d-this.destination.x;
+    const dz=p.z-Math.cos(p.heading)*d-this.destination.z;
+    return Math.hypot(dx,dz)<14;
+  }
   update(p:CarPose,canReroute=true){
-    while(this.path.length>2&&gap(p,this.goal)<9.5)this.path.shift();
+    // Lead the world pin into the new block before the front wheels get
+    // there, but keep calling the turn until the nose points down it.
+    if(this.path.length>2&&gap(p,this.goal)<9.5){
+      this.maneuver=turnName(this.path[0],this.goal,this.path[2])+' now';
+      this.path.shift();
+    }
     const a=this.path[0],b=this.goal,dx=b.x-a.x,dz=b.z-a.z;
     const x=bounded(p.x,Math.min(a.x,b.x),Math.max(a.x,b.x)),z=bounded(p.z,Math.min(a.z,b.z),Math.max(a.z,b.z));
     if(canReroute&&Math.hypot(p.x-x,p.z-z)>12){
-      this.path=directions(p,this.id);
+      this.maneuver='';this.path=directions(p,this.id);
       this.update(p,false);
       return;
     }
@@ -97,10 +116,15 @@ export class StreetTrip{
     for(let i=2;i<this.path.length;i++)this.remaining+=gap(this.path[i-1],this.path[i]);
     if(this.arrived){this.hint='Park near the marker';return;}
     const back=dx*Math.sin(p.heading)-dz*Math.cos(p.heading);
+    if(this.maneuver){
+      const length=Math.hypot(dx,dz);
+      const along=((p.x-a.x)*dx+(p.z-a.z)*dz)/length;
+      if(back<.76*length&&along<8){this.hint=this.maneuver;return;}
+      this.maneuver='';
+    }
     if(back<-.48*Math.hypot(dx,dz)&&dist>11){this.hint='Turn around';return;}
     const c=this.path[2];
     if(!c){this.hint='Continue to the pin';return;}
-    const right=dx*(c.z-b.z)-dz*(c.x-b.x)>0;
-    this.hint=(right?'↱ Right':'↰ Left')+(dist<13?' now':' in '+Math.round(dist)+' m');
+    this.hint=turnName(a,b,c)+(dist<13?' now':' in '+Math.round(dist)+' m');
   }
 }
