@@ -1,4 +1,5 @@
 import type { Airspace } from './airspace.ts';
+import type {CityVehicle} from './city-traffic.ts';
 import type { RoadVehicle } from './traffic.ts';
 import type { Camera, Object3D, Vector3 } from 'three';
 
@@ -11,6 +12,7 @@ export interface WorldView {
   cameraObstacles: Object3D[];
   exhibits: Exhibit[];
   traffic: readonly RoadVehicle[];
+  cityTraffic: readonly CityVehicle[];
   prepareView: (camera: Camera) => void;
   refreshReflection: () => void;
   setLowQuality: (low: boolean) => void;

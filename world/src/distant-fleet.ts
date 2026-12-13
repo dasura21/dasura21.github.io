@@ -96,7 +96,7 @@ export function roadProfile(kind:Kind){
   return shape;
 }
 
-export function createDistantFleet(parent:THREE.Object3D,cars:RoadVehicle[],finishes:number[]){
+export function createDistantFleet(parent:THREE.Object3D,cars:readonly Pick<RoadVehicle,'kind'>[],finishes:number[]){
   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.49,metalness:.21});
   const shapes={semi:roadProfile('semi'),cybertruck:roadProfile('cybertruck'),cybercab:roadProfile('cybercab')};
   const capacity=Object.values(shapes).reduce((n,g)=>n+g.attributes.position.count,0);

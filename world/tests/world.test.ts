@@ -77,7 +77,8 @@ test('assembled world registers the road fleet’s colliders and keeps them sync
   const assets=Object.fromEntries(await Promise.all(names.map(async name=>[name,await loadModel(name)]))) as unknown as WorldAssets;
   const scene=new THREE.Scene(),world=createWorld(scene,assets);
   const road=world.colliders.filter(box=>box.dynamic);
-  assert.equal(road.length,42,'moving vehicles are not registered in the walkable world');
+  assert.equal(world.cityTraffic.length,30);
+  assert.equal(road.length,42+world.cityTraffic.length,'moving vehicles are not registered in the walkable world');
   const initial=road.map(box=>box.center[0]);
   for(let i=0;i<60;i++)world.update(i/60,1/60,new THREE.Vector3(0,0,4));
   assert.ok(road.some((box,i)=>box.center[0]!==initial[i]),'world left road collision boxes at spawn');

@@ -19,6 +19,7 @@ import { RAIL_PORTALS } from './rail-portals.ts';
 import type { CollisionBox, WorldView } from './contracts';
 import type { WorldAssets } from './assets.ts';
 import { CITY_TILE_WIDTH, createEndlessDistrict } from './endless.ts';
+import {createCityTraffic} from './city-traffic.ts';
 import { createTraffic } from './traffic.ts';
 import { createTransit } from './transit.ts';
 import { createLaunchSite } from './launch.ts';
@@ -511,7 +512,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     airspace.district.capture(roofs!.group);
   }
   populateDistrict();
-  const traffic = assets ? createTraffic(scene,assets) : undefined;
+  const loopTraffic=assets?createCityTraffic():undefined;
+  const traffic = assets ? createTraffic(scene,assets,loopTraffic) : undefined;
   if(traffic){colliders.push(...traffic.displayColliders);cameraObstacles.push(...traffic.displayCameraObstacles);}
   // Validate delivery corridors against scene bounds, including non-colliding foliage.
   const deliveryObstacles:CollisionBox[]=[...colliders];
@@ -549,7 +551,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   const dayLeaves = new THREE.Color(0x526e46), stormLeaves = new THREE.Color(0x304d47);
   return {
     airspace,
-    get colliders(){return activeColliders;}, cameraObstacles,traffic:traffic?.vehicles??[],
+    get colliders(){return activeColliders;}, cameraObstacles,traffic:traffic?.vehicles??[],cityTraffic:loopTraffic?.cars??[],
     exhibits: [
       RESEARCH_EXHIBIT,
       { id: 'vision', title: 'David Sura', subtitle: '03 / LASALLE · ABOUT ME', body: 'I study mechanical engineering at UIC. I built this stretch of Chicago to explore a question I keep coming back to. What would it feel like to live alongside the machines I’m designing? You’ll find my drone at Chicago and my freight simulation at Jackson.', position: [0, 0, -5], link: '../portfolio.html#about', linkLabel: 'More about David' },

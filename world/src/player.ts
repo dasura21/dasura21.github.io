@@ -37,11 +37,15 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
   let activeBoxes: CollisionBox[] | undefined;
   let environmentColliders: Rapier.Collider[] = [];
   const treads:{box:CollisionBox;collider:Rapier.Collider}[]=[];
-  let dynamicColliders:{box:CollisionBox;collider:Rapier.Collider;translation:{x:number;y:number;z:number}}[]=[];
+  let dynamicColliders:{box:CollisionBox;collider:Rapier.Collider;half:{x:number;y:number;z:number};translation:{x:number;y:number;z:number}}[]=[];
   const syncDynamicColliders=()=>{
     let changed=false;
     for(const item of dynamicColliders){
       const [x,y,z]=item.box.center,t=item.translation;
+      const h=item.half,size=item.box.half;
+      if(Math.abs(h.x-size[0])>.002||Math.abs(h.z-size[2])>.002){
+        h.x=size[0];h.z=size[2];item.collider.setHalfExtents(h);changed=true;
+      }
       if(t.x===x&&t.y===y&&t.z===z)continue;
       t.x=x;t.y=y;t.z=z;item.collider.setTranslation(t);changed=true;
     }
@@ -56,7 +60,7 @@ export async function createMotor(colliders: CollisionBox[], smoothMovement = fa
     environmentColliders=boxes.map(box=>{
       const collider=world.createCollider(RAPIER.ColliderDesc.cuboid(...box.half).setTranslation(...box.center));
       if(box.tread)treads.push({box,collider});
-      if(box.dynamic)dynamicColliders.push({box,collider,translation:{x:box.center[0],y:box.center[1],z:box.center[2]}});
+      if(box.dynamic)dynamicColliders.push({box,collider,half:{x:box.half[0],y:box.half[1],z:box.half[2]},translation:{x:box.center[0],y:box.center[1],z:box.center[2]}});
       return collider;
     });
     activeBoxes = boxes;

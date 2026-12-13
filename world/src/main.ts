@@ -1160,7 +1160,7 @@ async function start(){
       phase:controller.phase,grounded:controller.grounded,mode:car.active?'drive':cab.active?'cab':harbor.active?'harbor':flight.active?'drone':rail.active?'train':cruise.active?'taxi':'walk',
       scrub:car.active?Math.min(.62,Math.abs(car.drive.slip)*3.4+car.drive.impact*.032):0,
       thrust:car.active?Math.abs(car.drive.speed)/40:cab.active?cab.speed/7:flight.active?(flight.speed+Math.abs(flight.verticalSpeed)*1.5)*.042:0,
-      traffic:world.traffic,storm:atmosphere.blend,transmitting:missions.busy&&flight.active});
+      traffic:world.traffic,cityTraffic:world.cityTraffic,storm:atmosphere.blend,transmitting:missions.busy&&flight.active});
     pacer(missions.racing&&!riding()&&!flight.active);
     paintRace(camera,flight.active,time,prefs.reduced);
     const takeoff=missions.job?.id==='steps'&&!flight.active&&!riding()&&controller.grounded

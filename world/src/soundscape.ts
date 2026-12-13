@@ -2,6 +2,7 @@ import {Vector3, type PerspectiveCamera, MathUtils} from 'three';
 import {RAIL_LINES,sampleRail} from './transit.ts';
 import {taxiPosition} from './river-taxis.ts';
 import {launchPose,LAUNCH_SITE} from './launch.ts';
+import type {CityVehicle} from './city-traffic.ts';
 import type {RoadVehicle} from './traffic.ts';
 import type {Point} from './missions.ts';
 
@@ -17,6 +18,7 @@ export interface ListeningFrame {
   thrust:number;
   scrub?:number;
   traffic:readonly RoadVehicle[];
+  cityTraffic?:readonly CityVehicle[];
   storm:number;
   transmitting:boolean;
 }
@@ -217,6 +219,14 @@ export class Soundscape {
       const s=spatialMix(this.sourcePosition,this.right,this.heading,v.velocity??0,v.kind==='semi'?16:11);
       const intensity=s.level*clamp((v.velocity??0)*.2,.08,1.35);
       if(intensity>road){road=intensity;pan=s.pan;pitch=(v.kind==='semi'?68:123)*s.doppler;}
+    }
+    if(f.cityTraffic)for(const v of f.cityTraffic){
+      if(Math.abs(v.x-pos.x)>70||Math.abs(v.z-pos.z)>70)continue;
+      this.heading.set(Math.cos(v.angle),0,Math.sin(v.angle));
+      this.sourcePosition.set(v.x,1,v.z).sub(pos);
+      const s=spatialMix(this.sourcePosition,this.right,this.heading,v.velocity,11);
+      const intensity=s.level*clamp(v.velocity*.18,.08,1.35);
+      if(intensity>road){road=intensity;pan=s.pan;pitch=123*s.doppler;}
     }
     const cab=mode==='cab',car=mode==='drive';
     const speed=clamp(f.thrust,0,1);

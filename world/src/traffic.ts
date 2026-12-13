@@ -1,4 +1,5 @@
 import {createDistantFleet,HUBS} from './distant-fleet.ts';
+import type {CityTraffic,CityVehicle} from './city-traffic.ts';
 import {streetFinish} from './finish.ts';
 import * as THREE from 'three';
 import type { WorldAssets } from './assets.ts';
@@ -140,12 +141,14 @@ function createWheelBatch(source: THREE.Mesh, count: number) {
 }
 
 /** Parked exhibits share the same mesh batches as road traffic. Only their hinges move. */
-export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
+export function createTraffic(scene: THREE.Scene, assets: WorldAssets, city?:CityTraffic) {
   const vehicles = createTrafficState();
   const rain={value:0};
   const finishesInUse=new Set<THREE.MeshStandardMaterial>();
   const root = new THREE.Group(); root.name = 'Electric road traffic'; scene.add(root);
-  const actors=[...vehicles.map(vehicle=>({kind:vehicle.kind})),...VEHICLE_DISPLAYS.map(display=>({kind:display.kind}))];
+  const local=city?.cars??[];
+  const moving=[...vehicles,...local];
+  const actors=[...moving,...VEHICLE_DISPLAYS];
   const poses=actors.map(()=>new THREE.Matrix4());
   const batches: {mesh:THREE.InstancedMesh;local:THREE.Matrix4;indices:number[];body:boolean;wheels?:ReturnType<typeof createWheelBatch>;hinge?:{pivot:THREE.Vector3;side:number}}[]=[];
   for(const kind of ['cybercab','semi','cybertruck'] as const){
@@ -191,23 +194,23 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
     const bounds=new THREE.Box3().setFromObject(assets[kind as RoadVehicle['kind']]);
     return [kind,{center:bounds.getCenter(new THREE.Vector3()),half:bounds.getSize(new THREE.Vector3()).multiplyScalar(.5)}] as const;
   }));
-  const roadColliders:CollisionBox[]=vehicles.map(vehicle=>{
+  const roadColliders:CollisionBox[]=moving.map(vehicle=>{
     const b=roadBounds.get(vehicle.kind)!;
-    return {center:[vehicle.x+vehicle.direction*b.center.z,.025+b.center.y,vehicle.lane-vehicle.direction*b.center.x],half:[b.half.z+.06,b.half.y+.025,b.half.x+.06],dynamic:true};
+    return {center:[vehicle.x,.025+b.center.y,0],half:[b.half.z+.06,b.half.y+.025,b.half.x+.06],dynamic:true};
   });
   const roadCameraObstacles=roadColliders.map((box,index)=>{
     const proxy=new THREE.Mesh(proxyGeometry,proxyMaterial);proxy.name=`Road vehicle collision ${index}`;
     proxy.scale.set(box.half[0]*2,box.half[1]*2,box.half[2]*2);root.add(proxy);return proxy;
   });
   // Contact shadows and lamps stay in their original batches across both levels of detail.
-  const count=vehicles.length;
+  const count=moving.length;
   const lights=cluster(root,'Wacker Drive light and shade',{
     shadow:11*(count+VEHICLE_DISPLAYS.length),light:count*4,glow:count*8
   },true);
   const finishes=[0xffffff,0x947061,0xffffff,0x5c748a,0xc6b5a9,0xfcfaec];
   let storm=0,detail=FLEET_DETAIL_RADIUS;
   // Wheel patches keep the vehicle grounded even outside the shadow cascade.
-  const distant=createDistantFleet(root,vehicles,finishes);
+  const distant=createDistantFleet(root,moving,finishes);
   function contact(kind:RoadVehicle['kind'],x:number,z:number,direction:number){
     for(const axle of HUBS[kind]){
       const w=kind==='semi'?(axle<0?1.19:1.12):kind==='cybercab'?.96:.90;
@@ -248,6 +251,34 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
       if(detailed&&storm>.025)glow(0xff381a,back-d*1.19,.09,l,4.4,.65,storm*hot*.65);
     }
   }
+  // Work in the exported +Z-forward frame, so contact patches, turn
+  // indicators and rear lamps stay on the car throughout a curved turn.
+  const lightLocal=(v:CityVehicle,base:THREE.Matrix4,time:number,detailed:boolean)=>{
+    const b=roadBounds.get(v.kind)!;
+    const front=b.center.z+b.half.z,tail=b.center.z-b.half.z;
+    const high=v.kind==='cybercab'?.755:1.03;
+    lights.add('shadow',0xffffff,0,.002,0,3.64,1,v.length*1.42,0,0,0,base,.94);
+    if(detailed){
+      for(const axle of HUBS[v.kind])for(const side of [-1,1])
+        lights.add('shadow',0xffffff,side*.88,.006,axle,.73,1,.981,0,0,0,base,.95);
+    }else{
+      lights.add('light',0xd6fdff,0,high,front,1.52,.091,.12,0,0,0,base);
+      lights.add('light',0xff2c16,0,high,tail,1.64,.099,.12,0,0,0,base);
+    }
+    const turn=v.bend<15&&time%1<.48;
+    if(turn){
+      for(const end of [front,tail]){
+        lights.add('light',0xff9927,-.817*v.signal,high,end,.187,.112,.201,0,0,0,base,1.63);
+        lights.glow(0xff8615,-.817*v.signal,high,end,1.9,1.45,.84,base);
+      }
+    }
+    if(storm<.05&&!v.braking)return;
+    for(const s of [-1,1]){
+      if(v.braking)lights.add('light',0xff2615,s*.608,high,tail-.017,.38,.053,.085,0,0,0,base,2);
+      lights.glow(0xff2915,s*.734,high,tail-.071,1.6,1.1,(v.braking?1.66:.37)*(.43+storm),base);
+      if(storm>.05)lights.glow(0xa4e5ff,s*.72,high,front+.076,2.85,1.48,storm*.62,base);
+    }
+  };
   const paint=new THREE.Color();
   const pose=new THREE.Object3D(),matrix=new THREE.Matrix4(),hingeMatrix=new THREE.Matrix4(),translation=new THREE.Matrix4();
   const opening=VEHICLE_DISPLAYS.map(()=>0);
@@ -255,7 +286,7 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
   const bounds=[...roadColliders,...displayColliders.slice(0,VEHICLE_DISPLAYS.length)];
   const visible=new Uint8Array(actors.length);
   const rect=new THREE.Box3();
-  const present=(focus=0,viewY=0,viewZ=18.5,defer=false)=>{
+  const present=(focus=0,viewY=0,viewZ=18.5,defer=false,time=0)=>{
     lights.clear();
     vehicles.forEach((vehicle,index)=>{
       const range=Math.hypot(vehicle.x-focus,viewY,vehicle.lane-viewZ);
@@ -267,6 +298,22 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
       box.center[0]=vehicle.x+vehicle.direction*b.center.z;box.center[2]=vehicle.lane-vehicle.direction*b.center.x;
       roadCameraObstacles[index].position.fromArray(box.center);roadCameraObstacles[index].updateMatrixWorld();
     });
+    for(let j=0;j<local.length;j++){
+      const index=vehicles.length+j,v=local[j],yaw=Math.PI/2-v.angle;
+      const c=Math.sin(yaw),s=Math.cos(yaw),b=roadBounds.get(v.kind)!;
+      const range=Math.hypot(v.x-focus,viewY,v.z-viewZ);
+      detailed[index]=Number(range<=detail*.86);
+      const matrix=poses[index].makeRotationY(yaw).setPosition(v.x,.003,v.z);
+      distant.set(index,matrix,!detailed[index]&&range<312);
+      const box=roadColliders[index],proxy=roadCameraObstacles[index];
+      box.center[0]=v.x+c*b.center.z+s*b.center.x;box.center[1]=.003+b.center.y;
+      box.center[2]=v.z+s*b.center.z-c*b.center.x;
+      box.half[0]=Math.abs(c)*b.half.z+Math.abs(s)*b.half.x+.06;
+      box.half[2]=Math.abs(s)*b.half.z+Math.abs(c)*b.half.x+.06;
+      proxy.position.fromArray(box.center);proxy.scale.set(box.half[0]*2,box.half[1]*2,box.half[2]*2);
+      proxy.updateMatrixWorld();
+      if(range<235)lightLocal(v,matrix,time,!!detailed[index]);
+    }
     const radius=detail===FLEET_DETAIL_RADIUS?285:130;
     VEHICLE_DISPLAYS.forEach((display,index)=>{
       const inRange=Math.hypot(display.x-focus,viewY,display.z-viewZ)<=radius;
@@ -300,16 +347,16 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
     for(const batch of batches){
       let instanceIndex=0;
       for(const actorIndex of batch.indices){
-        const actor=vehicles[actorIndex];
+        const actor=moving[actorIndex];
         if(visible[actorIndex]<(batch.body?1:2))continue;
         if(batch.body){
           const tint=actor?finishes[actorIndex%finishes.length]:0xffffff;
           batch.mesh.setColorAt(instanceIndex,paint.set(tint));
         }
-        batch.wheels?.travel.setX(instanceIndex,vehicles[actorIndex]?.odometer??0);
+        batch.wheels?.travel.setX(instanceIndex,actor?.odometer??0);
         matrix.copy(batch.local);
-        if(batch.hinge&&actorIndex>=vehicles.length){
-          const displayIndex=actorIndex-vehicles.length,display=VEHICLE_DISPLAYS[displayIndex];
+        if(batch.hinge&&actorIndex>=count){
+          const displayIndex=actorIndex-count,display=VEHICLE_DISPLAYS[displayIndex];
           // Semi entry is rear-hinged; Cybertruck front doors hinge at the A-pillar.
           const angle=opening[displayIndex]*batch.hinge.side*(display.kind==='semi'?1:-1);
           const p=batch.hinge.pivot;
@@ -333,14 +380,15 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets) {
       detail=value?64:FLEET_DETAIL_RADIUS;
       for(const batch of batches)batch.mesh.castShadow=!value||batch.body;
     },
-    update(_time:number,dt:number,player:THREE.Vector3,focusX=player.x,viewY=0,viewZ=18.5,defer=false,roadster?:THREE.Vector3){
+    update(time:number,dt:number,player:THREE.Vector3,focusX=player.x,viewY=0,viewZ=18.5,defer=false,roadster?:THREE.Vector3){
       stepTraffic(vehicles,dt,player,focusX,roadster);
+      city?.update(dt,player,roadster);
       const delta=THREE.MathUtils.clamp(dt,0,.05);
       opening.forEach((angle,index)=>{
         const distance=Math.hypot(player.x-entryPoints[index].x,player.z-entryPoints[index].z);
         const target=distance<6?Math.PI*.35:0;
         opening[index]=THREE.MathUtils.damp(angle,target,3,delta);
-      });present(focusX,viewY,viewZ,defer);
+      });present(focusX,viewY,viewZ,defer,time);
     },
     dispose(){scene.remove(root);lights.dispose();distant.dispose();finishesInUse.forEach(m=>m.dispose());for(const batch of batches){batch.mesh.dispose();batch.wheels?.geometry.dispose();batch.wheels?.material.dispose();}proxyGeometry.dispose();proxyMaterial.dispose();},
   };
