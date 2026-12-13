@@ -1,3 +1,4 @@
+import {STREETS, DISTRICTS, districtName} from './streets.ts';
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
 import {AIRSPACE, type Airspace} from './airspace.ts';
 import { RAIL_LINES, sampleRail } from './transit.ts';
@@ -10,6 +11,7 @@ function circle(g:CanvasRenderingContext2D,x:number,z:number,r:number,color:stri
   g.fillStyle=color;g.beginPath();g.arc(x,z,r,0,TAU);g.fill();
 }
 export function location(p:Point){
+  if(p.z<-74||p.z>31||Math.abs(p.x-31)>206&&p.z>-51&&p.z<0)return districtName(p);
   if(p.z>11)return 'Wacker Drive';
   if(p.z<-10&&p.z>-50)return Math.abs(p.x-31)<7?'Wabash Bridge':'Chicago River';
   if(p.x< -98&&p.x> -158)return 'West Market';
@@ -28,7 +30,7 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
   const value=pin.querySelector('span')!;
   const arrow=pin.querySelector('svg')!;
   let last=-1;
-  return function draw(time:number,railTime:number,camera:PerspectiveCamera,p:Point,goal:Point|undefined,mode:'foot'|'air'|'rail',canAct=false){
+  return function draw(time:number,railTime:number,camera:PerspectiveCamera,p:Point,goal:Point|undefined,mode:'foot'|'air'|'rail'|'drive',canAct=false){
     const next=mode==='foot'&&goal?footRoute(p,goal):goal;
     // The last walkable cell is often beside a solid relay or crew member.
     // A final approach inside that seed radius is already on the right path.
@@ -56,7 +58,7 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
     }
     if(time-last<1/20)return;
     last=time;
-    const zoom=mode==='foot'?2.52:1.29;
+    const zoom=mode==='drive'?1.12:mode==='foot'?2.52:1.29;
     const range=160/zoom;
     g.setTransform(zoom,0,0,zoom,160-zoom*p.x,160-zoom*p.z);
     g.fillStyle='#101924e8';g.fillRect(p.x-range,p.z-range,2*range,2*range);
@@ -67,6 +69,15 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
     for(let i=bridgeX-132;i<=bridgeX+132;i+=132){
       g.fillStyle='#899197';g.fillRect(i-6,-50,12,40);
     }
+    for(const r of STREETS){
+      if(!Number.isFinite(r.lo))continue;
+      const w=r.half*2;
+      g.fillStyle=mode==='drive'?'#637482':'#273a45';
+      if(r.east)g.fillRect(r.lo-r.half,r.axis-r.half,r.hi-r.lo+w,w);
+      else g.fillRect(r.axis-r.half,r.lo,w,r.hi-r.lo);
+    }
+    if(mode==='drive')g.fillRect(p.x-range,10,2*range,17);
+    for(const site of DISTRICTS)circle(g,site.x,site.z,4,'#'+site.ink.toString(16).padStart(6,'0'));
     // Draw the same footprint limits the drone collides with. Highlight
     // structures at the pilot's current height and mute roofs below it.
     for(const layer of [airspace.fixed,airspace.district,airspace.skyline,airspace.harbor]){

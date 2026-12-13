@@ -75,7 +75,7 @@ export function createFrontages(scene:THREE.Scene){
   }
   const trim=0x253445,metal=0x9f865f,edge=0x141f26;
   // Curb cutouts at the central Pink Line portal leave the rail columns clear.
-  const central=[-55,-20,7,48],outer=[-48,-15,19,51];
+  const central=[-55,-20,7,52],outer=[-48,-15,12,53];
   let last=Infinity;
   function update(viewX:number,storm:number){
     material.color.setScalar(.86+.7*storm);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export interface WorldAssets {
+  roadster: THREE.Group;
   cybercab: THREE.Group;
   cybertruck: THREE.Group;
   semi: THREE.Group;
@@ -60,7 +61,7 @@ export async function loadModelAsset(name:keyof WorldAssets,loader=new GLTFLoade
 /** Same-origin, Blender-exported models. Instances share immutable mesh resources. */
 export async function loadWorldAssets(onProgress:(loaded:number,total:number)=>void):Promise<WorldAssets> {
   const loader=new GLTFLoader();
-  const names=['cybercab','cybertruck','semi','train','starship','tower','drone','architecture','character','nature'] as const;
+  const names=['roadster','cybercab','cybertruck','semi','train','starship','tower','drone','architecture','character','nature'] as const;
   let loaded=0;
   const entries=await Promise.all(names.map(async name=>{
     const gltf=await loadModelAsset(name,loader);

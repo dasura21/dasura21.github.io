@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export type PlantKind='Elm'|'Maple'|'Shrub';
 export interface PlantSpec {x:number;z:number;scale:number;kind:PlantKind;y?:number}
-const CAPACITY=160;
+const CAPACITY=190;
 
 /** A fixed shared mesh pool: detailed branch/leaf geometry nearby, sparse crowns farther out. */
 export function createNature(scene:THREE.Scene,template:THREE.Group){

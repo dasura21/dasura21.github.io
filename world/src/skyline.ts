@@ -1,10 +1,11 @@
+import {developed} from './streets.ts';
 import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 
 // Distant city blocks frame the view from the drone. One instanced mesh covers
 // both banks. Only the columns outside the view recycle as the player travels.
 export function createOuterSkyline(parent:THREE.Object3D,setBounds?:(blocks:THREE.InstancedMesh)=>void){
-  const columns=27,rows=10,spacing=52;
+  const columns=31,rows=16,spacing=52;
   const material=new THREE.MeshStandardMaterial({color:0x889098,roughness:.67});
   const storm={value:0};
   material.onBeforeCompile=shader=>{
@@ -66,9 +67,10 @@ export function createOuterSkyline(parent:THREE.Object3D,setBounds?:(blocks:THRE
     if(last===cell)return;
     last=cell;blocks.count=0;
     for(let i=0;i<columns;i++)for(let row=0;row<rows;row++){
-      const col=cell+i-13,n=sample(col,row+1),k=sample(col+3,row+12);
-      const depth=row%5,centre=col*spacing+(k-.5)*3.4,z=row<5?92+depth*55:-240-depth*55;
+      const col=cell+i-15,n=sample(col,row+1),k=sample(col+3,row+12);
+      const depth=row%8,centre=col*spacing+(k-.5)*3.4,z=row<8?92+depth*55:-240-depth*55;
       const w=18+21*k,d=19+18*n;
+      if(developed(centre,z,w/2,d/2))continue;
       // A second row of taller buildings softens the transition to the
       // distant silhouettes when a pilot climbs above the central district.
       const h=depth===0?12+60*n*n:26+72*k+78*n*n+(depth>2?14:0);

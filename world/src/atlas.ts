@@ -1,3 +1,4 @@
+import {STREETS,DISTRICTS,HOSTS,bounded} from './streets.ts';
 import {RAIL_LINES,sampleRail} from './transit.ts';
 import {Vector3} from 'three';
 import {STREET_TREES} from './riverwalk.ts';
@@ -99,4 +100,53 @@ export function drawAtlas(canvas:HTMLCanvasElement,at:Point,railTime:number,goal
     g.strokeStyle='#092334';g.lineWidth=3;g.stroke();
     g.strokeStyle='#87fff3';g.lineWidth=1.75;g.stroke();
   }
+}
+
+/** A schematic view of the outer streets, with a separate river detail sheet
+ * so the seven close stops needn't compete with district labels. */
+export function drawCity(canvas:HTMLCanvasElement,p:Point,goal?:Point){
+  const g=canvas.getContext('2d');if(!g)return;
+  const w=canvas.width,h=canvas.height;
+  const u=(x:number)=>(x+448)/958*w,v=(z:number)=>(z+404)/752*h;
+  const rect=(x:number,z:number,dx:number,dz:number,color:string)=>{
+    g.fillStyle=color;g.fillRect(u(x),v(z),dx*w/958,dz*h/752);
+  };
+  g.fillStyle='#111e29';g.fillRect(0,0,w,h);
+  for(let i=-12;i<14;i++)for(let j=-9;j<=7;j++){
+    const x=i*38,z=j*48;
+    rect(x,z,34,43,(i+j)%3?'#1b303e':'#1e3540');rect(x+3,z+4,18,16,'#273e47');
+  }
+  for(const {x,z} of DISTRICTS)rect(x-56,z-38,112,76,'#27524c');
+  rect(-460,-64,980,65,'#52646d');rect(-460,-50,980,40,'#157694');
+  for(const {east,axis,lo,hi,half} of STREETS){
+    const thick=2*half,from=Number.isFinite(lo)?lo:-465,to=Number.isFinite(hi)?hi:520;
+    if(east)rect(from-half,axis-half,to-from+thick,thick,'#63808a');
+    else rect(axis-half,from,thick,to-from,'#63808a');
+  }
+  for(const x of [-101,31,163])rect(x-4,-54,8,53,'#9fb3b6');
+  const dot=(x:number,z:number,r:number,color:string)=>{
+    g.fillStyle=color;g.beginPath();g.arc(u(x),v(z),r,0,Math.PI*2);g.fill();
+  };
+  g.textAlign='center';g.textBaseline='middle';
+  g.fillStyle='#c6e9f1';g.font='bold 23px Inter, sans-serif';
+  g.fillText('N ↑',u(-413),v(-365));
+  g.fillText('C H I C A G O    R I V E R',u(-115),v(-30));
+  for(const [i,{x,z,ink}] of DISTRICTS.entries()){
+    const color='#'+ink.toString(16).padStart(6,'0');
+    const dir=i===0?-1:1;
+    const tx=u(x)+dir*76;
+    g.lineWidth=3;g.strokeStyle=color;
+    g.beginPath();g.moveTo(u(x),v(z));g.lineTo(tx,v(z));g.stroke();
+    dot(x,z,29,'#0b1721');dot(x,z,24,color);
+    g.font='bold 28px Space, sans-serif';g.fillStyle='#0c1a22';g.fillText(String(i+1),u(x),v(z)+1);
+    g.beginPath();g.roundRect(tx-54+(dir*25),v(z)-22,108,44,13);
+    g.fillStyle='#101824';g.fill();g.stroke();
+    g.fillStyle='#fff';g.fillText(HOSTS[i],tx+dir*25,v(z)+1);
+  }
+  if(goal){
+    const x=bounded(goal.x,-430,490),z=bounded(goal.z,-382,322);
+    dot(x,z,14,'#101725');dot(x,z,10,'#ffce6d');
+  }
+  const x=bounded(p.x,-430,490),z=bounded(p.z,-382,322);
+  dot(x,z,20,'#101824');dot(x,z,14,'#f0fbff');dot(x,z,8,'#068dbd');
 }

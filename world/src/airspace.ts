@@ -6,7 +6,7 @@ import type {PlantSpec} from './nature.ts';
 
 // The far banks, roofs and antennas are reachable. East and west the same
 // streaming districts are used as on foot, with a bound on replay coordinates.
-export const AIRSPACE={west:-4096,east:4096,north:-262,south:177,min:2.9,max:205} as const;
+export const AIRSPACE={west:-4096,east:4096,north:-405,south:345,min:2.9,max:205} as const;
 export const canLaunch=(x:number)=>Number.isFinite(x)&&x>=AIRSPACE.west&&x<=AIRSPACE.east;
 export const SURVEY_LEVELS=[36,58,82] as const;
 export const TRAY_REACH=10.55;

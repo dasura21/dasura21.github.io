@@ -17,10 +17,10 @@
   <meta property="og:image:alt" content="An illustration of David on the Chicago Riverwalk beneath a delivery drone and an elevated train at golden hour.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23172527'/%3E%3Cpath d='M20 15h12c24 0 24 34 0 34H20z' fill='none' stroke='%23e6bc78' stroke-width='5'/%3E%3C/svg%3E">
-  <script type="module" crossorigin src="./assets/world-DjEpqykF.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/assets-D2PAjYt_.js">
+  <script type="module" crossorigin src="./assets/world-Bf3pgPBN.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/assets-By1cs9zl.js">
   <link rel="stylesheet" crossorigin href="./assets/assets-Cj-PqkTw.css">
-  <link rel="stylesheet" crossorigin href="./assets/world-D8lP8URJ.css">
+  <link rel="stylesheet" crossorigin href="./assets/world-6KtRXDwB.css">
 </head>
 <body>
   <canvas id="world" aria-label="Walkable Chicago Riverwalk in 2047. Use the controls below or open the field guide." tabindex="0"></canvas>
@@ -71,7 +71,7 @@
     </div>
     <div id="waypoint" hidden aria-hidden="true"><svg viewBox="0 0 32 36"><path d="M16 1 31 16 16 34 1 16Z"/><path d="M10 17l6-6 6 6"/></svg><span></span><b><kbd>Space</kbd> Jump forward</b></div>
     <div id="interaction" hidden><span id="interaction-name"></span><button id="interact"><span>Explore</span> <kbd>E</kbd></button><button id="stand-play" hidden>Play video</button></div>
-    <button id="radar" aria-label="Open river map and travel" aria-haspopup="dialog" title="River map and travel (G)"><canvas id="map" width="320" height="320"></canvas><span id="map-north">N</span><span class="map-label">Map ↗</span></button>
+    <button id="radar" aria-label="Open Chicago map and travel" aria-haspopup="dialog" title="Chicago map and travel (G)"><canvas id="map" width="320" height="320"></canvas><span id="map-north">N</span><span class="map-label">Map ↗</span></button>
     <div class="desktop-hint"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span id="move-hint">Walk</span></span><span>Drag to look</span><span><kbd>Shift</kbd> <span id="run-hint">Run</span></span><span id="jump-hint"><kbd>Space</kbd> Jump</span><span id="altitude-hint"><kbd>R</kbd> Preset height</span></div>
     <div id="flight-panel" class="glass" hidden>
       <div><strong id="flight-altitude">36 m</strong><span id="speed">0 km/h</span></div>
@@ -87,7 +87,15 @@
       <button id="rail-switch">Change line</button>
       <button id="rail-camera">Cab view</button>
     </div>
+    <div id="dashboard" class="glass" hidden>
+      <span class="car-brand">Tesla Roadster</span>
+      <div class="readout"><b id="drive-gear">D</b><strong id="drive-speed">0</strong> mph</div>
+      <div id="charge" aria-label="Boost charge"><i></i></div>
+      <button id="drive-view" title="Switch camera (E)">Hood view</button>
+    </div>
+    <div id="drive-help"><span><kbd>W</kbd> Accelerate</span><span><kbd>S</kbd> Reverse</span><span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Brake</span><span><kbd>Shift</kbd> Boost</span></div>
     <div class="utilities glass">
+      <button id="drive-toggle" title="Drive the Tesla Roadster (R)" aria-keyshortcuts="R" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M4 10q8-3 16 0M4 11q7 2 7 9m9-9q-7 2-7 9"/><circle cx="12" cy="11" r="1.5"/></svg><span>Drive</span></button>
       <button id="survey-toggle" title="Pilot the drone (F)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="5" r="3.6"/><circle cx="19" cy="5" r="3.6"/><circle cx="5" cy="19" r="3.6"/><circle cx="19" cy="19" r="3.6"/><path d="m5 5 14 14M5 19 19 5"/><rect x="9" y="8" width="6" height="8" rx="2"/></svg><span>Fly drone</span></button>
       <button id="rail-toggle" title="Ride the Loop (T)" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="16" rx="4"/><path d="M4 11h16M8 14h1m6 0h1m-7 4-4 4m10-4 4 4M12 3v8"/></svg><span>Ride train</span></button>
       <button id="boat-toggle" title="Water taxi (B)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m2 13 10-4 10 4-4 6H6zm3-2V5h14v6M9 5V2h6v3M2 22l5-1 5 1 5-1 5 1M12 9v10"/></svg><span>Water taxi</span></button>
@@ -95,6 +103,11 @@
       <button id="reset" title="Return to start" aria-label="Return to start"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
     </div>
     <div id="touch-controls"><div id="joystick" role="group" aria-label="Drag to walk"><div id="stick"></div></div><button id="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 19V3m-7 7 7-7 7 7M5 22h14"/></svg></button><button id="run" aria-pressed="false">Run</button>
+      <div id="pedals">
+        <button id="pedal-stop">Brake</button>
+        <button id="pedal-back" aria-label="Hold to reverse">Rev</button>
+        <button id="pedal-go" aria-label="Hold to accelerate">Go</button>
+      </div>
       <div id="thrust"><button id="climb" aria-label="Hold to climb" aria-keyshortcuts="Space PageUp"><svg viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M5 19l7-7 7 7"/></svg></button><button id="descend" aria-label="Hold to descend" aria-keyshortcuts="Q PageDown"><svg viewBox="0 0 24 24"><path d="m5 5 7 7 7-7M5 12l7 7 7-7"/></svg></button></div></div>
   </section>
   <div id="mode-status" class="mode-status" role="status" aria-live="polite"></div>
@@ -121,6 +134,7 @@
       <button id="settings-tab" role="tab" aria-selected="false" aria-controls="settings-page" tabindex="-1">Settings</button>
     </div>
     <section id="help-page" role="tabpanel" tabindex="0" aria-labelledby="help-tab">
+      <div class="drive-note"><strong>Tesla Roadster</strong> <span>Press R on foot to drive. Use W and S for forward and reverse, A and D to turn, Space to brake and Shift for boost. E switches camera.</span><span>Tap the steering wheel. Steer with your left thumb and hold Go or Rev with your right. Brake before tight turns.</span></div>
       <div class="guide-controls">
         <div>
           <h3>Explore</h3>
@@ -130,6 +144,7 @@
             <div><dt>Run</dt><dd><kbd>Shift</kbd><span>Tap Run</span></dd></div>
             <div><dt>Jump</dt><dd><kbd>Space</kbd><span>↑</span></dd></div>
             <div><dt>Talk or inspect</dt><dd><kbd>E</kbd><span>Tap action</span></dd></div>
+            <div><dt>Drive or park</dt><dd><kbd>R</kbd><span>Steering wheel</span></dd></div>
             <div><dt>Missions</dt><dd><kbd>M</kbd><span>Top left</span></dd></div>
           </dl>
         </div>
@@ -175,8 +190,12 @@
     </div>
   </dialog>
   <dialog id="atlas" aria-labelledby="atlas-title">
-    <button class="close" aria-label="Close river map">×</button><span class="eyebrow">Chicago · 2047</span>
-    <h2 id="atlas-title">River map</h2>
+    <button class="close" aria-label="Close map">×</button><span class="eyebrow">Chicago · 2047</span>
+    <h2 id="atlas-title">Chicago map</h2>
+    <div class="sheet-switch" role="group" aria-label="Map area">
+      <button id="city-view" aria-pressed="true">City streets</button>
+      <button id="river-view" aria-pressed="false">Riverwalk</button>
+    </div>
     <canvas id="river-map" width="1504" height="496" aria-label="Riverwalk landmarks and the three elevated rail lines"></canvas>
     <p id="map-info">Choose a stop to travel there.</p>
     <div id="stops"></div>

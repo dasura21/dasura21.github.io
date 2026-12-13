@@ -30,6 +30,8 @@ export class PlayerInput {
   private movement = { x: 0, forward: 0 };
   private run = false;
   private sensitivity = 1;
+  private readonly pedals=new Map<number,{button:HTMLElement;sign:number}>();
+  get looking(){return this.lookPointer!==null;}
   private movePointer: number | null = null;
   private lookPointer: number | null = null;
   private lastLook = { x: 0, y: 0 };
@@ -91,6 +93,41 @@ export class PlayerInput {
     if(button.hasPointerCapture(pointerId))button.releasePointerCapture(pointerId);
     for(const remaining of this.heightPointers.values())if(remaining.button===button)return;
     button.classList.remove('held');
+  }
+
+  /** Throttle stays independent of the steering thumb. Keyboard steering
+   * also keeps its full range while the accelerator is held. */
+  bindPedals(go:HTMLElement,reverse:HTMLElement,brake:HTMLElement){
+    const options={signal:this.abort.signal};
+    for(const [i,button] of [go,reverse,brake].entries()){
+      button.addEventListener('pointerdown',e=>{
+        if(!this.enabled||e.button!==0)return;
+        e.preventDefault();this.canvas.focus({preventScroll:true});
+        this.pedals.set(e.pointerId,{button,sign:[1,-1,0][i]});
+        button.setPointerCapture(e.pointerId);button.classList.add('held');
+      },options);
+      const done=(e:PointerEvent)=>this.liftPedal(e.pointerId);
+      for(const event of ['pointercancel','pointerup','lostpointercapture'] as const)button.addEventListener(event,done,options);
+      button.addEventListener('contextmenu',this.contextMenu,options);
+    }
+  }
+  private liftPedal(id:number){
+    const pedal=this.pedals.get(id);if(!pedal)return;
+    this.pedals.delete(id);
+    if(pedal.button.hasPointerCapture(id))pedal.button.releasePointerCapture(id);
+    for(const p of this.pedals.values())if(p.button===pedal.button)return;
+    pedal.button.classList.remove('held');
+  }
+  getDrive(){
+    const k=this.keys;
+    const arrow=(a:string,b:string)=>Number(k.has(a)||k.has(b));
+    const steer=this.movement.x+arrow('KeyD','ArrowRight')-arrow('KeyA','ArrowLeft');
+    let power=arrow('KeyW','ArrowUp')-arrow('KeyS','ArrowDown');
+    let brake=k.has('Space');
+    for(const p of this.pedals.values()){
+      if(!p.sign)brake=true;else power+=p.sign;
+    }
+    return {steer,power,brake,boost:this.run||k.has('ShiftLeft')||k.has('ShiftRight')};
   }
 
   private editingTarget(target: EventTarget | null) {
@@ -165,6 +202,7 @@ export class PlayerInput {
   clear = () => {
     this.onInterrupt?.();
     this.keys.clear();
+    for(const id of this.pedals.keys())this.liftPedal(id);
     for(const id of this.heightPointers.keys())this.releaseAltitude(id);
     this.movement = { x: 0, forward: 0 };
     this.run = false;

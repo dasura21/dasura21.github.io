@@ -1,3 +1,5 @@
+import {Roadster} from './roadster.ts';
+import type {CarPose} from './drive.ts';
 import {createPacer} from './runner-ghost.ts';
 import {START,splitText} from './relay.ts';
 import {createSkylineShow} from './skyline-show.ts';
@@ -27,7 +29,8 @@ import { createNavigation, location as districtName } from './navigation.ts';
 import { RiverTour, TAXI_ROUTES } from './river-taxis.ts';
 import { CabRide } from './cab.ts';
 import { RailRide } from './rail-ride.ts';
-import {drawAtlas, nearestStop, PLACES, type Place} from './atlas.ts';
+import {CITY_STOPS,DISTRICTS} from './streets.ts';
+import {drawAtlas,drawCity, nearestStop, PLACES, type Place} from './atlas.ts';
 import {HarborCamera} from './districts.ts';
 import {launchPose} from './launch.ts';
 import { createVideoPlayback } from './video-stand';
@@ -179,10 +182,12 @@ async function start(){
   const cruise=new RiverTour();
   const harbor=new HarborCamera();
   const cab=new CabRide(world.traffic);
-  const riding=()=>rail.active||cruise.active||harbor.active||cab.active;
+  const car=new Roadster(scene,assets.roadster);
+  const charge=$('charge').querySelector('i')!;
+  const riding=()=>car.active||rail.active||cruise.active||harbor.active||cab.active;
   const updateCrew=createCrew(scene,world,sightline);
   let district=world.colliders;
-  const withCrew=()=>district.concat(updateCrew.colliders);
+  const withCrew=()=>district.concat(updateCrew.colliders,car.parked);
   const showOrders=createDispatchScene(scene,missions,sightline);
   const skyShow=createSkylineShow(scene);
   const passport=new RiverPassport(world.exhibits,storage);
@@ -280,6 +285,7 @@ async function start(){
   $('sky-trial').addEventListener('click',()=>toggleTrial());
   $('canyon-trial').addEventListener('click',()=>toggleTrial('canyon'));
   const flightInput = new PlayerInput(canvas, $('joystick'), $('stick'));
+  flightInput.bindPedals($('pedal-go'),$('pedal-back'),$('pedal-stop'));
   flightInput.bindAltitude($('climb'),$('descend'));
   flightInput.setSensitivity(prefs.sensitivity);
   controller.setSensitivity(prefs.sensitivity);
@@ -291,8 +297,8 @@ async function start(){
     world.refreshReflection();
     if(ready&&playing&&paused()&&!document.hidden&&!contextLost&&!exhibitDialog.open){
       if(photoDialog.open){photo.refresh();return;}
-      const eye=flight.active?flight.position:riding()?camera.position:controller.position;
-      world.update(time,0,cab.active?cab.passenger:controller.position,railTime,eye,surveyAircraft.position);
+      const eye=car.active?car.position:flight.active?flight.position:riding()?camera.position:controller.position;
+      world.update(time,0,car.active?car.position:cab.active?cab.passenger:controller.position,railTime,eye,surveyAircraft.position,car.present?car.position:undefined);
       atmosphere.update(0,time,eye,audio.lightning);
       updateCrew(time,0,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
       drawWorld();
@@ -319,7 +325,7 @@ async function start(){
     const enabled=playing&&!paused();
     audio.setPaused(!enabled);
     controller.setEnabled(enabled&&!flight.active&&!riding());
-    flightInput.setEnabled(enabled&&flight.active);
+    flightInput.setEnabled(enabled&&(flight.active||car.active));
     if(!enabled||riding())clearRun();
   };
   let screening=false;
@@ -397,6 +403,11 @@ async function start(){
     world.refreshReflection();
     document.body.classList.toggle('flying',flight.active);
     document.body.classList.toggle('riding',riding());
+    document.body.classList.toggle('driving',car.active);
+    titleButton('drive-toggle',car.active?car.stopping?'Keep driving':'Park':'Drive');
+    pressed('drive-toggle',car.active);
+    $('dashboard').hidden=!car.active;
+    label('drive-view',car.hood?'Chase view':'Hood view');
     document.body.classList.toggle('rail-ride',rail.active);
     document.body.classList.toggle('boat-ride',cruise.active);
     document.body.classList.toggle('cab-ride',cab.active);
@@ -412,11 +423,11 @@ async function start(){
     pressed('boat-toggle',cruise.active);
     pressed('survey-toggle',flight.active);pressed('rail-toggle',rail.active);
     $('flight-panel').hidden=!flight.active;
-    $('rail-panel').hidden=!riding();
+    $('rail-panel').hidden=!riding()||car.active;
     $('interaction').hidden=true;
-    label('run',flight.active?'Boost':'Run');label('run-hint',flight.active?'Boost':'Run');
+    label('run',flight.active||car.active?'Boost':'Run');label('run-hint',flight.active?'Boost':'Run');
     label('move-hint',flight.active?'Fly':'Walk');
-    $('joystick').setAttribute('aria-label',flight.active?'Drag to fly':'Drag to walk');
+    $('joystick').setAttribute('aria-label',car.active?'Drag to steer':flight.active?'Drag to fly':'Drag to walk');
     if(cab.active)rideControls(cab.direction>0?'Eastbound':'Westbound','Switch cabs',cab.hood?'Chase view':'Hood view');
     else if(harbor.active)rideControls('Starship','Exit view',harbor.wide?'Follow view':'Wide view');
     else if(cruise.active)rideControls(cruise.index?'East basin':'West basin','Change basin',cruise.deck?'Chase view':'Deck view');
@@ -428,7 +439,13 @@ async function start(){
     controller.reset(cab.leave(withCrew()));
     controller.setPassenger(false);
   }
+  function parkCar(keep=true){
+    if(!car.active)return;
+    const destination=car.leave(withCrew(),keep);
+    controller.reset(destination);controller.setPassenger(false);
+  }
   function leaveRides(){
+    parkCar(false);
     leaveCab();
     harbor.leave(camera);rail.leave(camera);cruise.leave(camera);
   }
@@ -471,6 +488,33 @@ async function start(){
     }
     updateControls();
   }
+  function drive(pose?:CarPose){
+    leaveRides();flight.disconnect(camera);
+    missions.cancelRace();
+    if(!car.call(controller.position,withCrew(),flightInput,pose)){
+      updateControls();announce('No clear lane here. Try the next corner.');return false;
+    }
+    car.view(camera,flightInput,0,world.colliders,prefs.reduced);
+    controller.setPassenger(true);updateControls();
+    return true;
+  }
+  function toggleCar(){
+    if(!playing||paused())return;
+    if(car.active){
+      if(Math.abs(car.drive.speed)<.04){parkCar();announce('Parked · Drive to get back in',2100);}
+      else car.stopping=!car.stopping;
+      updateControls();
+    }else if(drive()){
+      announce(document.body.classList.contains('touch')?'Steer left or right · Hold Go or Rev':'W to accelerate · A / D steer · Space brakes · R parks',3300);
+    }
+  }
+  function carView(){
+    if(!car.active)return;
+    car.hood=!car.hood;car.recenter(flightInput);
+    label('drive-view',car.hood?'Chase view':'Hood view');focusGame();
+  }
+  $('drive-toggle').addEventListener('click',toggleCar);
+  $('drive-view').addEventListener('click',carView);
   const toggleRail=()=>toggleRide(rail);
   const toggleBoat=()=>toggleRide(cruise);
   const toggleCab=()=>toggleRide(cab);
@@ -622,33 +666,44 @@ async function start(){
     else if(place)announce(place.title+' · '+place.detail,1950);
     audio.cue('route');
   };
-  const openMap=()=>{
+  function showMap(city:boolean){
     if(guide.open)guide.close();
-    const at=flight.active?flight.position:riding()?camera.position:controller.position;
+    const at=car.active?car.position:flight.active?flight.position:riding()?camera.position:controller.position;
     const target=missions.target;
     const walk=flight.active?undefined:passport.target;
     const goal=flight.active?flightGoal():target?.point??walk?.point;
     const closest=walk?PLACES.find(place=>place.exhibit===walk.id):
       goal&&!flight.active&&missions.job?.kind==='foot'&&!missions.racing?nearestStop(goal):undefined;
-    drawAtlas($<HTMLCanvasElement>('river-map'),at,railTime,goal,closest);
+    const sheet=$<HTMLCanvasElement>('river-map');
+    sheet.height=city?684:496;
+    sheet.setAttribute('aria-label',city?'Street grid and four challenge districts':'Riverwalk landmarks and the three elevated rail lines');
+    atlas.classList.toggle('city-sheet',city);
+    pressed('city-view',city);pressed('river-view',!city);
+    if(city)drawCity(sheet,at,goal);else drawAtlas(sheet,at,railTime,goal,closest);
     label('map-info',trial.active?'Travelling or opening the launch camera ends this flight trial.':
       missions.racing?'Travelling to a stop ends this race.':
+      city?'Meet a host at their district or switch to the Riverwalk for local stops.':
       walk?'Riverwalk passport · Open the exhibit at '+walk.name+' to earn a stamp.':
       closest?target!.task+' · Nearest stop · '+closest.title:
       flight.active?'Travel on foot. Your drone will wait here.':'Select a stop to travel instantly.');
     const list=$('stops');list.replaceChildren();
-    for(const [n,place] of PLACES.entries()){
+    for(const [n,place] of (city?CITY_STOPS:PLACES).entries()){
       const button=document.createElement('button');
       const stop=document.createElement('b'),description=document.createElement('span'),detail=document.createElement('small');
       stop.textContent=String(n+1);description.textContent=place.title;
+      if(city)button.style.setProperty('--district','#'+DISTRICTS[n].ink.toString(16).padStart(6,'0'));
       if(place===closest)button.className='closest';
       detail.textContent=(place===closest?walk?'Next · ':'Nearest · ':'')+place.detail;description.append(detail);
       button.append(stop,description);button.addEventListener('click',()=>arrive(place));
       list.append(button);
     }
     label('launch-view-label',harbor.active?'Exit launch camera':'Launch camera');
-    atlas.showModal();atlas.scrollTop=0;syncEnabled();
-  };
+    if(!atlas.open)atlas.showModal();
+    atlas.scrollTop=0;syncEnabled();
+  }
+  const openMap=()=>showMap(!passport.target);
+  $('city-view').addEventListener('click',()=>showMap(true));
+  $('river-view').addEventListener('click',()=>showMap(false));
   $('radar').addEventListener('click',openMap);
   $('show-map').addEventListener('click',openMap);
   $('launch-view').addEventListener('click',()=>{atlas.close();toggleHarbor();});
@@ -685,7 +740,9 @@ async function start(){
   // replace the objective or capture the action key.
   const crewVisit=()=>passport.target?undefined:missions.encounter(controller.position);
   const interact=()=>{
-    if(!playing||paused()||riding())return;
+    if(!playing||paused())return;
+    if(car.active){carView();return;}
+    if(riding())return;
     if(flight.active){
       const target=flightGoal();
       if(target)aimAt(target);
@@ -717,7 +774,7 @@ async function start(){
     }
     const keys:Record<string,()=>void>={
       Escape:openGuide,KeyG:openMap,KeyV:toggleHarbor,KeyM:openBoard,KeyP:photo.open,KeyF:toggleFlight,KeyT:toggleRail,KeyB:toggleBoat,KeyC:toggleCab,KeyX:()=>toggleTrial(),KeyZ:()=>toggleTrial('canyon'),KeyE:interact,
-      KeyR:()=>{if(riding())changeRoute();else changeHeight();}
+      KeyR:()=>{if(car.active||(!riding()&&!flight.active))toggleCar();else if(riding())changeRoute();else changeHeight();}
     };
     if(keys[event.code]){event.preventDefault();keys[event.code]();}
   });
@@ -735,7 +792,7 @@ async function start(){
   $('reset').addEventListener('click',()=>arrive());
   $('run').addEventListener('click',()=>{
     running=!running;
-    if(flight.active)flightInput.setRunning(running);else controller.setRunning(running);
+    if(flight.active||car.active)flightInput.setRunning(running);else controller.setRunning(running);
     pressed('run',running);focusGame();
   });
   $('jump').addEventListener('click',()=>{controller.jump();focusGame();});
@@ -762,6 +819,12 @@ async function start(){
   let nextNotice=0;
   const frameTimes:number[]=[];
   const showObjective=(goal:Point|undefined,push:boolean)=>{
+    if(car.active){
+      label('job-category','Missions · Roadster');
+      label('job-title',car.stopping?'Stopping…':'Free drive');
+      label('job-task',document.body.classList.contains('touch')?'Tap Park to get out':'R to park · E for camera');
+      return;
+    }
     if(trial.target){
       const {name,gates,radius}=trial.info;
       const height=trial.target.y;
@@ -835,13 +898,28 @@ async function start(){
     }
     const dt=Math.min(Math.max(raw,0),flight.active?.1:.075);
     time+=dt;railTime+=dt*rail.timeScale(railTime,prefs.reduced);
-    world.update(time,dt,cab.active?cab.passenger:controller.position,railTime,riding()?camera.position:flight.active?flight.position:controller.position,surveyAircraft.position);
+    const streetFocus=car.active?car.position:cab.active?cab.passenger:controller.position;
+    const focus=car.active?car.position:riding()?camera.position:flight.active?flight.position:controller.position;
+    world.update(time,dt,streetFocus,railTime,focus,surveyAircraft.position,car.present?car.position:undefined);
     if(!flight.active&&world.colliders!==district){
       district=world.colliders;
       controller.setColliders(withCrew());
     }
     let goal:Point|undefined;
-    if(cab.active){
+    if(car.active){
+      if(car.advance(dt,flightInput.getDrive(),atmosphere.blend,world.colliders)){
+        parkCar();updateControls();controller.update(0,time);
+        announce('Parked · Drive to get back in',1900);
+      }else{
+        car.view(camera,flightInput,dt,world.colliders,prefs.reduced);
+        const motor=car.drive;
+        label('drive-speed',String(Math.round(Math.abs(motor.speed)*2.23694)));
+        label('drive-gear',motor.speed<-.02?'R':motor.braking?'B':'D');
+        $('dashboard').classList.toggle('power',motor.boost);
+        charge.style.transform='scaleX('+motor.energy.toFixed(3)+')';
+        if(motor.impact>3.5)audio.cue('land');
+      }
+    }else if(cab.active){
       if(cab.update(camera,dt,prefs.reduced)){
         leaveCab();updateControls();controller.update(0,time);
         announce('Wacker Drive · Journey complete',2000);
@@ -923,8 +1001,9 @@ async function start(){
       if(missions.job?.kind==='foot')goal=missions.target?.point;
       else if(passport.target)goal=passport.target.point;
     }
-    const eye=flight.active?flight.position:riding()?camera.position:controller.position;
-    const fov=(camera.aspect<.8?61:55)+(prefs.reduced?0:rail.active?8:flight.active?flight.speed*.34:Math.max(0,controller.speed-1.7)*1.7);
+    const eye=car.active?car.position:flight.active?flight.position:riding()?camera.position:controller.position;
+    car.draw(atmosphere.blend,prefs.reduced);
+    const fov=car.active?(car.hood?68:camera.aspect<.8?63:55)+(prefs.reduced?0:Math.abs(car.drive.speed)*.25):(camera.aspect<.8?61:55)+(prefs.reduced?0:rail.active?8:flight.active?flight.speed*.34:Math.max(0,controller.speed-1.7)*1.7);
     // A constant angular margin keeps the nose in the frame even without
     // speed-based FOV effects on narrow phones or in reduced-motion mode.
     const next=Math.max(rail.minimumFov(camera.aspect),THREE.MathUtils.damp(camera.fov,fov,5.2,dt));
@@ -932,8 +1011,9 @@ async function start(){
     atmosphere.update(dt,time,eye,audio.lightning);world.setMood(atmosphere.blend);
     audio.setStorm(atmosphere.blend);audio.update(dt);
     audio.listen({time,railTime,camera,player:controller.position,speed:controller.speed,
-      phase:controller.phase,grounded:controller.grounded,mode:cab.active?'cab':harbor.active?'harbor':flight.active?'drone':rail.active?'train':cruise.active?'taxi':'walk',
-      thrust:cab.active?cab.speed/7:flight.active?(flight.speed+Math.abs(flight.verticalSpeed)*1.5)*.042:0,
+      phase:controller.phase,grounded:controller.grounded,mode:car.active?'drive':cab.active?'cab':harbor.active?'harbor':flight.active?'drone':rail.active?'train':cruise.active?'taxi':'walk',
+      scrub:car.active?Math.min(.62,Math.abs(car.drive.slip)*3.4+car.drive.impact*.032):0,
+      thrust:car.active?Math.abs(car.drive.speed)/40:cab.active?cab.speed/7:flight.active?(flight.speed+Math.abs(flight.verticalSpeed)*1.5)*.042:0,
       traffic:world.traffic,storm:atmosphere.blend,transmitting:missions.busy&&flight.active});
     pacer(missions.racing&&!riding()&&!flight.active);
     paintRace(camera,flight.active,time,prefs.reduced);
@@ -957,7 +1037,7 @@ async function start(){
     $('stand-play').hidden=nearest?.id!=='transit'||!!action;
     label('place-name',cab.active?'Wacker Drive':harbor.active?'Launch Harbor':cruise.active?'Water taxi':rail.active?rail.line.name:flight.active?'Chicago airspace':districtName(eye));
     showObjective(goal,!!takeoff?.push);
-    navigate(time,railTime,camera,eye,goal,flight.active?'air':rail.active?'rail':'foot',!!action||(atStamp&&nearest?.id===passport.target?.id));
+    navigate(time,railTime,camera,eye,goal,car.active?'drive':flight.active?'air':rail.active?'rail':'foot',!!action||(atStamp&&nearest?.id===passport.target?.id));
     if(time>nextNotice){
       const note=missions.nextMessage();
       if(note){announce(note,3200);nextNotice=time+3.3;}

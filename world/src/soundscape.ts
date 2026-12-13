@@ -13,8 +13,9 @@ export interface ListeningFrame {
   speed:number;
   phase:number;
   grounded:boolean;
-  mode:'walk'|'cab'|'taxi'|'train'|'drone'|'harbor';
+  mode:'drive'|'walk'|'cab'|'taxi'|'train'|'drone'|'harbor';
   thrust:number;
+  scrub?:number;
   traffic:readonly RoadVehicle[];
   storm:number;
   transmitting:boolean;
@@ -217,14 +218,18 @@ export class Soundscape {
       const intensity=s.level*clamp((v.velocity??0)*.2,.08,1.35);
       if(intensity>road){road=intensity;pan=s.pan;pitch=(v.kind==='semi'?68:123)*s.doppler;}
     }
-    const cab=mode==='cab';
+    const cab=mode==='cab',car=mode==='drive';
+    const speed=clamp(f.thrust,0,1);
+    if(car){
+      road=Math.max(road*.31,speed);pan*=.16;
+    }
     // Road noise swells with the rolling speed, including during a requested stop.
-    this.set(this.wheels,road*(.17+storm*.07),cab?500+352*f.thrust:845,pan);
-    this.set(this.turbine,cab?.009+.036*f.thrust:road*.034,cab?65+119*f.thrust:pitch*(1+.24*road),cab?0:pan);
-    this.set(this.wind,(.014+storm*.057+(ride?.12:air?.085+f.thrust*.08:0)),187+storm*133+f.thrust*90);
+    this.set(this.wheels,road*(.17+storm*.07)+(f.scrub??0)*.23,car?450+780*speed+920*(f.scrub??0):cab?500+352*f.thrust:845,pan);
+    this.set(this.turbine,car?.006+.047*speed:cab?.009+.036*f.thrust:road*.034,car?59+317*speed:cab?65+119*f.thrust:pitch*(1+.24*road),cab||car?0:pan);
+    this.set(this.wind,(.014+storm*.057+(ride?.12:car?speed*speed*.165:air?.085+f.thrust*.08:0)),187+storm*133+f.thrust*90);
     const power=clamp(f.thrust,0,1);
-    [93,101,201].forEach((hz,i)=>this.set(this.motors[i],air?(.019+.009*power)/(1+i*.47):0,
-      hz*(1+power*.79)+Math.sin(time*6+i)*1.68,(i-1)*.43));
+    [93,101,201].forEach((hz,i)=>this.set(this.motors[i],air?(.019+.009*power)/(1+i*.47):car?.009*speed/(1+i*.84):0,
+      (car?127*(i+1)*(1+speed*3.31):hz*(1+power*.79))+Math.sin(time*6+i)*1.68,(i-1)*.43));
     const launch=launchPose(time);
     const distance=Math.hypot(pos.x-LAUNCH_SITE.x,pos.z-LAUNCH_SITE.z,pos.y-launch.height);
     this.set(this.rocket,.35*launch.flame/(1+(distance/185)**2),83+15*swell);

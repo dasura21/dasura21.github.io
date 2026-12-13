@@ -585,3 +585,55 @@ body:not(.playing) #photo,.photographing :is(#key-art,#hud,#welcome,.topbar,.moo
   .passport-actions{gap:10px}
   .passport-actions button{min-height:36px;padding:5px;font-size:13px}
 }
+
+.sheet-switch{display:flex;gap:3px;padding:3px;background:#020b124d;border:var(--stroke);border-radius:12px;margin:0 0 14px}
+.sheet-switch button{flex:1;color:#c4d0d7;border-radius:9px;min-height:38px;font-size:14px}
+.sheet-switch button[aria-pressed=true]{color:var(--ink);background:var(--gold);font-weight:700}
+#atlas.city-sheet #river-map{width:100%;max-height:40dvh}
+#atlas.city-sheet #stops{grid-template-columns:repeat(2,minmax(0,1fr))}
+#atlas.city-sheet #stops b{background:var(--district,var(--gold))}
+@media (max-width:550px){.sheet-switch button{font-size:12px}#atlas.city-sheet #stops button{min-height:61px;padding:9px}}
+@media(max-height:480px){.sheet-switch{margin-bottom:4px}.sheet-switch button{min-height:30px}}
+
+/* Roadster. The accelerator and steering stick retain separate pointer
+   captures. The speedometer and camera switch share a narrow top corner. */
+.drive-note{color:#c8d8dd;font-size:13px;line-height:1.55;margin:0 0 16px}
+.drive-note strong{color:var(--gold);margin-right:6px}
+.touch .drive-note span:first-of-type,body:not(.touch) .drive-note span:last-of-type,
+#pedals,#drive-help,.driving :is(#jump,#boat-toggle,#rail-toggle),
+.flying #drive-toggle,.riding:not(.driving) #drive-toggle{display:none}
+#dashboard{position:absolute;top:calc(var(--top) + 62px);right:var(--right);border-radius:14px;display:grid;gap:7px;min-width:168px;padding:14px;pointer-events:auto}
+.car-brand,#drive-help{font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:650}
+.car-brand{color:var(--gold)}
+.readout{display:flex;gap:8px;align-items:center;font-size:12px;line-height:1;font-variant-numeric:tabular-nums}
+.readout strong{font:600 35px/.98 Space,sans-serif;letter-spacing:-.05em}
+.readout b{color:var(--ice);border:1px solid #85e6ed82;border-radius:5px;padding:4px;min-width:22px;text-align:center}
+#charge{margin:0 0 3px;height:4px;overflow:hidden;border-radius:3px;background:#6e97a95e}
+#charge i{display:block;height:100%;background:var(--ice);transform-origin:left}
+#dashboard.power #charge i{background:var(--gold)}
+#drive-view{min-height:34px;background:#fff1;padding:7px 12px;border-radius:9px;font-size:13px}
+.driving #objectives,.touch.driving #touch-controls{display:block}
+.driving #drive-toggle,.driving .utilities #drive-toggle{width:auto;gap:6px}
+.driving #drive-toggle span{position:static;clip-path:none;width:auto;height:auto}
+@media(min-width:1060px){
+  .driving:not(.touch) #drive-help{font-size:12px;text-transform:none;letter-spacing:0;display:flex;position:absolute;bottom:calc(var(--bottom) + 10px);left:50%;transform:translateX(-50%);gap:16px;text-shadow:0 2px 5px #00101b;white-space:nowrap}
+}
+@media(max-width:1350px){.desktop-hint{display:none}}
+.touch.driving #pedals{position:absolute;right:var(--right);bottom:var(--stick-bottom);display:grid;grid-template-columns:54px 64px;grid-template-rows:repeat(2,54px);gap:8px}
+#pedals button{border-radius:20px;background:#142433d6;border:1px solid #fffa;font:650 13px Space,sans-serif;touch-action:none;user-select:none;-webkit-touch-callout:none}
+#pedals #pedal-go{grid-area:1/2/3/3;background:#186358ea}
+#pedals #pedal-stop{background:#832933da}
+#pedals button.held,#pedals #pedal-go.held,#pedals #pedal-stop.held{background:var(--gold);color:var(--ink)}
+.touch.driving #run{bottom:calc(var(--stick-bottom) + 126px);right:var(--right);background:#071925ce;width:63px;height:47px;border-radius:18px}
+.touch.driving #run[aria-pressed=true]{background:var(--gold);color:var(--ink)}
+@media(max-width:660px),(max-height:560px){
+  #dashboard{top:calc(var(--top) + 51px);padding:9px;min-width:115px;gap:5px}
+  .readout strong{font-size:25px}.car-brand{font-size:9px}#drive-view{font-size:12px;padding:6px 7px}
+  .driving .utilities #drive-toggle{padding:0 12px}
+}
+@media(max-height:560px) and (orientation:landscape){
+  .touch.driving #pedals{bottom:calc(var(--bottom) + 6px);grid-template-rows:repeat(2,45px)}
+  .touch.driving #run{right:calc(var(--right) + 138px);bottom:calc(var(--bottom) + 7px);width:56px}
+  #dashboard{display:flex;align-items:center;min-width:0}.car-brand{display:none}
+  #dashboard #charge{position:absolute;bottom:2px;width:48%;height:3px}
+}

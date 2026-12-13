@@ -1,3 +1,4 @@
+import {createBoulevards} from './boulevards.ts';
 import {DetailView} from './detail-view.ts';
 import type {Sightline} from './sightline.ts';
 import {createMarina} from './marina.ts';
@@ -103,13 +104,11 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   box(asphalt, [0, -0.08, 18.5], [132, 0.14, 17]);
   box(pavement,[0,-.13,29],[132,.24,4]);
   box(stone, [0, 0.08, 10], [132, 0.16, 0.34]);
-  box(stone, [0, 0.08, 27], [132, 0.16, 0.45]);
+  box(stone, [-21.5,.08,27],[89,.16,.45]);
+  box(stone, [52.5,.08,27],[27,.16,.45]);
   for (let x = -64; x < 64; x += 8) box(white, [x, 0.009, 19], [3, 0.02, 0.12]);
   // Marked raised-table crossing at the bridge.
   for (let z = 12.7; z < 25.5; z += 1.5) box(white, [31, 0.015, z], [10, 0.022, 0.65]);
-  // Continuous street podiums provide visible north/south limits, never east/west walls.
-  box(stoneShade, [0, .075, 42], [132, .15, 22]); collider([0, 1, 42], [132, 2, 22]);
-  box(pavement, [0, .075, -85], [132, .15, 24]); collider([0, 3, -85], [132, 6, 24]);
   // River collision fills its actual area, split around the bridge corridor.
   collider([-21, 1, -30], [92, 5, 40], false);
   collider([53, 1, -30], [32, 5, 40], false);
@@ -309,7 +308,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   const towerSpecs: [number, number, number, number, number][] = [
     [49, -133, 23, 25, 92], [79, -114, 19, 19, 62],
     [104, -143, 24, 22, 120], [-109, -139, 19, 25, 86], [-133, -187, 21, 30, 110],
-    [131, -178, 23, 23, 80], [-5, -178, 24, 24, 125], [36, -200, 26, 28, 155],
+    [131, -193, 23, 23, 80], [-5, -192, 24, 24, 125], [52, -200, 22, 28, 155],
     [-76, -184, 30, 20, 145], [83, -208, 25, 25, 110], [187, -190, 27, 30, 104],
   ];
   towerSpecs.forEach(([x, z, w, d, h], i) => {
@@ -321,7 +320,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     box(dark, [x, h + 0.8, z], [w * 0.85, 1.6, d * 0.85]);
   });
   // South street facades, sheltering the pedestrian promenade.
-  for (const [x, w, h, material] of [[-50, 24, 35, stone], [-20, 22, 48, lightStone], [7, 24, 55, glass], [48, 29, 40, stone]] as const) {
+  for (const [x, w, h, material] of [[-50, 24, 35, stone], [-20, 22, 48, lightStone], [7, 24, 55, glass], [52, 21, 40, stone]] as const) {
     facade(x, 44, w, 25, h, material);
     collider([x, h / 2, 44], [w, h, 25]);
     if(!architecture){
@@ -467,6 +466,12 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   for(const post of BRIDGE_NODES)collider([post.x,.65,post.z],[.43,1.3,.43],false);
 
   const updateDestinations=createDestinations(scene,collider);
+  // These walls used to be inaccessible behind solid podiums.
+  for(const b of buildingSpecs)if(b.z<-74)collider([b.x,b.h/2,b.z],[b.w,b.h,b.d]);
+  collider([-47,69,-132],[31.15,138,27.15]);
+  for(const x of [-76,-94])collider([x,32,-83],[11.2,64,11.2]);
+  const city=createBoulevards(scene,collider,pavement,details);
+  plantSpecs.push(...city.plants);
   let economical=false,reduced=false;
   // Bake the static instance batches once.
   for (const { shape, material, matrices } of batches.values()) {
@@ -482,6 +487,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   for(const object of scene.children.slice(firstObject))airspace.fixed.capture(object);
   airspace.fixed.buildings(buildingSpecs,plantSpecs);
   airspace.fixed.box(11,2.7,-57,5.6,5.4,5.6);
+  airspace.fixed.buildings(city.towers,[]);
   const endless = createEndlessDistrict(scene, {stone:lightStone,shade:stoneShade,pavement,asphalt,glass,windows,steel,dark,leaves,trunk,warm,truss:rivet},Boolean(architecture),Boolean(nature));
   let stormBlend=0;
   const shopLights=createFrontages(scene);
@@ -498,7 +504,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     nature?.setPlants([...plantSpecs,...endless.plants]);
     if(!architecture)return;
     const buildings=[...buildingSpecs,...endless.buildings];
-    architecture.setBuildings(buildings);
+    architecture.setBuildings([...buildings,...city.towers]);
     roofs!.build(buildings,endless.centreTile*CITY_TILE_WIDTH);
     airspace.district.capture(roofs!.group);
   }
@@ -573,9 +579,10 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       asphalt.metalness = stormBlend * 0.3;
       leaves.color.copy(dayLeaves).lerp(stormLeaves, stormBlend);
     },
-    update(time, dt, player, railTime=time, view=player,pilot) {
+    update(time, dt, player, railTime=time, view=player,pilot,roadster) {
       shopLights(view.x,stormBlend);
       updateOuterSkyline(view.x,stormBlend);
+      city.update(view,time,stormBlend,economical,reduced);
       updateLandmarks(time,view.x,stormBlend,reduced);
       updateMarina(view,stormBlend,economical);
       updateRiverwalk(time,view.x,stormBlend,reduced,economical);
@@ -594,7 +601,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       nature?.setWind(time,stormBlend);
       nature?.update(view);
       deliveries.update(dt,player,pilot);
-      traffic?.update(time,dt,player,view.x,view.y,view.z,economical);transit?.update(railTime,dt,view);launch?.update(time,dt,view);
+      traffic?.update(time,dt,player,view.x,view.y,view.z,economical,roadster);transit?.update(railTime,dt,view);launch?.update(time,dt,view);
     },
   };
 }

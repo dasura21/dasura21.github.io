@@ -19,7 +19,7 @@ const c=new PerspectiveCamera(61,390/844,.12,600);
 test('a dive stops over harbor galleries, shop blades, the orrery and recycled roofs',()=>{
   const w=createWorld(new Scene(),assets);
   for(const [x,z,top] of [[238.6,-38.62,9.18],[239.4,-22.75,7.58],[206.33,-37.3,3.94],
-    [120.7,9.6,5.11],[161,-3.7,4.19],[14.04,29.47,10.67],[55.04,29.47,11.27],[7.04+19+132*5,29.97,10.67]]){
+    [120.7,9.6,5.11],[161,-3.7,4.19],[14.04,29.47,10.67],[59.04,29.47,11.27],[7.04+12+132*5,29.97,10.67]]){
     const f=new SurveyFlight(w.airspace);
     f.connect(c);f.position.set(x,36,z);
     w.update(66,.01,new Vector3(),0,f.position);
@@ -127,7 +127,7 @@ test('the drone cannot be trapped against the harbor deck or ceiling by a moving
 test('the 875 North Michigan taper and stepped terraces leave air over the setbacks',()=>{
   const world=createWorld(new Scene(),assets);
   const air=world.airspace;
-  for(const [x,z,top] of [[-32.5,-119.6,63],[25,-210,150]]){
+  for(const [x,z,top] of [[-32.5,-119.6,63],[43,-210,150]]){
     const f=new SurveyFlight(air);
     f.position.set(x,205,z);f.connect(c);
     for(let i=0;i<450;i++)f.update(c,1/30,{...still,climb:-1,run:true},0,.22);

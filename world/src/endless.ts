@@ -10,7 +10,7 @@ export const CITY_POOL_SIZE = 9;
 
 type V3 = [number, number, number];
 type Palette = Record<'stone'|'shade'|'pavement'|'asphalt'|'glass'|'windows'|'steel'|'dark'|'leaves'|'trunk'|'warm', THREE.Material>&{truss?:THREE.Material};
-type Part = { shape: 'box'|'cylinder'|'leaf'; material: THREE.Material; position: V3; scale: V3; pitch:number };
+type Part = { shape: 'box'|'cylinder'|'leaf'; material: THREE.Material; position: V3; scale: V3; pitch:number; curb?:boolean };
 
 /** Fixed-capacity east/west district. The bespoke tile at zero remains in world.ts. */
 export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, detailedArchitecture = false, detailedNature = false) {
@@ -43,9 +43,13 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
   add(palette.pavement,[0,-.13,-62],[132,.24,24]);
   add(palette.asphalt,[0,-.08,18.5],[132,.14,17]);
   add(palette.pavement,[0,-.13,29],[132,.24,4]);
-  add(palette.stone,[0,.08,10],[132,.16,.34]);
-  add(palette.stone,[0,.08,27],[132,.16,.45]);
-  // Solid, visible podiums close the cross-river axis; there are no east/west end walls.
+  for(const z of [10,27]){
+    const d=z===10?.34:.45;
+    add(palette.stone,[-21.5,.08,z],[89,.16,d]);
+    add(palette.stone,[52.5,.08,z],[27,.16,d]);
+    parts.push({material:palette.stone,position:[31,.08,z],scale:[16,.16,d],pitch:0,shape:'box',curb:true});
+  }
+  // Beyond the street grid, the original riverfront continues indefinitely.
   add(palette.shade,[0,.075,42],[132,.15,22]);collider([0,1,42],[132,2,22],true);
   add(palette.pavement,[0,.075,-85],[132,.15,24]);collider([0,3,-85],[132,6,24],true);
   for(let x=-64;x<=64;x+=8){
@@ -88,8 +92,8 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
   }
   // Frontage windows and skyline are instanced across the entire pool, not per building.
   const blocks: [number,number,number,number,number][] = [
-    [-48,44,28,24,39],[-15,46,29,28,61],[19,45,28,26,47],[51,46,25,28,77],
-    [-48,-87,28,26,64],[-16,-89,28,28,43],[18,-91,22,32,87],[51,-88,25,27,54],
+    [-48,44,28,24,39],[-15,46,29,28,61],[12,45,18,26,47],[53,46,20,28,77],
+    [-48,-87,28,26,64],[-16,-89,28,28,43],[12,-91,18,32,87],[53,-88,20,27,54],
   ];
   for(const [i,[x,z,w,d,h]] of blocks.entries()){
     const material=i%3===0?palette.stone:palette.glass;
@@ -180,24 +184,29 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
     centre=next;wayfinding.update(centre);colliders=[];buildings=[];plants=[];cameraObstacles.length=0;
     for(let slot=0;slot<CITY_POOL_SIZE;slot++){
       const tile=centre+slot-Math.floor(CITY_POOL_SIZE/2),offset=tile*CITY_TILE_WIDTH;
+      // The same parcel decision is applied to fallback art, instancing,
+      // Rapier and camera occluders. Do not leave invisible podium walls.
+      const inner=Math.abs(tile)<=3;
+      const skipped=([x,,z]:V3)=>tile===0||(inner&&(z<=-120||x===0&&(z===42||z===-85)));
       for(const batch of batches)batch.parts.forEach((part,i)=>{
         temp.position.set(part.position[0]+offset,part.position[1],parcelZ(tile,part.position[0],part.position[2]));
         temp.rotation.set(part.pitch,0,0);
-        temp.scale.set(...part.scale);if(tile===0)temp.scale.setScalar(0);
+        temp.scale.set(...part.scale);if(skipped(part.position)||(part.curb&&inner&&(part.position[2]===27||Math.abs(tile)>=2)))temp.scale.setScalar(0);
         temp.updateMatrix();batch.mesh.setMatrixAt(slot*batch.parts.length+i,temp.matrix);
       });
       proxySlots[slot].forEach((proxy,i)=>{
-        const box=cameraBoxes[i];proxy.position.set(box.center[0]+offset,box.center[1],parcelZ(tile,box.center[0],box.center[2]));proxy.visible=tile!==0;proxy.updateMatrixWorld(true);
-        if(tile!==0)cameraObstacles.push(proxy);
+        const box=cameraBoxes[i];proxy.position.set(box.center[0]+offset,box.center[1],parcelZ(tile,box.center[0],box.center[2]));proxy.visible=!skipped(box.center);proxy.updateMatrixWorld(true);
+        if(proxy.visible)cameraObstacles.push(proxy);
       });
       if(tile!==0)for(const plant of localPlants)plants.push({...plant,x:plant.x+offset});
       if(tile!==0)for(const building of localBuildings){
+        if(inner&&building.z<=-120)continue;
         // Leave a recess for Marina City's twin corncobs. Vary the occupied
         // heights deterministically so consecutive districts differ in profile.
         const phase=tile*4.831+building.x*1.769+building.z*.67;
         buildings.push({...building,x:building.x+offset,z:parcelZ(tile,building.x,building.z),h:building.h*(.96+.25*Math.cos(phase))});
       }
-      if(tile!==0)for(const box of localColliders)colliders.push({center:[box.center[0]+offset,box.center[1],parcelZ(tile,box.center[0],box.center[2])],half:box.half});
+      if(tile!==0)for(const box of localColliders)if(!skipped(box.center))colliders.push({center:[box.center[0]+offset,box.center[1],parcelZ(tile,box.center[0],box.center[2])],half:box.half});
     }
     for(const {mesh} of batches){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingBox();mesh.computeBoundingSphere();}
     root.updateMatrixWorld(true);return true;

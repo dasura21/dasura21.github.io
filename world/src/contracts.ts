@@ -16,6 +16,6 @@ export interface WorldView {
   setLowQuality: (low: boolean) => void;
   setReducedMotion: (reduced: boolean) => void;
   setMood: (storm: number) => void;
-  update: (time: number, dt: number, player: Vector3, railTime?:number, view?:Vector3, pilot?:Vector3) => void;
+  update: (time: number, dt: number, player: Vector3, railTime?:number, view?:Vector3, pilot?:Vector3,roadster?:Vector3) => void;
 }
 export const SPAWN: [number, number, number] = [0, 0, 4];

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 export type BuildingKind = 'Limestone'|'Brick'|'Glass'|'PortalPink'|'PortalRed';
 export interface BuildingSpec { x:number; z:number; w:number; d:number; h:number; kind:BuildingKind }
-const CAPACITY=144;
+const CAPACITY=210;
 
 
 /** Shared with prop placement and the stepped flight envelope. */
@@ -160,7 +160,9 @@ export function createArchitecture(scene:THREE.Scene,template:THREE.Group){
     cellX=nextX;cellZ=nextZ;dirty=false;
     for(const batch of batches)counts.set(batch,0);
     for(const building of buildings){
-      const far=Math.hypot(building.x-player.x,building.z-player.z)>nearDistance;
+      const distance=Math.hypot(building.x-player.x,building.z-player.z);
+      if(distance>Math.max(430,nearDistance*3))continue;
+      const far=distance<nearDistance&&building.z<65&&building.z>-130?false:distance>nearDistance*.76;
       transform.position.set(building.x,0,building.z);transform.scale.set(building.w,building.h,building.d);transform.updateMatrix();
       for(const batch of batches){
         if(batch.kind!==building.kind||batch.far!==far)continue;
