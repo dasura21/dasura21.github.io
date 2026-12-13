@@ -210,3 +210,47 @@ test('Denied storage limits progress to this session and is reported to the resu
   book.store(a);assert.equal(book.firstLeg(false),a.clock);
   assert.equal(book.persisted,false);
 });
+
+test('Rotors use the safe moving aim for the instrument and the text prompt',()=>{
+  for(const pro of [true,false])for(const [id,leg] of [[2,PIER],[3,RELIGHT]] as const){
+    const a=new Attempt(id,pro,id===3?35:0);
+    a.state='active';
+    for(const [i,gate] of leg.gates.entries()){
+      if(gate.type!=='rotor')continue;
+      a.index=i;
+      for(const phase of [Math.PI,Math.PI*2]){
+        a.clock=phase/(.96*(pro?1.24:1));
+        const aim=a.goal!;
+        assert.equal(airContact(gate,a.clock,aim,pro),'');
+        assert.equal(a.hint({...aim,x:aim.x+1}),'Avoid the red bar');
+        assert.match(a.hint(gate.point),new RegExp(Math.round(aim.y)+' m'));
+      }
+    }
+  }
+});
+
+test('The dock aim centers the safe height range, and a low or high hover always tells the pilot how to correct',()=>{
+  for(const id of [2,3]){
+    const a=new Attempt(id,false,id===3?35:0);
+    if(a.leg.kind!=='fly')throw Error();
+    a.index=a.count-1;a.state='active';
+    const g=a.leg.gates.at(-1)!.point;
+    const lower=id===3?-.095:-.37;
+    const low={...g,y:g.y+lower-.07},high={...g,y:g.y+1.67};
+    a.advance(low,.1);
+    assert.match(a.hint(low),/Climb/);
+    assert.equal(a.hold,0);
+    a.advance(high,.1);
+    assert.match(a.hint(high),/Dive/);
+    assert.equal(a.hold,0);
+    const target=a.goal!;
+    assert.ok(Math.abs(target.y-(g.y+(lower+1.63)*.5))<.1);
+    for(const offset of [lower,0,.8,1.62]){
+      const p={...g,y:g.y+offset};
+      assert.equal(a.liftCue(p),'On level');
+      a.advance(p,.1);
+      assert.ok(a.hold>0);
+    }
+    assert.match(a.liftCue(low),/↑/);assert.match(a.liftCue(high),/↓/);
+  }
+});

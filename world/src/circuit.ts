@@ -1,4 +1,4 @@
-import {splitAt,targetLap} from './pace.ts';
+import {beatsRafa,splitAt} from './pace.ts';
 import {MathUtils,Vector3} from 'three';
 import {airContact,STOP_SPEED,STOP_TIME,ECHO,SLEEVE_HALF,EVENTS,heading,laneWidth,opening,PADS,turnCorner,type Leg} from './courses.ts';
 import type {Point} from './missions.ts';
@@ -53,8 +53,7 @@ export class CircuitBook {
   won(id:number){return this.best(id)>0||this.best(id,true)>0;}
   get stars(){return EVENTS.filter((_,i)=>this.won(i)).length;}
   beatRafa(pro:boolean){
-    const result=this.best(0,pro);
-    return result>0&&result<targetLap(pro);
+    return beatsRafa(this.best(0,pro),pro);
   }
   unlocked(i:number){
     if(i===6)return this.beatRafa(false)||this.beatRafa(true);
@@ -241,12 +240,25 @@ export class Attempt {
     const far=last?.turn?Math.abs(this.previous[side]-g.point[side])>65:cross>18;
     if(far||along>9||along< -113)return this.fault('Off course',3,this.checkpoint());
   }
+  private dockHeight(y:number,pad:number){
+    return y>=pad-(this.prior?.095:.37)&&y<pad+1.63;
+  }
+  private lift(p:Point,aim:Point){
+    if(this.leg.kind!=='fly')return 0;
+    const g=this.leg.gates[this.index],dy=aim.y-p.y;
+    const level=g.type==='dock'?this.dockHeight(p.y,g.point.y):Math.abs(dy)<(g.type==='rotor'?.78:1.45);
+    return level?0:dy;
+  }
+  liftCue(p:Point,aim=this.goal){
+    const d=aim?this.lift(p,aim):0;
+    return d?(d>0?'↑ ':'↓ ')+Math.max(1,Math.round(Math.abs(d)))+' m':'On level';
+  }
   private flight(p:Point,before:number,speed:number):Signal|undefined{
     if(this.leg.kind!=='fly')return;
     const g=this.leg.gates[this.index],q=g.point;
     const from=this.previous.x-q.x,to=p.x-q.x;
     if(g.type==='dock'){
-      if(Math.hypot(to,p.z-q.z)<(this.expert?2.25:3.5)&&p.y>=q.y-(this.prior?.095:.37)&&p.y-q.y<1.63&&speed<1.7){
+      if(Math.hypot(to,p.z-q.z)<(this.expert?2.25:3.5)&&this.dockHeight(p.y,q.y)&&speed<1.7){
         this.hold+=this.clock-before;
         if(this.hold>=1.12)return this.pass(true);
       }else this.hold=0;
@@ -335,8 +347,8 @@ export class Attempt {
     }
     const gate=leg.gates[this.index],a=opening(gate,this.clock,this.expert);
     if(a.shut)return 'Iris closed · Wait';
-    const dy=a.y-p.y;
-    if(Math.abs(dy)>2)return (dy>0?'↑ Climb to ':'↓ Dive to ')+Math.round(a.y)+' m';
+    const dy=this.lift(p,a.aim);
+    if(dy)return (dy>0?'↑ Climb to ':'↓ Dive to ')+Math.round(a.aim.y)+' m';
     return ({ring:'Through the ring',shuttle:'Track it sideways',sleeve:'Hold through tube',piston:'Follow the lift',rotor:'Avoid the red bar',iris:'Iris open',dock:'Hover over the pad'})[gate.type];
   }
 }

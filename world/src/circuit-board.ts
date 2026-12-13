@@ -1,5 +1,5 @@
 import {Attempt,CircuitBook,seconds} from './circuit.ts';
-import {targetLap} from './pace.ts';
+import {beatsRafa,targetLap} from './pace.ts';
 import {EVENTS} from './courses.ts';
 import {ENAMELS} from './roadster.ts';
 import {DISTRICTS,HOSTS} from './streets.ts';
@@ -97,7 +97,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
   function detail(id:number,run?:Attempt,recorded=false,fresh=false){
     const host=HOSTS[id],event=EVENTS[id],leg=run?.leg??event.legs[0],blocked=actions.blocked(id);
     const win=run?.state==='won',handoff=run?.state==='transfer';
-    const ahead=win&&id===0&&run!.total<targetLap(run!.expert);
+    const ahead=win&&id===0&&beatsRafa(run!.total,run!.expert);
     const caption=win?fresh?'✶  Star earned · '+book.stars+' / 4':recorded?'Personal best':'Course complete':
       handoff?book.persisted?'Checkpoint saved':'Checkpoint · This session only':run?'Time’s up':event.tag+'  /  '+(id+1)+' of 4';
     tone(dialog,id);

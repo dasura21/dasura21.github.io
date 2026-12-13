@@ -29,6 +29,11 @@ test('Rafa launches beside the player, clears the real gates and stops on the ad
     assert.equal(a.state,'won');
     assert.ok(Math.abs(a.split!)<1.5/hz);
     assert.ok(Math.abs(a.time-targetLap(pro))<1.5/hz);
+    if(Math.abs(a.time-targetLap(pro))<1e-6){
+      const book=new CircuitBook();
+      book.store(a);
+      assert.equal(book.unlocked(6),false,'A tie at '+hz+' Hz is still a tie');
+    }
   }
 });
 

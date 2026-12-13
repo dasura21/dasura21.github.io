@@ -594,10 +594,10 @@ async function start(){
       if(dispatch.open)label('board-intro',message);else announce(message);
       return;
     }
-    trip=undefined;clearAttempt();passport.stop();clearReward();trial.stop();surveyControls();audio.cue('route');dispatch.close();
+    trip=undefined;clearAttempt();passport.stop();clearReward();trial.stop();
+    surveying=false;surveyControls();audio.cue('route');dispatch.close();
     if(id){
       const airborne=missions.job!.kind==='air';
-      if(airborne)surveying=false;
       if(!setFlight(airborne))return;
       if(id==='steps')missions.replaySteps();
       if(!airborne)resumeCheckpoint();
@@ -725,6 +725,7 @@ async function start(){
     document.body.classList.remove('circuit','echo');
     $('assignment').classList.remove('urgent');
     $('race-tools').hidden=true;
+    $('pace').hidden=true;
     surveyControls();syncEnabled();
   }
   function stage(point:Start){
@@ -1262,9 +1263,8 @@ async function start(){
         camera.position.set(center.x,Math.max(11.25,10.84/camera.aspect),center.z+4.15);
         camera.lookAt(center.x,0,center.z);
         camera.updateMatrixWorld();
-      }else if(flight.active&&goal){
-        const dy=goal.y-flight.position.y;
-        label('canyon-lift',Math.abs(dy)<1.45?'On level':(dy>0?'↑ ':'↓ ')+Math.round(Math.abs(dy))+' m');
+      }else if(flight.active&&goal&&attempt){
+        label('canyon-lift',attempt.liftCue(flight.position,goal));
       }
     }
     drawCircuit(eye,time,book,attempt,prefs.reduced);

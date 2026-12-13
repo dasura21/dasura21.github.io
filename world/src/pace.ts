@@ -2,6 +2,11 @@ import {CatmullRomCurve3,MathUtils,Vector3} from 'three';
 import {FULTON,STOP_SPEED,STOP_TIME,turnCorner} from './courses.ts';
 
 export const targetLap=(pro:boolean)=>pro?36:48;
+/** Score at millisecond precision. Adding fractional ticks to the clock
+ * for an exact tie must give the same result on every display. */
+export function beatsRafa(t:number,pro:boolean){
+  return t>0&&Math.round(t*1000)<targetLap(pro)*1000;
+}
 const tick=24;
 
 /** Rafa drives the left lane at launch. Both cars converge on the timing

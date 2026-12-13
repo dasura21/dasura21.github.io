@@ -102,7 +102,8 @@ export function opening(g:AirGate,t:number,expert:boolean):Opening{
   }
   if(g.type==='rotor')radius+=1.05;
   const angle=phase*.96;
-  const dy=g.type==='rotor'?Math.cos(angle)*radius*.63:0;
+  // Aim above the painted H so the skids and a suspended pack clear it.
+  const dy=g.type==='rotor'?Math.cos(angle)*radius*.63:g.type==='dock'?.7:0;
   const dz=g.type==='rotor'?-Math.sin(angle)*radius*.63:0;
   return {x,y,z,radius,angle,shut,aim:{x:x-(g.type==='sleeve'?SLEEVE_HALF:0),y:y+dy,z:z+dz}};
 }
