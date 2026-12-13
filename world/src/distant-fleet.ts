@@ -67,16 +67,19 @@ export function roadProfile(kind:Kind){
       [.46,.987,1.073,1.812,.85],[1.77,.96,1.01,1.073,.94]);
     box(frame,0,.302,1.95,.185,5.59);
   }else{
-    body(gold,[-2.3,.86,.41,.81,.819],[-1.39,.988,.27,.96,.923],
-      [.67,.99,.27,1.01,.914],[1.68,1,.26,.912,.913],[2.32,.82,.38,.735,.78]);
-    body(glass,[-1.75,.849,.845,.94,.82],[-.7,.91,.936,1.46,.71],
-      [.43,.908,.941,1.44,.718],[1.33,.883,.91,.975,.827]);
-    box(gold,-.131,1.458,1.35,.028,1.06);
-    box(frame,0,.28,1.74,.108,3.55);
+    body(gold,[-2.3,.87,.33,.919,.869],[-2.07,.97,.243,.971,.911],[-1.43,1.01,.21,1.01,.914],
+      [-.22,.987,.2,1,.908],[1.27,1,.2,1.009,.913],[1.67,1,.2,.94,.922],
+      [2.09,.971,.21,.861,.916],[2.31,.879,.32,.796,.853]);
+    body(glass,[-1.074,.933,.973,1.306,.742],[-.545,.939,.975,1.423,.692],
+      [.069,.931,.955,1.472,.675],[.47,.931,.92,1.414,.686],[1.255,.919,.881,1.014,.799]);
+    // The gold canopy continues into the solid liftgate, with no rear glass.
+    body(gold,[-2.299,.874,.893,.977,.79],[-1.43,.943,.984,1.204,.774],
+      [-1.07,.943,.985,1.309,.747],[-.545,.708,1.372,1.43,.696],[.065,.686,1.422,1.48,.681]);
+    box(frame,0,.22,1.74,.082,3.76);
   }
   for(const z of HUBS[kind])for(const side of [-1,1]){
     const r=kind==='semi'?(z<0?.48:.52):kind==='cybercab'?.345:.43;
-    const width=kind==='semi'?(z<0?1.334:1.28):kind==='cybercab'?1.092:1.083;
+    const width=kind==='semi'?(z<0?1.334:1.28):kind==='cybercab'?.99:1.083;
     const rim=(angle:number,x:number):Point=>[x,r+r*Math.cos(angle),z+side*r*Math.sin(angle)];
     const outer=side*width,inner=side*(width-.29);
     for(let i=0;i<8;i++){
@@ -87,6 +90,11 @@ export function roadProfile(kind:Kind){
     }
     paint.set(kind==='cybercab'?gold:kind==='semi'?alloy:frame);
     const hub=side*(width+.012),h=r*.48;
+    if(kind==='cybercab'){
+      const disc=(i:number):Point=>[hub,r+.284*Math.cos(i*Math.PI/4),z+side*.284*Math.sin(i*Math.PI/4)];
+      for(let i=1;i<7;i++)face(disc(0),disc(i),disc(i+1));
+      continue;
+    }
     face([hub,r-h,z],[hub,r,z-h*side],[hub,r+h,z],[hub,r,z+h*side]);
   }
   const shape=new THREE.BufferGeometry();

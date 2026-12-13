@@ -250,75 +250,172 @@ if '--semi-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
     rubber=material('Tyre rubber',(.012,.014,.016),0,.8)
     white=material('White LED',(.79,.95,1),0,.25,3)
     red=material('Rear LED',(.9,.025,.015),0,.35,2)
-    body=loft('Cybercab low wedge body',[
-        (-2.31,.82,.37,.68,.735,.768),(-2.225,.917,.307,.725,.781,.842),
-        (-2.09,.973,.27,.785,.833,.892),(-1.67,1,.26,.848,.917,.907),(-1.45,.99,.27,.87,.95,.9),
-        (-.65,.985,.28,.96,1.0,.91),(.85,.99,.28,.94,.99,.91),(1.75,.99,.27,.85,.936,.874),(2.16,.944,.347,.817,.862,.886),(2.3,.855,.41,.78,.803,.803)],gold,.035)
-    for x in [-.99,.99]:
-        for y in [-1.43,1.43]:arch(body,x,y,.345,.39,.46)
-    cube('Underfloor battery tray',(0,0,.285),(1.65,3.55,.11),black,.06)
-    loft('Swept panoramic cabin',[(-1.31,.874,.87,.963,.976,.805),(-.54,.839,.925,1.345,1.405,.727),(-.36,.809,.95,1.378,1.45,.697),(.7,.811,.94,1.386,1.46,.706),(1.54,.831,.85,.979,1.05,.779),(1.76,.84,.84,.924,.946,.816)],glass,.025)
-    mesh('Metal roof panel',[(-.67,-.33,1.455),(.67,-.33,1.455),(.69,.7,1.465),(-.69,.7,1.465)],[(0,1,2,3)],gold,.006)
+    # Work from the axle centres and a section table, in metres. The glazed
+    # roof ends ahead of the solid rear hatch. Each wheel opening is part of
+    # the outer skin so the fenders can throw a continuous moving reflection.
+    # Y, fender half-width, crown, belt, base, upper rail half-width
+    sections=[
+        (-2.31,.88,.802,.76,.316,.76),(-2.235,.945,.841,.79,.248,.789),
+        (-2.08,.98,.872,.81,.212,.802),(-1.68,1.005,.942,.867,.20,.804),
+        (-1.43,1.008,.984,.89,.20,.798),(-1.27,1.005,1.018,.898,.20,.795),
+        (-1.015,.993,1.149,.92,.197,.76),(-.74,.988,1.294,.937,.197,.711),
+        (-.465,.986,1.413,.951,.197,.68),(-.29,.986,1.456,.963,.197,.674),
+        (-.07,.986,1.472,.978,.197,.674),(.23,.987,1.469,1.001,.197,.679),
+        (.545,.991,1.429,1.018,.197,.694),(.795,.995,1.376,1.024,.197,.716),
+        (1.074,1.003,1.305,1.026,.205,.742),(1.43,1.01,1.205,1.014,.21,.773),
+        (1.846,.998,1.086,.974,.221,.817),(2.09,.97,1.01,.93,.244,.826),
+        (2.223,.937,.983,.92,.289,.809),(2.30,.895,.978,.907,.33,.79)]
+    axles=(-1.43,1.43)
+    def mix(a,b,f):return a+(b-a)*f
+    def clip(t):return max(0,min(1,t))
+    def cross_section(y):
+        for a,b in zip(sections,sections[1:]):
+            if y<=b[0]+1e-5:break
+        w,h,k,base,rail=[mix(a[j],b[j],clip((y-a[0])/(b[0]-a[0]))) for j in range(1,6)]
+        distance=min(abs(y-p) for p in axles)
+        opening=.345+math.sqrt(max(0,.393**2-distance**2)) if distance<.39301 else base
+        shoulder=max(k-.06,opening+.053)
+        quarter=h-min(.064,(h-k)*.36)
+        recess=.051*clip((distance-.40)/.353)
+        return [(0,h),(.34,h-.004),(.76*rail,mix(h,quarter,.44)),
+                (rail,quarter),(rail+.029,quarter-.009),
+                (mix(rail,.917*w,.57),mix(quarter,k,.50)),(.911*w,k+.012),
+                (.933*w,k),(.976*w,k-.014),(w,shoulder),
+                (w-.014-recess*.41,mix(shoulder,opening,.58)),
+                (w-.029-recess,mix(shoulder,opening,.79)),
+                (w-.028-recess*.91,opening+min(.046,(shoulder-opening)*.106)),(w-.04-recess*.8,opening),
+                (w-.128-recess*.8,opening)]
+    def wrap(x,y):
+        return y+x*x*(.169*clip((-y-1.86)/.45)-.129*clip((y-1.86)/.44))
+    def panel(y,j,side,dx=0,dz=0):
+        x,z=cross_section(y)[j]
+        return (side*(x+dx),wrap(x,y),z+dz)
+    rows=set(a[0] for a in sections)
+    for hub in axles:
+        rows.update(round(hub+.393*math.cos(j*math.pi/14),6) for j in range(15))
+        rows.update([hub-.405,hub+.405])
+    rows=sorted(rows)
+    vertices=[]; faces={gold:[],glass:[],black:[]}
+    for s in [-1,1]:
+        first=len(vertices)
+        for y in rows:vertices.extend(panel(y,j,s) for j in range(15))
+        for row,(a,b) in enumerate(zip(rows,rows[1:])):
+            y=(a+b)/2
+            for j in range(14):
+                i=first+row*15+j
+                f=(i,i+1,i+16,i+15)
+                clear=(j<3 and -1.27<y<-.07) or (4<=j<7 and -1.015<y<1.074)
+                trim=j==13 or (j==12 and min(abs(y-p) for p in axles)>.393)
+                faces[glass if clear else black if trim else gold].append(f if s>0 else f[::-1])
+        # Split the nose and tail into curved vertical strips. Keeping the rim
+        # sharp at the cut plane avoids a pinched highlight across the lamps.
+        for y in [-2.31,2.30]:
+            cap=cross_section(y)
+            edge=cap[:10]
+            start=len(vertices)
+            for x,z in edge:
+                toe=x*cap[13][0]/cap[9][0]
+                vertices.extend([(s*x,wrap(x,y),z),(s*toe,wrap(toe,y),cap[13][1])])
+            for j in range(len(edge)-1):
+                i=start+j*2
+                f=(i,i+1,i+3,i+2)
+                faces[gold].append(f if y*s<0 else f[::-1])
+            # Close the curved return between the straight fascia and fender.
+            i=first+(0 if y<0 else len(rows)-1)*15+9
+            strip=(i,i+1,i+2,i+3,i+4)
+            faces[gold].append(strip if y*s>0 else strip[::-1])
+    for mat,patches in faces.items():
+        indices=sorted({i for p in patches for i in p})
+        lookup={old:j for j,old in enumerate(indices)}
+        mesh('Coachwork '+mat.name,[vertices[i] for i in indices],
+             [tuple(lookup[i] for i in p) for p in patches],mat)
+    cube('Underfloor battery tray',(0,0,.22),(1.74,3.76,.082),black,.032)
     for side in [-1,1]:
-        seam('Roof edge',[(side*.818,-1.295,.978),(side*.738,-.54,1.399),(side*.694,-.36,1.449),
-                          (side*.708,.7,1.456),(side*.79,1.54,1.049),(side*.82,1.75,.943)],gold,.025)
-        seam('Hood shutline',[(side*.736,-2.27,.748),(side*.838,-2.071,.84),(side*.812,-1.28,.981)],black,.005)
-        seam('Sill shadow',[(side*.966,-.999,.336),(side*1.0,-.61,.279),(side*1.002,.914,.281),(side*1.002,1.06,.415)],black,.038)
-        seam('Character line',[(side*.967,-2.04,.775),(side*.997,-1.63,.865),(side*.992,-.69,.949),
-                                (side*.999,.86,.921),(side*.991,1.781,.849),(side*.922,2.18,.791)],gold,.014)
-        seam('Door perimeter',[(side*.987,-.94,.87),(side*.992,-.84,.4),(side*.993,.93,.39),(side*.987,1.15,.88)],black,.006)
-        cube('Flush door release',(side*.99,.78,.92),(.015,.22,.025),black,.007)
-        cube('Lower rocker crease',(side*.975,0,.37),(.023,2.15,.022),gold,.008)
-        for y in [-1.43,1.43]:wheel(side*.96,y,.345,rubber,gold,True)
-    # Break up the previously uninterrupted glazed wedge with a visible cabin
-    # gasket and narrow side pillars. Use the existing materials / draw batches.
+        edge=lambda y,j,dx=0,dz=0:panel(y,j,side,dx,dz)
+        seam('Lower glass gasket',[edge(y,7,.002,.004) for y in rows if -1.015<=y<=1.074],black,.011)
+        seam('Windshield seal',[edge(y,3,0,.002) for y in rows if -1.27<=y<=-.07],black,.009)
+        seam('Flush door', [edge(-1.015,7),edge(-.97,9,.004),edge(-.918,10,.007),edge(-.891,11,.007),edge(-.798,12,.007),
+            edge(.834,12,.008),edge(.936,11,.009),edge(.965,10,.006),edge(.966,9,.004),edge(.887,7)],black,.006)
+        seam('Door return',[edge(.887,7),edge(.785,5),edge(.62,4)],black,.011)
+        seam('Sill blade',[edge(y,12,.014) for y in [-.992,-.834,-.625,.632,.897,1.00]],black,.022)
+        seam('Hatch edge',[edge(y,3,.003,.004) for y in rows if .545<=y<=2.30],black,.005)
+        seam('Hood edge',[edge(y,3,.002,.004) for y in rows if y<=-1.27],black,.0045)
+        cube('Blind spot camera',edge(-.929,9,.002),(.017,.113,.042),glass,.007)
+        cube('Side repeater',edge(-.917,9,.012),(.008,.058,.011),white)
+        for axle in axles:
+            seam('Wheel arch lining',[edge(y,13,.03,.024) for y in rows if abs(y-axle)<.406],black,.023)
+            # Domed covers have a rolled lip and a narrow band of vents.
+            # Only the vents need to rotate. The dome is axisymmetric.
+            x=side*.884
+            cylinder('Low profile tyre',(x,axle,.345),.345,.21,rubber,28)
+            def disc(r,a,offset):
+                return (x+side*offset,axle+r*math.sin(a),.345+r*math.cos(a))
+            rings=[(.298,.103),(.288,.115),(.265,.109),(.232,.114),(.049,.127)]
+            v=[disc(r,i*math.tau/24,d) for r,d in rings for i in range(24)]
+            f=[]
+            for j in range(len(rings)-1):
+                for i in range(24):
+                    a=j*24+i;b=j*24+(i+1)%24
+                    q=(a,b,b+24,a+24)
+                    f.append(q if side<0 else q[::-1])
+            mesh('Dished wheel shield',v,f,gold)
+            cylinder('Hub medallion',(x+side*.12,axle,.345),.053,.016,black,16)
+            cylinder('Centre pin',(x+side*.129,axle,.345),.023,.004,gold,12)
+            v=[];f=[]
+            for i in range(12):
+                a=i*math.tau/12
+                v.extend([disc(r,a+angle,d) for r,angle,d in [
+                    (.233,-.052,.116),(.265,-.145,.112),(.265,.044,.112),(.239,.097,.115)]])
+                q=tuple(range(4*i,4*i+4))
+                f.append(q if side<0 else q[::-1])
+            rolling(mesh('Wheel cooling slots',v,f,black),axle,.345)
+    for y,j,name in [(-1.27,3,'Scuttle'),(-.07,3,'Roof'),(.545,3,'Hatch')]:
+        seam(name+' seal',[panel(y,i,-1,0,.003) for i in range(j,0,-1)]+
+             [panel(y,i,1,0,.003) for i in range(j+1)],black,.006)
+    def ribbon(name,y,h,w,mat,r,offset=0):
+        seam(name,[(x,wrap(x,y)+offset,h) for x in [w*i/10 for i in range(-10,11)]],mat,r)
+    ribbon('Headlight housing',-2.31,.749,.861,black,.037)
+    ribbon('Continuous running lamp',-2.31,.755,.855,white,.016,-.03)
+    ribbon('Rear lens',2.30,.759,.868,black,.041)
+    ribbon('Brake strip',2.30,.764,.854,red,.017,.033)
+    ribbon('Trailing lip',2.30,.968,.804,gold,.016)
+    cube('Camera recess',(0,-2.313,.645),(.114,.017,.043),black,.008)
+    def insert(y,profile,material,depth):
+        v=[];f=[]
+        for x,z0,z1 in profile:
+            v.extend([(x,wrap(x,y)+depth,z) for z in (z0,z1)])
+            i=len(v)-4
+            if i>=0:
+                band=(i,i+2,i+3,i+1)
+                f.append(band if y<0 else band[::-1])
+        mesh('Contoured valance',v,f,material)
+    def mirror(p):return [(-x,a,b) for x,a,b in p[:0:-1]]+p
+    insert(-2.31,mirror([(0,.314,.49),(.37,.315,.49),(.591,.318,.469),
+          (.682,.317,.427),(.756,.315,.579),(.79,.323,.6),(.81,.336,.429)]),black,-.011)
+    ribbon('Chin spoiler',-2.31,.307,.832,black,.027,-.003)
+    insert(2.30,mirror([(0,.304,.452),(.361,.305,.461),(.679,.311,.488),(.845,.327,.482)]),black,.011)
+    ribbon('Lower bumper',2.30,.316,.846,black,.029)
     for side in [-1,1]:
-        seam('Cabin beltline seal',[(side*.87,-1.23,.974),(side*.846,-.54,.996),(side*.819,-.36,1.00),(side*.825,.70,.995),(side*.835,1.48,.952)],black,.019)
-        seam('Slim quarterlight pillar',[(side*.804,.59,1.015),(side*.699,.55,1.449)],black,.026)
-        cube('Side repeater',(side*.986,-1.79,.809),(.035,.17,.023),white,.007)
-        for axle in [-1.43,1.43]:
-            seam('Wheel opening trim',[(side*1.0,axle+.398*math.cos(i*math.pi/12),.345+.398*math.sin(i*math.pi/12)) for i in range(13)],black,.016)
-        seam('Front light corner',[(side*.72,-2.315,.687),(side*.82,-2.303,.683),(side*.913,-2.227,.693),(side*.96,-2.14,.709)],white,.013)
-        cube('Corner duct',(side*.699,-2.306,.482),(.145,.036,.123),black,.017)
-        cube('Optical sensor',(side*.895,2.254,.712),(.041,.047,.071),black,.01)
-    for i in range(4):
-        y=1.82+i*.094
-        cube('Hatch deck louvre',(0,y,.94-(y-1.75)*.176),(1.48-i*.055,.043,.023),black,.006)
-    cube('Sealed front lens',(0,-2.304,.681),(1.619,.051,.075),black,.016)
-    cube('Continuous front headlight',(0,-2.33,.688),(1.489,.01,.024),white,.005)
-    cube('Rear lens housing',(0,2.292,.747),(1.665,.058,.09),black,.014)
-    cube('Rear light signature',(0,2.323,.753),(1.619,.012,.035),red,.006)
-    # The tailgate is the hero surface in the passenger chase view. Keep
-    # etched lettering, a recessed plate and tail sensors in the same batches.
+        seam('Rear reflector',[(side*x,wrap(x,2.30)+.016,.443) for x in [.761,.66,.561]],red,.013)
+        for i in range(3):
+            cube('Diffuser blade',(side*(.21+.144*i),2.141,.28),(.018,.217,.082),black)
     cube('Dark plate pocket',(0,2.302,.581),(.385,.032,.178),black,.013)
     cube('Metal Illinois plate',(0,2.32,.58),(.334,.011,.15),gold,.004)
     cube('Plate inset',(0,2.327,.58),(.313,.008,.132),glass,.002)
     label('DS   47',(0,2.332,.582),(math.pi/2,0,math.pi),.099,white)
     cube('Registration lamp',(0,2.32,.675),(.16,.024,.009),white)
     cube('Reverse camera',(0,2.327,.697),(.055,.016,.023),glass)
-    cube('Rear undertray',(0,2.254,.414),(1.64,.119,.135),black,.027)
-    cube('Trailing aero blade',(0,2.258,.344),(1.602,.158,.025),black,.011)
-    for side in [-1,1]:
-        cube('Reflector',(side*.672,2.316,.435),(.177,.012,.018),red)
-        for k in range(3):
-            cube('Underbody diffuser fin',(side*(.213+.16*k),2.18,.308),(.023,.266,.081),black)
-        seam('Liftgate cut line',[(side*.786,1.763,.935),(side*.804,2.15,.868),(side*.714,2.305,.796),
-             (side*.72,2.305,.659),(side*.659,2.305,.533),(side*.264,2.305,.512)],black,.005)
-        cube('Rear charging socket sensor',(side*.781,2.304,.61),(.037,.013,.037),glass,.006)
-        seam('Wraparound tail lamp',[(side*.813,2.316,.751),(side*.851,2.292,.76),
-             (side*.933,2.17,.797),(side*.953,2.092,.807)],red,.011)
-    # Thin trim and a central high stop light catch reflections at dusk.
-    cube('Decklid spoiler',(0,2.204,.86),(1.693,.088,.032),gold,.013)
-    cube('Centre stop strip',(0,.745,1.444),(.466,.016,.014),red)
-    cube('Rear glass seal',(0,1.76,.947),(1.607,.028,.015),black)
-    for i in range(6):
-        y=.884+i*.102
-        cube('Heating element',(0,y,1.46-(y-.7)*.488+.003),(1.422+.015*i,.007,.004),black)
-    cube('Front intake shadow',(0,-2.302,.462),(1.12,.04,.11),black,.02)
-    cube('Chin splitter',(0,-2.286,.364),(1.565,.081,.049),black,.015)
-    cube('Nose camera',(0,-2.328,.577),(.097,.014,.04),glass,.005)
+    # These thin gaskets only need a four-sided section at traffic distance.
+    for o in bpy.context.scene.objects:
+        if o.type=='CURVE':o.data.bevel_resolution=0
     export('cybercab')
-    if '--skip-preview' not in sys.argv: render_proof('cybercab',(6,-7,3.8),(0,0,.7))
+    if '--skip-preview' not in sys.argv:
+        render_proof('cybercab',(6,-7,3.8),(0,0,.7))
+        camera=bpy.context.scene.camera
+        camera.location=(-5,7,2.7)
+        camera.rotation_euler=(Vector((0,0,.7))-camera.location).to_track_quat('-Z','Y').to_euler()
+        bpy.context.scene.render.filepath=str(ROOT/'art'/'previews'/'cybercab-rear.png')
+        bpy.ops.render.render(write_still=True)
 
 if '--cybercab-only' not in sys.argv and '--cybertruck-only' not in sys.argv:
     clear()

@@ -281,3 +281,23 @@ test('each distant vehicle matches the exported ride height, silhouette and roll
     }
   }finally{fleet.dispose();}
 });
+
+test('cab roof, wheel arches and deck hold their outline at the detail switch', async()=>{
+  const near=await loadModel('cybercab');
+  near.updateMatrixWorld();
+  const far=new THREE.Mesh(roadProfile('cybercab'));
+  const bounds=new THREE.Box3().setFromObject(near);
+  const proxy=new THREE.Box3().setFromObject(far);
+  assert.ok(Math.abs(bounds.max.x-proxy.max.x)<.03);
+  const ray=new THREE.Raycaster();
+  ray.ray.direction.set(0,-1,0);
+  for(const x of [-.864,-.75,-.575,-.2,.2,.575,.75,.864]){
+    for(let i=-21;i<=21;i++){
+      ray.ray.origin.set(x,3,i/10);
+      const close=ray.intersectObject(near)[0],distant=ray.intersectObject(far)[0];
+      assert.ok(close&&distant,'visible hole above the wheelbase');
+      assert.ok(Math.abs(close.point.y-distant.point.y)<.08,`roof jump at ${x}, ${i/10}`);
+    }
+  }
+  far.geometry.dispose();far.material.dispose();
+});

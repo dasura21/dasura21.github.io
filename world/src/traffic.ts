@@ -217,7 +217,7 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets, city?:Cit
   const distant=createDistantFleet(root,moving,finishes);
   function contact(kind:RoadVehicle['kind'],x:number,z:number,direction:number){
     for(const axle of HUBS[kind]){
-      const w=kind==='semi'?(axle<0?1.19:1.12):kind==='cybercab'?.96:.90;
+      const w=kind==='semi'?(axle<0?1.19:1.12):kind==='cybercab'?.884:.90;
       const length=kind==='semi'?1.33:.96;
       lights.shadow(x+direction*axle,z+w,length,.64,1,.031);
       lights.shadow(x+direction*axle,z-w,length,.64,1,.031);
