@@ -4,7 +4,7 @@ import {AIRSPACE, type Airspace} from './airspace.ts';
 import { RAIL_LINES, sampleRail } from './transit.ts';
 import {createGroundGuide} from './wayfinding.ts';
 import type { Point } from './missions.ts';
-import type { Exhibit, CollisionBox } from './contracts.ts';
+import type { Exhibit, CollisionBox, WorldView } from './contracts.ts';
 
 const TAU=Math.PI*2;
 function circle(g:CanvasRenderingContext2D,x:number,z:number,r:number,color:string){
@@ -33,14 +33,14 @@ export function courseMarkerTop(width:number,height:number,x:number,air:boolean)
   return Math.min(height*.31,141);
 }
 
-export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibits:Exhibit[],colliders:CollisionBox[],unseen:(id:string)=>boolean,airspace:Airspace){
+export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibits:Exhibit[],colliders:CollisionBox[],unseen:(id:string)=>boolean,airspace:Airspace,traffic:Pick<WorldView,'traffic'|'cityTraffic'>){
   const g=canvas.getContext('2d')!;
   const footRoute=createGroundGuide(colliders);
   const dest=new Vector3(),railPoint=new Vector3(),tangent=new Vector3();
   const value=pin.querySelector('span')!;
   const arrow=pin.querySelector('svg')!;
   let last=-1;
-  return function draw(time:number,railTime:number,camera:PerspectiveCamera,p:Point,goal:Point|undefined,mode:'foot'|'air'|'rail'|'drive',canAct=false,circuit=false){
+  return function draw(time:number,railTime:number,camera:PerspectiveCamera,p:Point,goal:Point|undefined,mode:'foot'|'air'|'rail'|'drive',canAct=false,circuit=false,rival?:Point){
     const next=mode==='foot'&&goal?footRoute(p,goal):goal;
     // The last walkable cell is often beside a solid relay or crew member.
     // A final approach inside that seed radius is already on the right path.
@@ -111,6 +111,24 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
       g.stroke();
       sampleRail(line,railTime*line.speed+line.offset,railPoint,tangent);
       circle(g,railPoint.x,railPoint.z,3,g.strokeStyle);
+    }
+    if(mode==='drive'){
+      // Paint moving headlights over the actual lanes. A long bar for a
+      // semi shows why the gap behind it takes longer to open.
+      const car=(x:number,z:number,dx:number,dz:number,length:number)=>{
+        if(Math.abs(x-p.x)>range+10||Math.abs(z-p.z)>range+10)return;
+        const half=Math.max(4.6,length)*.5;
+        g.strokeStyle='#13212d';g.lineWidth=5.6;
+        g.beginPath();g.moveTo(x-dx*half,z-dz*half);g.lineTo(x+dx*half,z+dz*half);g.stroke();
+        g.strokeStyle='#c3dce5';g.lineWidth=3;g.stroke();
+        circle(g,x+dx*half,z+dz*half,2.39,'#fff3b2');
+      };
+      for(const v of traffic.traffic)car(v.x,v.lane,v.direction,0,v.length);
+      for(const v of traffic.cityTraffic)car(v.x,v.z,Math.cos(v.angle),Math.sin(v.angle),v.length);
+      if(rival){
+        circle(g,rival.x,rival.z,6.3,'#281822');
+        circle(g,rival.x,rival.z,4.6,'#ff855d');
+      }
     }
     if(mode==='foot')for(const item of exhibits){
       const [x,,z]=item.position;

@@ -1,5 +1,6 @@
+import {splitAt,targetLap} from './pace.ts';
 import {MathUtils,Vector3} from 'three';
-import {airContact,ECHO,SLEEVE_HALF,EVENTS,heading,laneWidth,opening,PADS,turnCorner,type Leg} from './courses.ts';
+import {airContact,STOP_SPEED,STOP_TIME,ECHO,SLEEVE_HALF,EVENTS,heading,laneWidth,opening,PADS,turnCorner,type Leg} from './courses.ts';
 import type {Point} from './missions.ts';
 
 type Save=Pick<Storage,'getItem'|'setItem'>;
@@ -51,7 +52,14 @@ export class CircuitBook {
   best(id:number,expert=false){return this.times[id]?.[Number(expert)]??0;}
   won(id:number){return this.best(id)>0||this.best(id,true)>0;}
   get stars(){return EVENTS.filter((_,i)=>this.won(i)).length;}
-  unlocked(i:number){return Number.isInteger(i)&&(i===0||(i===5?this.stars===4:this.won(i-1)));}
+  beatRafa(pro:boolean){
+    const result=this.best(0,pro);
+    return result>0&&result<targetLap(pro);
+  }
+  unlocked(i:number){
+    if(i===6)return this.beatRafa(false)||this.beatRafa(true);
+    return Number.isInteger(i)&&(i===0||(i===5?this.stars===4:this.won(i-1)));
+  }
   repaint(i:number){if(this.unlocked(i)){this.paint=i;this.save();}}
   firstLeg(expert:boolean){return this.transfer[Number(expert)];}
   store(attempt:Attempt){
@@ -79,6 +87,7 @@ export class Attempt {
   state:AttemptState='armed';
   clock=0;
   penalties=0;
+  split?:number;
   index=0;
   misses=0;
   perfect=0;
@@ -165,6 +174,7 @@ export class Attempt {
     return {kind:this.state};
   }
   private pass(perfect:boolean):Signal{
+    if(this.id===0)this.split=this.time-splitAt(this.index,this.expert);
     this.hold=0;this.index++;
     if(perfect)this.perfect++;
     if(this.index>=this.count)return this.success();
@@ -214,9 +224,9 @@ export class Attempt {
     const radius=laneWidth(g,this.expert);
     if(contact>3.65)return this.fault('Impact',this.expert?5:2,this.checkpoint());
     if(g.stop){
-      const parked=Math.abs(along)<=5.3&&cross<=radius&&Math.abs(speed)<.7;
+      const parked=Math.abs(along)<=5.3&&cross<=radius&&Math.abs(speed)<STOP_SPEED;
       this.hold=parked?this.hold+dt:0;
-      if(this.hold>=.99)return this.pass(true);
+      if(this.hold>=STOP_TIME)return this.pass(true);
       if(along>19)return this.fault('Past the box',3,this.checkpoint());
       return;
     }
@@ -294,7 +304,7 @@ export class Attempt {
     this.phrase();
     return {kind:'round',pad:under};
   }
-  hint(p:Point){
+  hint(p:Point,crossing?:string){
     if(this.state==='armed'&&this.misses)return this.message;
     if(!(this.listen&&this.flash)&&this.messageTime>0&&this.message!=='Clean line'&&this.message!=='Cleared')return this.message;
     const leg=this.leg;
@@ -305,10 +315,11 @@ export class Attempt {
       return 'Your turn · '+this.playHead+' / '+this.melody.length;
     }
     if(this.state==='armed')return leg.kind==='fly'?'Fly forward to start':'Accelerate to start';
-    if(this.hold>0)return 'Hold · '+Math.floor(this.hold/(leg.kind==='fly'?1.12:.99)*100)+'%';
+    if(this.hold>0)return 'Hold · '+Math.floor(this.hold/(leg.kind==='fly'?1.12:STOP_TIME)*100)+'%';
     if(leg.kind==='drive'){
       const g=leg.gates[this.index];
-      if(this.id===3&&p.z>=24&&p.z<65)return 'Cross traffic · Yield';
+      if(crossing)return crossing;
+      if(this.id===3&&p.z>=24&&p.z<65)return 'Watch Wacker traffic';
       const d=Math.hypot(g.point.x-p.x,g.point.z-p.z);
       if(g.stop)return d<7?'Brake and hold':'Stop in the box';
       const prev=leg.gates[this.index-1];

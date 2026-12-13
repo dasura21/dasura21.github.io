@@ -14,6 +14,7 @@ const road=(x:number,z:number,axis:'x'|'z',direction:1|-1,half:number,turn?:'lef
   ({point:{x,y:0,z},axis,direction,half,turn,stop});
 const hoop=(x:number,y:number,z:number,type:AirGate['type']='ring',wind=false):AirGate=>({point:{x,y,z},type,wind});
 
+export const STOP_SPEED=.7,STOP_TIME=.99;
 export const FULTON:RoadLeg={
   kind:'drive',start:{x:-334,y:0,z:84,heading:Math.PI/2},limit:68,expert:43,
   gates:[
@@ -60,9 +61,9 @@ export const RELIGHT:AirLeg={
   ]
 };
 export const EVENTS:Brief[]=[
-  {title:'The Fulton Cut',role:'Test driver',tag:'Drive',hook:'Slalom down Lake, make two hard rights and stop in the box.',
-    ask:'I left my line on Lake Street. Cut between the pairs of flags, brake before Wells and bring my car home without scuffing the rims.',
-    hint:'Turn right at Wells, then right at Monroe. Stop inside the last box for one second. A miss costs time.',
+  {title:'The Fulton Cut',role:'Test driver',tag:'Drive',hook:'Chase Rafa down Lake, make two hard rights and stop in the box.',
+    ask:'That orange ghost is my best lap. You can drive right through it. Clear my flags before time runs out for a star. Beat me for a second paint job.',
+    hint:'My time is 48 seconds on Street and 36 on Pro. Turn right at Wells and again at Monroe. Hold still in the last box for a second.',
     thanks:'Nice line through Wells. That copper used to be the color of our first shop door. Looks better on your car.',legs:[FULTON]},
   {title:'Sound check',role:'Organ builder',tag:'Memory',hook:'Listen to the pipes, then play three phrases with your feet.',
     ask:'The organ reads footsteps now. I can play you the opening bars, but the crowd has to hear them from the floor.',

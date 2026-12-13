@@ -16,6 +16,7 @@ export const ENAMELS=[
   {name:'Pier blue',hex:0x168cef},
   {name:'Solar gold',hex:0xffc122},
   {name:'Polar white',hex:0xf7feff},
+  {name:'Lagoon pearl',hex:0x09dbad},
 ];
 
 /** Place wheel rotation in a parent of the export's left/right mirror.
@@ -112,7 +113,7 @@ export class Roadster {
     if(!dest)return false;
     for(const box of this.parked)box.center[1]=-100;
     this.drive.reset(dest);
-    this.yaw=this.drive.heading;this.boom=7;this.stopping=false;this.hood=false;
+    this.yaw=this.drive.heading;this.boom=24;this.stopping=false;this.hood=false;
     this.active=true;this.art.chassis.visible=true;
     this.recenter(input);
     return true;
@@ -144,7 +145,7 @@ export class Roadster {
     this.drive.update(dt,controls,storm,boxes);
     return this.stopping&&Math.abs(this.drive.speed)<.04;
   }
-  view(camera:THREE.PerspectiveCamera,input:PlayerInput,dt:number,boxes:readonly CollisionBox[],reduced:boolean){
+  view(camera:THREE.PerspectiveCamera,input:PlayerInput,dt:number,boxes:readonly CollisionBox[],reduced:boolean,lineup=false){
     const m=this.drive,v=Math.abs(m.speed),portrait=camera.aspect<.8;
     if(v>1.5&&!input.looking){
       input.yaw=damp(input.yaw,0,3.95,dt);
@@ -159,16 +160,23 @@ export class Roadster {
       camera.position.y=1.26;
       this.target.set(fx,Math.tan(.19-clamp(input.pitch,-.6,.92)),fz).add(camera.position);
     }else{
-      const radius=(portrait?8.28:6.62)+(reduced?0:v*.031);
+      // Frame both launch lanes on the grid. Ease into the normal chase
+      // shot by the timing line. Keep the regular camera for reduced motion.
+      const grid=lineup&&!reduced?1-THREE.MathUtils.smootherstep(m.travelled,0,18):0;
+      const chase=(portrait?8.28:6.62)+(reduced?0:v*.031);
+      const preview=clamp(2.52+6.71/Math.max(.29,camera.aspect),8.23,22);
+      const radius=THREE.MathUtils.lerp(chase,preview,grid);
       const pitch=clamp(input.pitch,.015,1.04);
       const target=this.target.copy(m.position);
       target.y=.94;
+      target.x+=fz*2.35*grid;
+      target.z-=fx*2.35*grid;
       const desired=this.desired.set(-fx*Math.cos(pitch),Math.sin(pitch),-fz*Math.cos(pitch));
       this.ray.set(target,desired);
       let limit=radius;
       for(const box of boxes){
         const {center:c,half:h}=box;
-        if(Math.abs(c[0]-m.x)>10+h[0]||Math.abs(c[2]-m.z)>10+h[2]||c[1]+h[1]<.78)continue;
+        if(Math.abs(c[0]-target.x)>radius+1+h[0]||Math.abs(c[2]-target.z)>radius+1+h[2]||c[1]+h[1]<.78)continue;
         this.bounds.min.set(c[0]-h[0]-.18,c[1]-h[1]-.15,c[2]-h[2]-.18);
         this.bounds.max.set(c[0]+h[0]+.18,c[1]+h[1]+.15,c[2]+h[2]+.18);
         if(this.ray.intersectBox(this.bounds,this.hit))limit=Math.min(limit,this.hit.distanceTo(target));
@@ -176,7 +184,7 @@ export class Roadster {
       this.boom=Math.min(limit,damp(this.boom,limit,6,dt));
       camera.position.copy(target).addScaledVector(desired,this.boom);
       camera.position.y+=Math.max(0,3.6-this.boom)*.57;
-      target.y+=portrait?-.25:.18;
+      target.y+=portrait?-.25+grid*1.81:.18+grid*.36;
       target.x+=fx*1.61;target.z+=fz*1.61;
     }
     camera.lookAt(this.target);

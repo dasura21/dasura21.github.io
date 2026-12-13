@@ -12,7 +12,7 @@ import { createRiver,riverCoverage } from './water.ts';
 import { createNature, type PlantSpec } from './nature.ts';
 import { createLandmarks } from './landmarks.ts';
 import { createRoofscape } from './city-details.ts';
-import {createCityGround, createAsphalt, createPavement, createTimber } from './surfaces.ts';
+import {createCityGround, DrivingLights, createAsphalt, createPavement, createTimber } from './surfaces.ts';
 import { createArchitecture, type BuildingSpec } from './architecture.ts';
 import { createWayfindingSign } from './signage.ts';
 import { RAIL_PORTALS } from './rail-portals.ts';
@@ -58,7 +58,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   const glass = mat(0x34545c, 0.28, 0.55), glassLight = mat(0x719393, 0.32, 0.55);
   const dark = mat(0x24363b, 0.54, 0.4), steel = mat(0x4e6667, 0.38, 0.7);
   const rivet=mat(0x8c3527,.5,.4);
-  const pavement = createPavement(assets?.nature), asphalt = createAsphalt();
+  const drivingLights=new DrivingLights();
+  const pavement = createPavement(assets?.nature), asphalt = createAsphalt(false,drivingLights);
   const wood = createTimber(), leaves = mat(0x526e46, 0.98), leavesLight = mat(0x7a8c56, 1);
   const leavesDark = mat(0x314c3c, 1), trunk = mat(0x514936, 0.95);
   const white = mat(0xe6ebdf), gold = mat(0xb79d60, 0.34, 0.7);
@@ -473,7 +474,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   for(const b of buildingSpecs)if(b.z<-74)collider([b.x,b.h/2,b.z],[b.w,b.h,b.d]);
   collider([-47,69,-132],[31.15,138,27.15]);
   for(const x of [-76,-94])collider([x,32,-83],[11.2,64,11.2]);
-  const city=createBoulevards(scene,collider,pavement,details,airspace);
+  const city=createBoulevards(scene,collider,pavement,details,airspace,drivingLights);
   plantSpecs.push(...city.plants);
   let economical=false,reduced=false;
   // Bake the static instance batches once.
@@ -550,7 +551,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
 
   const dayLeaves = new THREE.Color(0x526e46), stormLeaves = new THREE.Color(0x304d47);
   return {
-    airspace,
+    airspace,drivingLights,
     get colliders(){return activeColliders;}, cameraObstacles,traffic:traffic?.vehicles??[],cityTraffic:loopTraffic?.cars??[],
     exhibits: [
       RESEARCH_EXHIBIT,

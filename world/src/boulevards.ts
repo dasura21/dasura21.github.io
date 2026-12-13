@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {AVENUES, CITY, DISTRICTS, NORTH, SOUTH, crossesRiver} from './streets.ts';
-import {createAsphalt} from './surfaces.ts';
+import {createAsphalt,type DrivingLights} from './surfaces.ts';
 import type {BuildingSpec} from './architecture.ts';
 import type {PlantSpec} from './nature.ts';
 import type {Airspace} from './airspace.ts';
@@ -12,10 +12,10 @@ type Triple=[number,number,number];
 export type Obstacle=(p:Triple,size:Triple,camera?:boolean,tread?:boolean)=>void;
 const paint=0xe4e1c9,signal=0xffb64b,basalt=0x374654,zinc=0x71828b,cream=0xc6c1b4;
 
-export function createBoulevards(scene:THREE.Scene,solid:Obstacle,paving:THREE.Material,details:DetailView,airspace:Airspace){
+export function createBoulevards(scene:THREE.Scene,solid:Obstacle,paving:THREE.Material,details:DetailView,airspace:Airspace,lights:DrivingLights){
   const plants:PlantSpec[]=[],towers:BuildingSpec[]=[];
   const city=new THREE.Group();city.name='Chicago · the outer wards';scene.add(city);
-  const asphalt=createAsphalt(true);
+  const asphalt=createAsphalt(true,lights);
   const ground=new THREE.InstancedMesh(new THREE.BoxGeometry(),paving,2);
   const street=new THREE.InstancedMesh(ground.geometry,asphalt,68);
   ground.name='Walkable city blocks';street.name='Seven avenues · four motor bridges';

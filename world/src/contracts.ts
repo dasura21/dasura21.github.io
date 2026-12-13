@@ -1,3 +1,4 @@
+import type {DrivingLights} from './surfaces.ts';
 import type { Airspace } from './airspace.ts';
 import type {CityVehicle} from './city-traffic.ts';
 import type { RoadVehicle } from './traffic.ts';
@@ -8,6 +9,7 @@ export interface CollisionBox { center: [number, number, number]; half: [number,
 export interface Exhibit { id: string; title: string; subtitle: string; body: string; position: [number, number, number]; link?: string; linkLabel?: string }
 export interface WorldView {
   airspace: Airspace;
+  drivingLights: DrivingLights;
   colliders: CollisionBox[];
   cameraObstacles: Object3D[];
   exhibits: Exhibit[];

@@ -25,6 +25,7 @@ glass=finish('Solar glazing',(.013,.026,.036),.63,.155)
 al=finish('Machined alloy',(.43,.46,.49),.88,.235)
 lamp=finish('Running lights',(.74,.904,1),.04,.18,2.75)
 brake=finish('Tail ribbon',(.92,.004,.001),.12,.21,1.85)
+chrome=finish('Retroreflective pearl',(.74,.795,.82),.23,.31,.42)
 rubber=finish('Performance rubber',(.014,.015,.019),.035,.82)
 gun=finish('Smoked titanium',(.082,.096,.115),.77,.347)
 class Part:
@@ -187,15 +188,21 @@ for front in [False,True]:
             for j in range(4):
                 x=s*(.265+j*.148)
                 panel(body,[(x,2,.115),point(x,.11,.076),point(x,.31,.016),point(x,.29,-.08)],gun)
-        pipe(body,[point(x,.786-.006*(x/.053)**2,.025)for x in [-.06,-.04,0,.04,.06]],.0045,al)
-        panel(body,[point(-.017,.775,.027),point(0,.704,.027),point(.017,.775,.027)],al)
+        pipe(body,[point(x,.786-.006*(x/.053)**2,.025)for x in [-.06,-.04,0,.04,.06]],.0045,chrome)
+        panel(body,[point(-.017,.775,.027),point(0,.704,.027),point(.017,.775,.027)],chrome)
         # Stylised Illinois registration, vector lettering.
         box(body,(0,2.299,.39),(.429,.028,.157),gun)
         box(body,(0,2.315,.39),(.406,.005,.14),black)
         for i,ch in enumerate(['111001111100111','111101101101111','101101111001001','111001010010010']):
             for j,c in enumerate(ch):
-                if c=='1':box(body,((1.5-i)*.071-(j%3-1)*.017,2.32,.384+(2-j//3)*.019),(.0175,.007,.0196),al)
-        for s in [-1,1]:box(body,(s*.164,2.32,.389),(.009,.007,.071),brake)
+                if c=='1':box(body,((1.5-i)*.071-(j%3-1)*.017,2.32,.384+(2-j//3)*.019),(.0175,.007,.0196),chrome)
+        for s in [-1,1]:
+            box(body,(s*.164,2.32,.389),(.009,.007,.071),brake)
+            for h in [.331,.449]:
+                box(body,(s*.157,2.32,h),(.015,.007,.011),al)
+        # Short chrome brow over the recessed registration and twin lamp diffusers.
+        box(body,(0,2.307,.478),(.47,.046,.012),gun)
+        for s in [-1,1]:box(body,(s*.098,2.322,.469),(.05,.012,.007),chrome)
 box(body,(0,0,.162),(1.44,4.186,.061),black)
 
 for s in [-1,1]:

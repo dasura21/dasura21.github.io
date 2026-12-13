@@ -1,3 +1,7 @@
+import {createGantry} from './gantry.ts';
+import {crossingAlert} from './crossing.ts';
+import {createPaceCar} from './pace-car.ts';
+import {targetLap} from './pace.ts';
 import {createCircuitBoard} from './circuit-board.ts';
 import {createCircuitScene} from './circuit-world.ts';
 import {EVENTS,ECHO} from './courses.ts';
@@ -191,6 +195,8 @@ async function start(){
   const car=new Roadster(scene,assets.roadster);
   car.paint(book.paint);
   const drawCircuit=createCircuitScene(scene);
+  const gantry=createGantry(scene);
+  const paceCar=createPaceCar(scene,assets.roadster);
   const charge=$('charge').querySelector('i')!;
   const riding=()=>car.active||rail.active||cruise.active||harbor.active||cab.active;
   const updateCrew=createCrew(scene,world,sightline);
@@ -205,7 +211,7 @@ async function start(){
     label('guide-book',title);label('dispatch-book',title);
   }
   updateBookLinks();
-  const navigate=createNavigation($<HTMLCanvasElement>('map'),$('waypoint'),world.exhibits,world.colliders,id=>discovery.visible(id),world.airspace);
+  const navigate=createNavigation($<HTMLCanvasElement>('map'),$('waypoint'),world.exhibits,world.colliders,id=>discovery.visible(id),world.airspace,world);
   const titleButton=(id:string,message:string)=>{
     const span=$(id).querySelector('span')!;
     if(span.textContent!==message)span.textContent=message;
@@ -417,6 +423,7 @@ async function start(){
     titleButton('drive-toggle',car.active?car.stopping?'Keep driving':'Park':'Drive');
     pressed('drive-toggle',car.active);
     $('dashboard').hidden=!car.active;
+    $('pace').hidden=attempt?.id!==0;
     label('drive-view',car.hood?'Chase view':'Hood view');
     document.body.classList.toggle('rail-ride',rail.active);
     document.body.classList.toggle('boat-ride',cruise.active);
@@ -500,13 +507,17 @@ async function start(){
     }
     updateControls();
   }
+  function followCar(dt:number){
+    const lineup=attempt?.id===0&&!attempt.index&&!attempt.misses;
+    car.view(camera,flightInput,dt,world.colliders,prefs.reduced,lineup);
+  }
   function drive(pose?:CarPose){
     leaveRides();flight.disconnect(camera);
     missions.cancelRace();
     if(!car.call(controller.position,withCrew(),flightInput,pose)){
       updateControls();announce('No clear lane here. Try the next corner.');return false;
     }
-    car.view(camera,flightInput,0,world.colliders,prefs.reduced);
+    followCar(0);
     controller.setPassenger(true);updateControls();
     return true;
   }
@@ -931,8 +942,15 @@ async function start(){
       const touch=document.body.classList.contains('touch');
       const ready=a.misses?(flight.active?touch?'Fly':'W':touch?'Tap Go':'W'):'Ready';
       label('job-title',seconds(a.remaining)+(a.state==='armed'?' · '+ready:''));
-      label('job-task',a.hint(p));
-      $('assignment').classList.toggle('urgent',a.remaining<=10);
+      const alert=a.id===3&&car.active?crossingAlert(p,-car.drive.velocity.z,world.traffic):undefined;
+      label('job-task',a.hint(p,alert));
+      if(a.id===0){
+        const gap=a.split,lap=targetLap(a.expert),done=a.time>=lap;
+        label('pace',done?'Rafa finished':gap===undefined?'Rafa · '+lap+' s':
+          Math.abs(gap)<.05?'Level with Rafa':seconds(Math.abs(gap))+(gap<0?' ahead':' behind'));
+        $('pace').classList.toggle('ahead',!done&&gap!==undefined&&gap<0);
+      }
+      $('assignment').classList.toggle('urgent',a.remaining<=10||!!alert);
       $('recover').toggleAttribute('disabled',a.listen||a.state==='armed');
       return;
     }
@@ -1041,7 +1059,7 @@ async function start(){
         parkCar();updateControls();controller.update(0,time);
         announce('Parked · Drive to get back in',1900);
       }else{
-        car.view(camera,flightInput,dt,world.colliders,prefs.reduced);
+        followCar(dt);
         const motor=car.drive;
         label('drive-speed',String(Math.round(Math.abs(motor.speed)*2.23694)));
         label('drive-gear',motor.speed<-.02?'R':motor.braking?'B':'D');
@@ -1148,7 +1166,10 @@ async function start(){
       }
     }
     drawCircuit(eye,time,book,attempt,prefs.reduced);
+    gantry(eye,time,attempt,prefs.reduced);
+    const rival=paceCar(car.position,attempt,camera.position);
     car.draw(atmosphere.blend,prefs.reduced);
+    world.drivingLights.aim(car.active?car.position:undefined,car.drive.heading,car.drive.braking||Math.abs(car.drive.speed)<.1);
     const fov=car.active?(car.hood?68:camera.aspect<.8?63:55)+(prefs.reduced?0:Math.abs(car.drive.speed)*.25):(camera.aspect<.8?61:55)+(prefs.reduced?0:rail.active?8:flight.active?flight.speed*.34:Math.max(0,controller.speed-1.7)*1.7);
     // A constant angular margin keeps the nose in the frame even without
     // speed-based FOV effects on narrow phones or in reduced-motion mode.
@@ -1184,7 +1205,7 @@ async function start(){
     $('stand-play').hidden=nearest?.id!=='transit'||!!action;
     label('place-name',cab.active?'Wacker Drive':harbor.active?'Launch Harbor':cruise.active?'Water taxi':rail.active?rail.line.name:flight.active?'Chicago airspace':districtName(eye));
     showObjective(goal,!!takeoff?.push);
-    navigate(time,railTime,camera,eye,goal,car.active?'drive':flight.active?'air':rail.active?'rail':'foot',!!action||(atStamp&&nearest?.id===passport.target?.id),!!attempt);
+    navigate(time,railTime,camera,eye,goal,car.active?'drive':flight.active?'air':rail.active?'rail':'foot',!!action||(atStamp&&nearest?.id===passport.target?.id),!!attempt,rival);
     if(!attempt&&time>nextNotice){
       const note=missions.nextMessage();
       if(note){announce(note,3200);nextNotice=time+3.3;}

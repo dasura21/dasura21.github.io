@@ -1,4 +1,5 @@
 import {Attempt,CircuitBook,seconds} from './circuit.ts';
+import {targetLap} from './pace.ts';
 import {EVENTS} from './courses.ts';
 import {ENAMELS} from './roadster.ts';
 import {DISTRICTS,HOSTS} from './streets.ts';
@@ -60,7 +61,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
         book.repaint(i);actions.paint(i);paints();
       });
       b.style.setProperty('--car-ink',paintHex(hex));
-      b.title=open?name:name+' · '+(i===5?'Earn all four stars':'Win '+EVENTS[i-1].title);
+      b.title=open?name:name+' · '+(i===5?'Earn all four stars':i===6?'Beat Rafa on Lake Street':'Win '+EVENTS[i-1].title);
       b.setAttribute('aria-label',b.title);
       b.setAttribute('aria-pressed',String(i===book.paint));
       b.classList.toggle('locked',!open);
@@ -96,6 +97,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
   function detail(id:number,run?:Attempt,recorded=false,fresh=false){
     const host=HOSTS[id],event=EVENTS[id],leg=run?.leg??event.legs[0],blocked=actions.blocked(id);
     const win=run?.state==='won',handoff=run?.state==='transfer';
+    const ahead=win&&id===0&&run!.total<targetLap(run!.expert);
     const caption=win?fresh?'✶  Star earned · '+book.stars+' / 4':recorded?'Personal best':'Course complete':
       handoff?book.persisted?'Checkpoint saved':'Checkpoint · This session only':run?'Time’s up':event.tag+'  /  '+(id+1)+' of 4';
     tone(dialog,id);
@@ -104,7 +106,8 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
     show('host-location',DISTRICTS[id].name);
     show('event-category',caption);
     show('event-name',handoff?'Take the drone':event.title);
-    show('host-line','“'+(win?event.thanks:handoff?
+    show('host-line','“'+(ahead?'You beat my lap. There’s a can of Lagoon pearl in the shop with your name on it.':
+      win?event.thanks:handoff?
       'Good driving. The grid is still dark west of here. Fly the inverter through the hoops, then hover over the H. I’ll save your road time.':
       run?leg.kind==='echo'?'Slow down between notes. Watch my first move and follow the lights.':
         leg.kind==='fly'?'Let the drone hover before a tight opening. You can steer and change height at the same time.':
@@ -116,6 +119,11 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
       if(!win&&!handoff)details.push(run.index+' / '+run.count+(leg.kind==='echo'?' rounds':' gates'));
       label.append(tag('strong',details.join('  ·  ')));
       if(win&&fresh)label.append(tag('span','Personal best · '+seconds(run.total)));
+      if(win&&id===0){
+        const gap=targetLap(run.expert)-run.total;
+        label.append(tag('span',ahead?(gap<.05?'Photo finish':'Beat Rafa by '+seconds(gap))+' · Lagoon pearl earned':
+          'Rafa finished in '+seconds(targetLap(run.expert))+'. Beat him for Lagoon pearl.'));
+      }
       if(win&&!book.persisted)label.append(tag('span','Progress lasts for this session only.'));
       if(win)label.append(tag('span',fresh&&book.stars===4?'All four stars · Polar white and the skyline show unlocked':
         fresh?'Paint unlocked · '+ENAMELS[id+1].name:'Best · '+seconds(book.best(id,run.expert))));
@@ -150,8 +158,10 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
       const next=[1,2,3].map(d=>(id+d)%4).find(j=>!book.won(j));
       if(next!==undefined)add('Meet '+HOSTS[next]+' →',()=>actions.travel(next),true);
       else add('See my stars →',actions.pause,true);
-      add('Use '+ENAMELS[id+1].name,()=>{book.repaint(id+1);actions.paint(id+1);});
-      add(run.expert?'Replay Pro':'Try Pro',start(true));
+      const finish=ahead?6:id+1;
+      add('Use '+ENAMELS[finish].name,()=>{book.repaint(finish);actions.paint(finish);});
+      if(id===0&&!ahead)add('Rematch',start(run.expert));
+      if(!run.expert||id!==0||ahead)add(run.expert?'Replay Pro':'Try Pro',start(true));
     }else if(run){
       add(run.prior?'Retry flight':'Try again',start(run.expert,run.prior),true);
       add('View missions',actions.pause);

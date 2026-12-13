@@ -151,9 +151,21 @@ export function createTimber(){
   return wood;
 }
 
+/** The player vehicle illuminates both asphalt batches in the original
+ * road pass. One shared pose keeps the beam steady across tile edges. */
+export class DrivingLights {
+  readonly pose=new THREE.Vector4(0,0,0,0);
+  readonly brake={value:0};
+  aim(p?:THREE.Vector3,heading=0,braking=false){
+    if(p)this.pose.set(p.x,p.z,Math.sin(heading),-Math.cos(heading));
+    else this.pose.set(0,0,0,0);
+    this.brake.value=p&&braking?1:0;
+  }
+}
+
 /** Mip-filtered aggregate and rubber wear interrupt the smooth grazing
  * reflection. The marks are continuous across the recycled street tiles. */
-export function createAsphalt(grid=false){
+export function createAsphalt(grid:boolean,lights:DrivingLights){
   const size=256,bytes=new Uint8Array(size*size),rng=randomSource(2047);
   for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(rng()*256);
   const grain=new THREE.DataTexture(bytes,size,size,THREE.RedFormat);
@@ -168,6 +180,8 @@ export function createAsphalt(grid=false){
   road.addEventListener('dispose',()=>grain.dispose());
   road.onBeforeCompile=shader=>{
     shader.uniforms.chips={value:grain};
+    shader.uniforms.beam={value:lights.pose};
+    shader.uniforms.brakeLamp=lights.brake;
     shader.vertexShader='varying vec2 street; varying vec2 localLane; varying vec2 laneDir;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       vec4 pointOnRoad=vec4(transformed,1.);
       #ifdef USE_INSTANCING
@@ -180,7 +194,7 @@ export function createAsphalt(grid=false){
         laneDir=abs(instanceMatrix[0].x)>abs(instanceMatrix[2].z)?vec2(1.,0.):vec2(0.,1.);
         localLane=vec2(dot(street,laneDir),dot(street-centre,laneDir.yx)+18.5);
       #endif`);
-    shader.fragmentShader='uniform sampler2D chips; varying vec2 street; varying vec2 localLane; varying vec2 laneDir;\n'+shader.fragmentShader
+    shader.fragmentShader='uniform vec4 beam; uniform float brakeLamp; uniform sampler2D chips; varying vec2 street; varying vec2 localLane; varying vec2 laneDir;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         float wet=clamp((.9-roughness)/.65,0.,1.);
         float grit=texture2D(chips,street*.232).r;
@@ -226,6 +240,26 @@ export function createAsphalt(grid=false){
         float glancing=edgeGlow*(1.-smoothstep(3.,15.,cameraPosition.y*plane));
         vec3 electric=mix(vec3(.02,.26,.44),vec3(.56,.049,.21),smoothstep(-.4,.4,sin(az*.272)));
         totalEmissiveRadiance+=electric*roadGlow*wet*glancing*(.045+sheen*.61);
+
+        // Two asymmetric dipped beams. Narrow hot spots widen as they
+        // reach the far edge. Brake reflections break up in the aggregate.
+        vec2 rel=street-beam.xy;
+        if(dot(beam.zw,beam.zw)>.5&&dot(rel,rel)<625.){
+          float ahead=dot(rel,beam.zw);
+          float lateral=dot(rel,vec2(-beam.w,beam.z));
+          float depth=max(ahead-1.86,0.);
+          float offset=abs(lateral-depth*.044);
+          float lobe=abs(offset-.71-depth*.064)/(.39+.212*depth);
+          float cutoff=smoothstep(.21,2.73,depth)*(1.-smoothstep(8.,18.8+2.63*step(0.,lateral),depth));
+          float beamProfile=(1.-smoothstep(.12,1.34,lobe))*.63+.42*(1.-smoothstep(.16,1.85,lobe));
+          float falloff=cutoff*beamProfile*(.56+grit*.35+grainy*.27)/(.92+.009*depth*depth);
+          totalEmissiveRadiance+=vec3(.72,.88,1.)*falloff*mix(.021,.29,wet);
+          float rear=-ahead-2.18;
+          float splash=smoothstep(-.2,.18,rear)*(1.-smoothstep(.23,1.98+2.15*sheen+brakeLamp,rear));
+          float ribbon=abs(abs(lateral+spread*.24)-.66);
+          float tail=1.-smoothstep(.04,.53+max(rear,0.)*.079,ribbon);
+          totalEmissiveRadiance+=vec3(1.,.031,.018)*tail*splash*wet*(.093+.42*brakeLamp)*(.116+.59*sheen+grit*.36);
+        }
       `);
   };
   return road;
