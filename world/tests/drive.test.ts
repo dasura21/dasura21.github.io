@@ -100,3 +100,34 @@ test('A parked car receives enough following distance for the chase view and the
   assert.ok(taxi.x>10);
   for(const p of CITY_STOPS)assert.ok(driveSpawn(p,[]));
 });
+
+test('The suspended body loads the outside wheels when turning right',async()=>{
+  const world=new THREE.Scene(),ride=new Roadster(world,await loadModel('roadster'));
+  const input={yaw:0,pitch:0,looking:false} as PlayerInput;
+  ride.call({x:0,z:0},[],input,{x:-299,z:82,heading:Math.PI/2});
+  ride.drive.speed=10;
+  for(let i=0;i<17;i++)ride.advance(1/60,{...go,steer:1},0,[]);
+  ride.draw(0,false);
+  const body=world.getObjectByName('Coachwork')!;
+  // Local +Z is forward and +X is the driver's left.
+  const outside=body.localToWorld(new THREE.Vector3(.8,.65,0));
+  const inside=body.localToWorld(new THREE.Vector3(-.8,.65,0));
+  assert.ok(outside.y<inside.y);
+});
+
+test('Traffic yields to a Roadster parked across both lanes and advances at the same speed at 15 fps',()=>{
+  const results=[15,30,60].map(fps=>{
+    const taxi={x:0,lane:22,direction:1 as const,kind:'cybercab' as const,length:4.7,speed:6.4};
+    const traffic=[taxi];
+    for(let i=0;i<9*fps;i++)stepTraffic(traffic,1/fps,{x:0,z:0});
+    return taxi.x;
+  });
+  for(const x of results)assert.ok(Math.abs(x-57.6)<.01,String(x));
+  const car=new THREE.Vector3(295,0,18.75);
+  for(const direction of [-1,1] as const){
+    const actor={x:295-50*direction,lane:direction===1?22:15.5,direction,kind:'semi' as const,length:17.7,speed:5.2};
+    const vehicles=[actor];
+    for(let j=0;j<1200;j++)stepTraffic(vehicles,1/60,{x:0,z:0},295,car);
+    assert.ok((295-actor.x)*direction>12);
+  }
+});

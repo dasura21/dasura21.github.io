@@ -1,5 +1,5 @@
 import {MathUtils,Vector3} from 'three';
-import {airContact,ECHO,EVENTS,heading,laneWidth,opening,PADS,turnCorner,type Leg} from './courses.ts';
+import {airContact,ECHO,SLEEVE_HALF,EVENTS,heading,laneWidth,opening,PADS,turnCorner,type Leg} from './courses.ts';
 import type {Point} from './missions.ts';
 
 type Save=Pick<Storage,'getItem'|'setItem'>;
@@ -9,7 +9,9 @@ export type Signal=
   |{kind:'pass';perfect:boolean}
   |{kind:'note';pad:number}
   |{kind:'penalty';message:string;reset?:Start}
-  |{kind:'round'|'play'|'won'|'lost'|'transfer'};
+  |{kind:'round';pad:number}
+  |{kind:'won';pad?:number}
+  |{kind:'play'|'lost'|'transfer'};
 export type AttemptState='armed'|'active'|'won'|'lost'|'transfer';
 export const seconds=(s:number)=>s.toFixed(1)+' s';
 
@@ -23,6 +25,7 @@ export class CircuitBook {
   private readonly times=EVENTS.map(()=>[0,0]);
   private transfer=[0,0];
   paint=0;
+  persisted=false;
   constructor(storage?:Save){
     this.storage=storage;
     try{
@@ -38,7 +41,12 @@ export class CircuitBook {
     }catch{/* Local progress is optional in private browsing. */}
   }
   private save(){
-    try{this.storage?.setItem(KEY,JSON.stringify({times:this.times,paint:this.paint,transfer:this.transfer}));}catch{}
+    this.persisted=false;
+    if(!this.storage)return;
+    try{
+      this.storage.setItem(KEY,JSON.stringify({times:this.times,paint:this.paint,transfer:this.transfer}));
+      this.persisted=true;
+    }catch{/* Show session-only status on the result sheet. */}
   }
   best(id:number,expert=false){return this.times[id]?.[Number(expert)]??0;}
   won(id:number){return this.best(id)>0||this.best(id,true)>0;}
@@ -110,7 +118,14 @@ export class Attempt {
     if(!this.playing)return;
     const leg=this.leg;
     if(leg.kind==='fly')return opening(leg.gates[this.index],this.clock,this.expert).aim;
-    if(leg.kind==='drive')return leg.gates[this.index].point;
+    if(leg.kind==='drive'){
+      const previous=leg.gates[this.index-1],gate=leg.gates[this.index];
+      if(previous?.turn){
+        const corner=turnCorner(previous,gate);
+        if((corner[previous.axis]-this.previous[previous.axis])*previous.direction>11)return corner;
+      }
+      return gate.point;
+    }
   }
   get nextPoint():Point|undefined{
     if(this.leg.kind==='echo')return;
@@ -137,7 +152,12 @@ export class Attempt {
     this.penalties+=cost;this.misses++;this.hold=0;
     this.message=why+' +'+cost+' s';this.messageTime=1.65;
     if(!this.remaining){this.state='lost';return {kind:'lost'};}
-    if(reset)this.previous.copy(reset);
+    if(reset){
+      this.previous.copy(reset);
+      // Restaging releases pointer capture. Do not spend any more time
+      // while a touch player puts both thumbs back on the controls.
+      if(this.leg.kind!=='echo')this.state='armed';
+    }
     return {kind:'penalty',message:this.message,reset};
   }
   private success():Signal{
@@ -216,27 +236,34 @@ export class Attempt {
     const g=this.leg.gates[this.index],q=g.point;
     const from=this.previous.x-q.x,to=p.x-q.x;
     if(g.type==='dock'){
-      if(Math.hypot(to,p.z-q.z)<(this.expert?2.25:3.5)&&Math.abs(p.y-q.y)<1.63&&speed<1.7){
+      if(Math.hypot(to,p.z-q.z)<(this.expert?2.25:3.5)&&p.y>=q.y-.37&&p.y-q.y<1.63&&speed<1.7){
         this.hold+=this.clock-before;
         if(this.hold>=1.12)return this.pass(true);
       }else this.hold=0;
       if(to< -26)return this.fault('Past the pad',3,this.checkpoint());
       return;
     }
-    const half=g.type==='sleeve'?5:0;
-    if(from>=-half&&to<=half&&from>to){
+    const half=g.type==='sleeve'?SLEEVE_HALF:0;
+    // Intersect the full flight segment with the tunnel, including hover,
+    // sideways motion and backing out. Only a westbound exit scores.
+    if(Math.max(from,to)>=-half&&Math.min(from,to)<=half){
       const d=from-to;
-      // Also test the entry and exit rims if a frame crosses the entire sleeve.
-      for(const edge of [half,-half]){
-        const u=MathUtils.clamp((from-edge)/d,0,1);
+      let clean=false;
+      for(const entering of [true,false]){
+        const edge=(d>=0?1:-1)*(entering?half:-half);
+        const u=d===0?Number(!entering):MathUtils.clamp((from-edge)/d,0,1);
+        const t=before+u*(this.clock-before);
         const pos={x:q.x,y:this.previous.y+(p.y-this.previous.y)*u,z:this.previous.z+(p.z-this.previous.z)*u};
-        const reason=airContact(g,before+u*(this.clock-before),pos,this.expert);
+        const reason=airContact(g,t,pos,this.expert);
         if(reason)return this.fault(reason,this.expert?5:3,this.checkpoint());
+        if(!entering){
+          const a=opening(g,t,this.expert),dy=pos.y-a.y,dz=pos.z-a.z;
+          const error=g.type==='rotor'?Math.min(Math.hypot(pos.y-a.aim.y,pos.z-a.aim.z),
+            Math.hypot(pos.y+a.aim.y-2*a.y,pos.z+a.aim.z-2*a.z)):Math.hypot(dy,dz);
+          clean=error<a.radius*(g.type==='rotor'?.32:.58);
+        }
       }
-      if(to<=-half){
-        const a=opening(g,this.clock,this.expert);
-        return this.pass(Math.hypot(p.y-a.y,p.z-a.z)<a.radius*.58);
-      }
+      if(to<=-half&&from>to)return this.pass(clean);
     }
     if(Math.abs(p.z-q.z)>24||to>89||to< -half-.5)return this.fault('Off course',3,this.checkpoint());
   }
@@ -247,6 +274,10 @@ export class Attempt {
       if(note>=this.melody.length){this.playHead=0;this.activePad=-1;return {kind:'play'};}
       if(note>=0&&this.notesSeen!==note){this.notesSeen=note;return this.flashNote(this.melody[note]);}
       return;
+    }
+    if(Math.hypot(p.x-ECHO.start.x,p.z-ECHO.start.z)>5.05){
+      this.listenAgain();
+      return this.fault('Off stage',2,ECHO.start);
     }
     const under=grounded?PADS.findIndex(({dx,dz})=>Math.hypot(p.x-ECHO.start.x-dx,p.z-ECHO.start.z-dz)<=1.37):-1;
     if(under===this.standing)return;
@@ -259,11 +290,12 @@ export class Attempt {
     this.playHead++;
     if(this.playHead<this.melody.length)return this.flashNote(under);
     this.index++;
-    if(this.index>=3)return this.success();
+    if(this.index>=3){this.state='won';return {kind:'won',pad:under};}
     this.phrase();
-    return {kind:'round'};
+    return {kind:'round',pad:under};
   }
   hint(p:Point){
+    if(this.state==='armed'&&this.misses)return this.message;
     if(!(this.listen&&this.flash)&&this.messageTime>0&&this.message!=='Clean line'&&this.message!=='Cleared')return this.message;
     const leg=this.leg;
     if(leg.kind==='echo'){
@@ -276,6 +308,7 @@ export class Attempt {
     if(this.hold>0)return 'Hold · '+Math.floor(this.hold/(leg.kind==='fly'?1.12:.99)*100)+'%';
     if(leg.kind==='drive'){
       const g=leg.gates[this.index];
+      if(this.id===3&&p.z>=24&&p.z<65)return 'Cross traffic · Yield';
       const d=Math.hypot(g.point.x-p.x,g.point.z-p.z);
       if(g.stop)return d<7?'Brake and hold':'Stop in the box';
       const prev=leg.gates[this.index-1];

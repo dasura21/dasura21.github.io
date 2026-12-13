@@ -98,6 +98,14 @@ test('river reflection caches matching projection, refreshes streamed positions,
     assert.equal(captures,66,'computed an entire mirror scene with the river behind the observer');
     camera.lookAt(10.8,1,-30);camera.updateMatrixWorld();draw();
     assert.equal(captures,67,'mirror did not recover immediately on return');
+    camera.position.set(-302,2.7,84);
+    camera.lookAt(0,0,-30);camera.updateMatrixWorld();
+    river.invalidate();draw();
+    assert.equal(captures,67,'captured the full river mirror from an inland road');
+    assert.equal(river.mesh.material.uniforms.mirror.value,0);
+    camera.position.y=38;camera.lookAt(0,0,-30);camera.updateMatrixWorld();draw();
+    assert.equal(captures,68,'a high drone did not see the river reflection');
+    assert.equal(river.mesh.material.uniforms.mirror.value,1);
     river.setReducedMotion(true);
     river.update(20, .5, player);
     assert.equal(river.mesh.material.uniforms.time.value, 0);

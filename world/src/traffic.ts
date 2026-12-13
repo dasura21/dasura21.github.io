@@ -60,7 +60,7 @@ const trafficClocks = new WeakMap<RoadVehicle[], number>();
 /** Fixed-step longitudinal following: full vehicle bounds, time gaps and smooth queues. */
 export function stepTraffic(vehicles: RoadVehicle[], dt: number, player: { x: number; z: number },focusX=player.x,roadster?:THREE.Vector3) {
   const fixedStep=1/120;
-  let remaining=(trafficClocks.get(vehicles)??0)+Math.min(.05,Math.max(0,dt));
+  let remaining=(trafficClocks.get(vehicles)??0)+Math.min(.1,Math.max(0,dt));
   while(remaining+1e-9>=fixedStep){
     const moves=vehicles.map((vehicle,index)=>{
       const current=vehicle.velocity??vehicle.speed;
@@ -85,7 +85,9 @@ export function stepTraffic(vehicles: RoadVehicle[], dt: number, player: { x: nu
       // Yield before a visitor reaches the lane, including the full truck width.
       if(Math.abs(player.z-vehicle.lane)<3.1&&pedestrianAhead>-vehicle.length/2-1)
         follow(pedestrianAhead-vehicle.length/2-1.3,0);
-      if(roadster&&Math.abs(roadster.z-vehicle.lane)<3.18){
+      // A perpendicular car can occupy both lanes at once. Allow the full
+      // 2.34 m swept half-length plus the wider truck mirrors.
+      if(roadster&&Math.abs(roadster.z-vehicle.lane)<3.85){
         const dx=roadster.x-vehicle.x;
         const ahead=(dx-trafficSpan*Math.round(dx/trafficSpan))*vehicle.direction;
         if(ahead>-vehicle.length/2-2.35)follow(ahead-vehicle.length/2-7.4,0);

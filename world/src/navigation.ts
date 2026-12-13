@@ -23,6 +23,16 @@ export function location(p:Point){
   if(p.x>=52&&p.x<65)return 'State–Lake';
   return 'The Riverwalk';
 }
+/** Leave the clock, rewind, lift and pedals reachable with both thumbs.
+ * In short landscape views the strip between the panels remains open. */
+export function courseMarkerTop(width:number,height:number,x:number,air:boolean){
+  const left=x<Math.min(356,width*.5+16);
+  const right=x>width-Math.min(255,width*.43+22);
+  if(height<520)return height*(left||right?.6:.27);
+  if(left||right)return Math.min(height*.41,air&&right?304:257);
+  return Math.min(height*.31,141);
+}
+
 export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibits:Exhibit[],colliders:CollisionBox[],unseen:(id:string)=>boolean,airspace:Airspace){
   const g=canvas.getContext('2d')!;
   const footRoute=createGroundGuide(colliders);
@@ -30,7 +40,7 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
   const value=pin.querySelector('span')!;
   const arrow=pin.querySelector('svg')!;
   let last=-1;
-  return function draw(time:number,railTime:number,camera:PerspectiveCamera,p:Point,goal:Point|undefined,mode:'foot'|'air'|'rail'|'drive',canAct=false){
+  return function draw(time:number,railTime:number,camera:PerspectiveCamera,p:Point,goal:Point|undefined,mode:'foot'|'air'|'rail'|'drive',canAct=false,circuit=false){
     const next=mode==='foot'&&goal?footRoute(p,goal):goal;
     // The last walkable cell is often beside a solid relay or crew member.
     // A final approach inside that seed radius is already on the right path.
@@ -44,16 +54,17 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
       const label=(dist<10?dist.toFixed(1):Math.round(dist))+' m'+(turning?' to goal':'');
       pin.classList.toggle('turn',turning);
       if(value.textContent!==label)value.textContent=label;
-      dest.set(route.x,route.y+(mode==='foot'?2.6:1),route.z).applyMatrix4(camera.matrixWorldInverse);
+      dest.set(route.x,route.y+(mode==='foot'?2.6:circuit&&mode==='air'?0:1),route.z).applyMatrix4(camera.matrixWorldInverse);
       const behind=dest.z>=0;
       const side=dest.x<0?-1:1;
       dest.applyMatrix4(camera.projectionMatrix);
       const off=behind||Math.abs(dest.x)>.88||Math.abs(dest.y)>.83;
       const margin=pin.parentElement?.classList.contains('takeoff')?82:turning?48:32;
       const x=behind?(side>0?innerWidth-margin:margin):MathUtils.clamp((.5+dest.x*.5)*innerWidth,margin,innerWidth-margin);
-      const top=innerHeight<460?innerHeight*.38:Math.min(innerHeight*.32,190);
+      const top=circuit?courseMarkerTop(innerWidth,innerHeight,x,mode==='air'):innerHeight<460?innerHeight*.38:Math.min(innerHeight*.32,190);
       const y=behind?innerHeight*.47:MathUtils.clamp((.5-.5*dest.y)*innerHeight,top,innerHeight*.66);
       pin.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-50%)';
+      pin.classList.toggle('sight',circuit&&mode==='air'&&!off);
       arrow.style.transform='rotate('+(off?(behind||Math.abs(dest.x)>.88?side*90:dest.y>0?0:180):180)+'deg)';
     }
     if(time-last<1/20)return;

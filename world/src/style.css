@@ -707,7 +707,7 @@ body:not(.playing) #photo,.photographing :is(#key-art,#hud,#welcome,.topbar,.moo
 .circuit #assignment strong{font-variant-numeric:tabular-nums}
 .circuit .job-icon{color:var(--ice)}
 .circuit .urgent :is(strong,.job-icon){color:#ff9769}
-.circuit .utilities>button:not(#drive-toggle,#survey-toggle),.circuit.echo .utilities,.circuit.echo #radar,.circuit.echo #jump,.circuit.echo .desktop-hint{display:none}
+.circuit .utilities,.circuit.echo #radar,.circuit.echo #jump,.circuit.echo .desktop-hint{display:none}
 @media(max-width:740px){
   #hosts{grid-template-columns:1fr;gap:8px}
   .invitation{padding:11px 21px 11px 8px;grid-template-columns:69px 1fr;gap:10px}
@@ -744,4 +744,20 @@ body:not(.playing) #photo,.photographing :is(#key-art,#hud,#welcome,.topbar,.moo
   #host-line{font-size:14px;margin:4px 0 7px}
   #host-tip{margin:6px 0}#host-tip summary{padding:8px 0}
   #event-controls{margin:7px 0;font-size:12px}
+}
+
+.circuit #waypoint svg{width:24px;height:24px}
+.circuit #waypoint.sight svg{border:2px solid var(--gold);width:17px;height:17px;border-radius:50%;background:#27253128}
+.circuit #waypoint.sight path{display:none}
+.circuit .utilities{display:none!important}
+#race-tools button:disabled{opacity:.74;cursor:default}
+@media(max-width:490px){
+  .circuit.flying #flight-panel{width:127px;min-width:0}
+  .circuit.flying #flight-panel .lift{font-size:10px;gap:3px;justify-content:space-between}
+  .circuit.flying .lift kbd{padding:1px 2px;font-size:9px}
+  .circuit.flying #climb-rate{display:none}
+  .touch.circuit.flying #climb-rate{display:inline}
+  .circuit.flying #flight-panel>div:first-child{gap:5px}
+  .circuit.flying #speed{font-size:10px}
+  .circuit #assignment{width:100%;min-width:0}
 }

@@ -3,7 +3,8 @@ import type {Point} from './missions.ts';
 import {cluster,TAU,type Shape} from './scenery.ts';
 import {DISTRICTS,HOST_POINTS} from './streets.ts';
 import type {Attempt,CircuitBook} from './circuit.ts';
-import {ECHO,PADS,heading,laneWidth,opening,turnCorner,type AirGate,type RoadLeg} from './courses.ts';
+import {CAR_RADIUS} from './drive.ts';
+import {ECHO,PADS,SLEEVE_HALF,DRONE_SPAN,heading,laneWidth,opening,turnCorner,type AirGate,type RoadLeg} from './courses.ts';
 
 const steel=0x284256,black=0x14212f,white=0xfff5db,ice=0x61f6fc,amber=0xffca51,red=0xff324e,green=0x4ff8be;
 type V=[number,number,number];
@@ -97,7 +98,7 @@ function rally(kit:Kit,a:Attempt,leg:RoadLeg){
   };
   for(let i=i0;i<end;i++){
     const g=leg.gates[i],last=leg.gates[i-1],p=g.point,prev=last?.point??leg.start;
-    const active=i===i0,s=g.axis==='x'?1:0,r=laneWidth(g,a.expert),turn=g.turn;
+    const active=i===i0,s=g.axis==='x'?1:0,r=laneWidth(g,a.expert)+CAR_RADIUS,turn=g.turn;
     const ink=active?g.stop?green:turn?amber:ice:0x518eab;
     const x=p.x,z=p.z,yaw=heading(g);
     if(last?.turn){
@@ -152,8 +153,8 @@ function flightGate(kit:Kit,g:AirGate,t:number,expert:boolean,active:boolean){
   const {x,y,z}=a;
   const {add,glow,strut}=kit;
   const c=a.shut?red:active?g.type==='dock'?green:ice:0x499cb8;
-  const structural=expert?3.88:4.95;
-  const rim=g.type==='iris'?structural:a.radius+1.1;
+  const structural=(expert?2.78:3.85)+DRONE_SPAN;
+  const rim=g.type==='iris'?structural:a.radius+DRONE_SPAN;
   const ring=(x:number,r:number,color:number,thickness:number,n=28)=>{
     for(let i=0;i<n;i++){
       const f=TAU*i/n,b=TAU*(i+1)/n;
@@ -179,7 +180,7 @@ function flightGate(kit:Kit,g:AirGate,t:number,expert:boolean,active:boolean){
     return;
   }
   const sleeve=g.type==='sleeve';
-  const front=x+(sleeve?5:0);
+  const front=x+(sleeve?SLEEVE_HALF:0);
   bulk(front);ring(front+.254,rim,c,active?.339:.22);
   if(active){
     for(let j=0;j<8;j++){
@@ -191,7 +192,7 @@ function flightGate(kit:Kit,g:AirGate,t:number,expert:boolean,active:boolean){
     }
   }
   if(sleeve){
-    bulk(x-5);ring(x-5,rim,ice,.193);
+    bulk(x-SLEEVE_HALF);ring(x-SLEEVE_HALF,rim,ice,.193);
     if(active){
       for(let j=0;j<16;j++){
         const angle=j*TAU/16;
@@ -211,7 +212,7 @@ function flightGate(kit:Kit,g:AirGate,t:number,expert:boolean,active:boolean){
   }else if(g.type==='iris'){
     // Blades extend radially inward. An illuminated edge tracks the
     // exact usable aperture plus the drone's 1.1 m allowance.
-    const inside=a.shut?0:a.radius+1.1;
+    const inside=a.shut?0:a.radius+DRONE_SPAN;
     const r=(inside+rim)*.5;
     for(let j=0;j<20;j++){
       const angle=TAU*j/20+t*.35;
@@ -236,9 +237,17 @@ function flightGate(kit:Kit,g:AirGate,t:number,expert:boolean,active:boolean){
   }
 }
 
-function stage(kit:Kit,a:Attempt){
+function stage(kit:Kit,a:Attempt,p:Point){
   const {add,strut,glow}=kit;
   const start=ECHO.start;
+  for(let j=0;j<40;j++){
+    const f=TAU*j/40;
+    add('light',0xb389e0,start.x+5.05*Math.sin(f),.033,start.z+5.05*Math.cos(f),.5,.044,.041,0,f);
+  }
+  for(let j=0;j<16;j++){
+    const f=TAU*j/16;
+    add('light',white,p.x+.57*Math.sin(f),.28,p.z+.57*Math.cos(f),.215,.04,.084,0,f);
+  }
   for(const [i,p] of PADS.entries()){
     const lit=a.activePad===i&&a.flash>0;
     const x=start.x+p.dx,z=start.z+p.dz,h=lit?.106:.025;
@@ -271,7 +280,7 @@ export function createCircuitScene(parent:Object3D){
     race.clear();
     if(a?.playing){
       const leg=a.leg;
-      if(leg.kind==='echo')stage(race,a);
+      if(leg.kind==='echo')stage(race,a,p);
       else if(leg.kind==='drive')rally(race,a,leg);
       else for(let i=a.index;i<Math.min(a.index+3,leg.gates.length);i++)
         flightGate(race,leg.gates[i],a.clock,a.expert,i===a.index);

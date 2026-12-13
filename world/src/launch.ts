@@ -137,7 +137,8 @@ export function createLaunchSite(scene:THREE.Scene,assets:WorldAssets,space?:Air
   const smoke=new THREE.InstancedMesh(new THREE.PlaneGeometry(),smokeMaterial,39);
   smoke.frustumCulled=false;root.add(smoke);
   const transform=new THREE.Object3D();
-  return {update(time:number,_dt:number,_player:THREE.Vector3){
+  return {update(time:number,_dt:number,player:THREE.Vector3){
+    root.visible=Math.hypot(player.x-LAUNCH_SITE.x,player.z-LAUNCH_SITE.z)<(player.y>45?555:440);
     const pose=launchPose(time);burnTime.value=time;
     smokeMaterial.uniforms.amount.value=pose.flame*(1-smooth((pose.height-17)/11));
     booster.position.set(pose.drift,pose.height,8);
@@ -153,7 +154,7 @@ export function createLaunchSite(scene:THREE.Scene,assets:WorldAssets,space?:Air
     const upperBurn=smooth((separation-.10)/.3);
     shipPlume.scale.set(.72,upperBurn*(.73+.04*Math.sin(time*18)),.72);
     left.position.x=-pose.arms*CATCH_ARM_TRAVEL;right.position.x=pose.arms*CATCH_ARM_TRAVEL;
-    if(space&&Math.abs(_player.x-LAUNCH_SITE.x)<165)space.trackLaunch(booster,spacecraft,right.position.x);
+    if(space&&Math.abs(player.x-LAUNCH_SITE.x)<165)space.trackLaunch(booster,spacecraft,right.position.x);
     plume.visible=pose.flame>.01;plume.scale.set(1,pose.flame*(.94+.06*Math.sin(time*23)),1);
     smoke.visible=pose.flame>.01&&pose.height<28;
     if(smoke.visible)for(let i=0;i<smoke.count;i++){

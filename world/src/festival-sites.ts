@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import {cluster,TAU} from './scenery.ts';
+import type {Airspace} from './airspace.ts';
 import type {Obstacle} from './boulevards.ts';
 import {DISTRICTS} from './streets.ts';
 import {createWayfindingSign} from './signage.ts';
 
 const slate=0x253440,bronze=0xb17547,white=0xfff1d2,aluminum=0x97a7ae,wood=0x92603e;
-export function createFestivalSites(scene:THREE.Object3D,solid:Obstacle){
+export function createFestivalSites(scene:THREE.Object3D,solid:Obstacle,air:Airspace){
   const sets=DISTRICTS.map(({x,z,name,ink,sub},index)=>{
     const kit=cluster(scene,name,{block:index===3?560:360,rod:210,light:390,glow:86,ring:18,shadow:45,ball:24});
     const {add,strut,glow,shadow}=kit;
@@ -109,7 +110,9 @@ export function createFestivalSites(scene:THREE.Object3D,solid:Obstacle){
       // Rotor collision follows the actual annulus instead of blocking the sky below.
       for(let i=0;i<32;i++){
         const a=TAU*(i+.5)/32;
-        solid([x+24*Math.cos(a),29+24*Math.sin(a),hubZ],[5.98,5.99,6.2],false);
+        const px=x+24*Math.cos(a),py=29+24*Math.sin(a);
+        solid([px,py,hubZ],[5.98,5.99,6.2],false);
+        air.fixed.box(px,py,hubZ,5.98,5.99,6.2);
       }
       for(let i=-2;i<=2;i++){
         add('rod',slate,x+i*5,1.8,z-20,.168,3.62,.168);
@@ -147,6 +150,18 @@ export function createFestivalSites(scene:THREE.Object3D,solid:Obstacle){
       sets[i].group.visible=Math.hypot(view.x-site.x,view.z-site.z)<(low?275:410);
     }
     const t=reduced?0:time;
+    air.rotors.clear();
+    // Only rasterise the moving pieces near a flight path or camera boom.
+    // A single box around the swept circle would close all the gaps.
+    function blade(x:number,y:number,z:number,a:number,r:number,w:number){
+      if(Math.abs(view.z-z)>13||Math.hypot(view.x-x,view.y-y)>r+13)return;
+      const dx=Math.sin(a),dy=Math.cos(a);
+      for(let k=1;k<r;k+=2){
+        const px=x+dx*k,py=y+dy*k;
+        if(Math.hypot(view.x-px,view.y-py)>12)continue;
+        air.rotors.box(px,py,z,w+Math.abs(dx)*2,w+Math.abs(dy)*2,w);
+      }
+    }
     wheel.group.visible=sets[2].group.visible;
     if(wheel.group.visible){
       const {x,z}=DISTRICTS[2],zz=z-12;
@@ -159,6 +174,7 @@ export function createFestivalSites(scene:THREE.Object3D,solid:Obstacle){
         const a=TAU*j/18+t*.064;
         const px=x+24*Math.sin(a),y=29+24*Math.cos(a);
         for(const s of [-1,1]){
+          blade(x,29,zz+s*2,a,24,.12);
           wheel.strut(white,[x,29,zz+s*2.3],[px,y,zz+s*1.74],.109);
           wheel.strut(0x53e5fa,[px,y,zz+s*2.04],[x+24*Math.sin(a+TAU/18),29+24*Math.cos(a+TAU/18),zz+s*2.04],.114,'light');
         }
@@ -178,6 +194,7 @@ export function createFestivalSites(scene:THREE.Object3D,solid:Obstacle){
         for(let j=0;j<3;j++){
           const a=j*TAU/3+t*.67+dx;
           const px=x+dx+13*Math.sin(a),py=h+13*Math.cos(a);
+          blade(x+dx,h,zz,a,14.4,.76);
           fans.strut(white,[x+dx,h,zz],[px,py,zz],.76,'block');
           fans.strut(0xff714f,[px,py,zz],[px+1.4*Math.sin(a),py+1.4*Math.cos(a),zz],.71,'light');
         }

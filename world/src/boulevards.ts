@@ -3,6 +3,7 @@ import {AVENUES, CITY, DISTRICTS, NORTH, SOUTH, crossesRiver} from './streets.ts
 import {createAsphalt} from './surfaces.ts';
 import type {BuildingSpec} from './architecture.ts';
 import type {PlantSpec} from './nature.ts';
+import type {Airspace} from './airspace.ts';
 import type {DetailView} from './detail-view.ts';
 import {cluster, randomSource} from './scenery.ts';
 import {createFestivalSites} from './festival-sites.ts';
@@ -11,7 +12,7 @@ type Triple=[number,number,number];
 export type Obstacle=(p:Triple,size:Triple,camera?:boolean,tread?:boolean)=>void;
 const paint=0xe4e1c9,signal=0xffb64b,basalt=0x374654,zinc=0x71828b,cream=0xc6c1b4;
 
-export function createBoulevards(scene:THREE.Scene,solid:Obstacle,paving:THREE.Material,details:DetailView){
+export function createBoulevards(scene:THREE.Scene,solid:Obstacle,paving:THREE.Material,details:DetailView,airspace:Airspace){
   const plants:PlantSpec[]=[],towers:BuildingSpec[]=[];
   const city=new THREE.Group();city.name='Chicago · the outer wards';scene.add(city);
   const asphalt=createAsphalt(true);
@@ -153,7 +154,7 @@ export function createBoulevards(scene:THREE.Scene,solid:Obstacle,paving:THREE.M
   }
   kit.flush();
   for(const mesh of kit.batches.values()){mesh.castShadow=false;details.register(mesh);}
-  const sites=createFestivalSites(city,solid);
+  const sites=createFestivalSites(city,solid,airspace);
   function update(view:THREE.Vector3,time:number,storm:number,low:boolean,reduced:boolean){
     asphalt.roughness=.9-.65*storm;asphalt.metalness=.3*storm;
     sites(view,time,storm,low,reduced);

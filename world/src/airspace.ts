@@ -109,7 +109,8 @@ export class Airspace{
   readonly district=new AirGrid();
   readonly skyline=new AirGrid();
   readonly harbor=new AirGrid();
-  private readonly layers=[this.fixed,this.district,this.skyline,this.harbor];
+  readonly rotors=new AirGrid();
+  private readonly layers=[this.fixed,this.district,this.skyline,this.harbor,this.rotors];
   private readonly radial=new Vector3();
   couriers:readonly Vector3[]=[];
   constructor(){

@@ -9,7 +9,8 @@ export type CarPose=XZ&{heading:number};
 export type DriveInput={steer:number;power:number;brake:boolean;boost:boolean};
 export const PARKED:DriveInput={steer:0,power:0,brake:false,boost:false};
 const damp=MathUtils.damp,clamp=MathUtils.clamp;
-const length=1.31,girth=.979;
+export const CAR_RADIUS=.979;
+const length=1.31,girth=CAR_RADIUS;
 function intersects(x:number,z:number,boxes:readonly CollisionBox[],radius:number){
   return boxes.some(({center:c,half:h})=>c[1]-h[1]<1.95&&c[1]+h[1]>.06&&Math.abs(x-c[0])<h[0]+radius&&Math.abs(z-c[2])<h[2]+radius);
 }
@@ -48,7 +49,7 @@ export function stepOut(p:CarPose,boxes:readonly CollisionBox[]){
   const co=Math.cos(p.heading),si=Math.sin(p.heading);
   for(const d of [2.1,2.7,3.2,4.1])for(const k of [0,-1,1,-1.8,1.8])for(const s of [-1,1]){
     const x=p.x+co*s*d+si*k,z=p.z+si*s*d-co*k;
-    if(bridge&&roadClearance(x,z)>1||!bridge&&ok(x,z))return face(x,z);
+    if(bridge?Math.abs(x-road.axis)<4.72&&!intersects(x,z,boxes,.53):ok(x,z))return face(x,z);
   }
   return undefined;
 }

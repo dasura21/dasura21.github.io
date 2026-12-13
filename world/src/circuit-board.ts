@@ -96,7 +96,8 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
   function detail(id:number,run?:Attempt,recorded=false,fresh=false){
     const host=HOSTS[id],event=EVENTS[id],leg=run?.leg??event.legs[0],blocked=actions.blocked(id);
     const win=run?.state==='won',handoff=run?.state==='transfer';
-    const caption=win?recorded?'Personal best':'Star earned':handoff?'Checkpoint saved':run?'Time’s up':event.tag+'  /  '+(id+1)+' of 4';
+    const caption=win?fresh?'✶  Star earned · '+book.stars+' / 4':recorded?'Personal best':'Course complete':
+      handoff?book.persisted?'Checkpoint saved':'Checkpoint · This session only':run?'Time’s up':event.tag+'  /  '+(id+1)+' of 4';
     tone(dialog,id);
     $('host-portrait').replaceChildren(portrait(id));
     show('host-role',event.role);show('host-name',host);
@@ -110,10 +111,12 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
         'You’ll save more time by braking early than by boosting into the turn. Try another lap?':event.ask)+'”');
     const label=$('event-score');label.replaceChildren();
     if(run){
-      const details=[(run.expert?'Pro':'Street')+' · '+seconds(run.total),run.misses+' miss'+(run.misses===1?'':'es')];
+      const details=[(run.expert?'Pro':'Street')+' · '+seconds(run.total),(run.prior?'Flight · ':'')+run.misses+' miss'+(run.misses===1?'':'es')];
       if(leg.kind!=='echo')details.push(run.perfect+' clean');
       if(!win&&!handoff)details.push(run.index+' / '+run.count+(leg.kind==='echo'?' rounds':' gates'));
       label.append(tag('strong',details.join('  ·  ')));
+      if(win&&fresh)label.append(tag('span','Personal best · '+seconds(run.total)));
+      if(win&&!book.persisted)label.append(tag('span','Progress lasts for this session only.'));
       if(win)label.append(tag('span',fresh&&book.stars===4?'All four stars · Polar white and the skyline show unlocked':
         fresh?'Paint unlocked · '+ENAMELS[id+1].name:'Best · '+seconds(book.best(id,run.expert))));
     }else{
@@ -131,7 +134,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
       touch?'Hold Go and steer with the stick. Brake before the turn.':'W accelerates, A and D steer. Space brakes. Shift boosts.':
       mode==='fly'?touch?'Steer with the stick, hold ↑ or ↓ to change altitude. Tap Face gate to line up.':
         'WASD flies. Space climbs, Q descends. E faces the gate. Shift boosts.':
-      touch?'Use the stick to walk onto the pads after each phrase.':'Walk with WASD or the arrow keys after each phrase.'));
+      touch?'Walk onto the pads with the stick. Cut diagonally between pads.':'Walk with WASD or arrows. Cut diagonally between pads or pass through the center.'));
     const buttons=$('accepts');
     buttons.replaceChildren();
     const add=(title:string,fn:()=>void,main=false)=>{
@@ -142,7 +145,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
       add('Return to delivery',actions.resumeCargo,true);
     }else if(handoff){
       add('Launch · '+(run.expert?event.legs[1].expert:event.legs[1].limit)+' s',start(run.expert,run.total),true);
-      add('Save for later',()=>{});
+      add(book.persisted?'Save for later':'Continue later this session',()=>{});
     }else if(win){
       const next=[1,2,3].map(d=>(id+d)%4).find(j=>!book.won(j));
       if(next!==undefined)add('Meet '+HOSTS[next]+' →',()=>actions.travel(next),true);

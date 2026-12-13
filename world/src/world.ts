@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { createDeliveryDrones } from './delivery-drones.ts';
 import { createVideoStand } from './video-stand.ts';
 import { createOuterSkyline } from './skyline.ts';
-import { createRiver } from './water.ts';
+import { createRiver,riverCoverage } from './water.ts';
 import { createNature, type PlantSpec } from './nature.ts';
 import { createLandmarks } from './landmarks.ts';
 import { createRoofscape } from './city-details.ts';
@@ -472,7 +472,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   for(const b of buildingSpecs)if(b.z<-74)collider([b.x,b.h/2,b.z],[b.w,b.h,b.d]);
   collider([-47,69,-132],[31.15,138,27.15]);
   for(const x of [-76,-94])collider([x,32,-83],[11.2,64,11.2]);
-  const city=createBoulevards(scene,collider,pavement,details);
+  const city=createBoulevards(scene,collider,pavement,details,airspace);
   plantSpecs.push(...city.plants);
   let economical=false,reduced=false;
   // Bake the static instance batches once.
@@ -557,7 +557,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       { id: 'transit', title: 'DasuraGo', subtitle: '02 / JACKSON · RED LINE', body: 'Can an electric truck finish a route on time and still have charge to spare? I built DasuraGo to test how payload, terrain and charging stops change that answer. Watch a simulated run below, or rotate the vehicles I imagined for Chicago.', position: [43, 0, -.8], link: '../projects/dasurago/index.html', linkLabel: 'Explore DasuraGo' },
     ],
     prepareView(camera){
-      const frustum=details.prepare(camera,economical);
+      const frustum=details.prepare(camera,economical||riverCoverage(camera.position)===0);
       if(frustum)traffic?.pack(frustum);
     },
     refreshReflection:river.invalidate,
@@ -592,7 +592,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
       river.update(time,stormBlend,view);
       for(const bank of groundBanks)bank.position.x=river.mesh.position.x;
       videoStand.update();
-      research.update(time);
+      research.root.visible=Math.hypot(view.x-58,view.z)<(economical?133:246);
+      if(research.root.visible)research.update(time);
       if(endless.update(view)){
         populateDistrict();
         activeColliders = [...colliders,...endless.colliders];

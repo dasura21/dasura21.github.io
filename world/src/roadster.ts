@@ -62,7 +62,7 @@ function putOnRoad(scene:THREE.Scene,asset:THREE.Group){
     else chassis.position.y=.004;
     chassis.rotation.y=Math.PI-m.heading;
     coach.rotation.x=reduced?0:-m.acceleration*.00144;
-    coach.rotation.z=reduced?0:m.lateral*.0019;
+    coach.rotation.z=reduced?0:-m.lateral*.0019;
     wheels.forEach(({knuckle,hub},j)=>{
       knuckle.rotation.y=j<2?-m.steer:0;
       hub.rotation.x=m.spin;

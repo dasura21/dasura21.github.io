@@ -1,7 +1,7 @@
 /** The Four Star Circuit. Each leg is authored in street coordinates. */
 import {MathUtils} from 'three';
 import type {Point} from './missions.ts';
-import type {CarPose} from './drive.ts';
+import {CAR_RADIUS,type CarPose} from './drive.ts';
 
 export type RoadGate={point:Point;axis:'x'|'z';direction:1|-1;half:number;turn?:'left'|'right';stop?:boolean};
 export type AirGate={point:Point;type:'ring'|'sleeve'|'piston'|'shuttle'|'iris'|'rotor'|'dock';wind?:boolean};
@@ -82,7 +82,8 @@ export const heading=(g:RoadGate)=>g.axis==='x'?g.direction*Math.PI/2:g.directio
 export function turnCorner(g:RoadGate,next:RoadGate){
   return {x:g.axis==='x'?next.point.x:g.point.x,y:0,z:g.axis==='z'?next.point.z:g.point.z};
 }
-export function laneWidth(g:RoadGate,expert:boolean){return g.half*(expert?.76:1);}
+export function laneWidth(g:RoadGate,expert:boolean){return (g.half-CAR_RADIUS)*(expert?.79:1);}
+export const SLEEVE_HALF=5,DRONE_SPAN=1.1;
 export type Opening={x:number;y:number;z:number;radius:number;angle:number;shut:boolean;aim:Point};
 /** One source of truth for moving apertures, hints and contact tests.
  * Radius here is usable centre clearance, after allowing for the rotors. */
@@ -102,7 +103,7 @@ export function opening(g:AirGate,t:number,expert:boolean):Opening{
   const angle=phase*.96;
   const dy=g.type==='rotor'?Math.cos(angle)*radius*.63:0;
   const dz=g.type==='rotor'?-Math.sin(angle)*radius*.63:0;
-  return {x,y,z,radius,angle,shut,aim:{x,y:y+dy,z:z+dz}};
+  return {x,y,z,radius,angle,shut,aim:{x:x-(g.type==='sleeve'?SLEEVE_HALF:0),y:y+dy,z:z+dz}};
 }
 /** Test the whole crossing between frames. A boosted drone can't tunnel
  * through a shutter or go around an arch to collect it from the far side. */

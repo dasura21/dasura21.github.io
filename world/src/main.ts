@@ -137,7 +137,7 @@ async function start(){
   const discovery=createDiscovery(storage);
   const book=new CircuitBook(storage);
   let attempt:Attempt|undefined;
-  const missions=new Dispatch(storage);
+  const missions=new Dispatch(storage,false);
   const selectTab=bindGuideTabs();
   const stations=guide.querySelectorAll<HTMLButtonElement>('[data-exhibit]');
   const openGuide=()=>{
@@ -624,7 +624,7 @@ async function start(){
     },
   });
   const openBoard=()=>{
-    board.populate(attempt,!!missions.carrying||!!missions.job&&!!missions.step);
+    board.populate(attempt,!!missions.carrying||!!missions.job);
     const list=$('mission-list');list.replaceChildren();
     label('mission-count',missions.completed+' / '+JOBS.length);
     $('watch-show').hidden=!missions.festival;
@@ -746,6 +746,7 @@ async function start(){
     if(event.kind==='pass'){audio.cue(event.perfect?'link':'checkpoint');return;}
     if(event.kind==='play'){syncEnabled();return;}
     if(event.kind==='note'){audio.terrace(event.pad+1,!a.listen);return;}
+    if('pad' in event&&event.pad!==undefined)audio.terrace(event.pad+1,true);
     if(event.kind==='round'){stage(ECHO.start);audio.cue('checkpoint');return;}
     if(event.kind==='penalty'){
       if(event.reset)stage(event.reset);
@@ -927,16 +928,18 @@ async function start(){
       const p=car.active?car.position:flight.active?flight.position:controller.position;
       const suffix=a.stage?' · '+a.stage:'';
       label('job-category',HOSTS[a.id]+suffix+' · '+(a.expert?'Pro ':'')+(echo?'Round ':'Gate ')+(a.index+1)+'/'+a.count);
-      label('job-title',seconds(a.remaining)+(a.state==='armed'?' · Ready':''));
+      const touch=document.body.classList.contains('touch');
+      const ready=a.misses?(flight.active?touch?'Fly':'W':touch?'Tap Go':'W'):'Ready';
+      label('job-title',seconds(a.remaining)+(a.state==='armed'?' · '+ready:''));
       label('job-task',a.hint(p));
       $('assignment').classList.toggle('urgent',a.remaining<=10);
       $('recover').toggleAttribute('disabled',a.listen||a.state==='armed');
       return;
     }
     if(host!==-1){
-      label('job-category',DISTRICTS[host].name);
-      label('job-title',EVENTS[host].title);
-      label('job-task','Talk to '+HOSTS[host]);
+      label('job-category','Missions · '+book.stars+' / 4 stars');
+      label('job-title','Four Star Circuit');
+      label('job-task','Change challenge');
       return;
     }
     if(car.active){
@@ -983,7 +986,7 @@ async function start(){
     }
     const job=missions.job;
     const position=flight.active?flight.position:controller.position;
-    if(!flight.active&&!riding()&&!missions.carrying&&(!job||job.id==='bridge'&&!missions.completed&&!missions.step)){
+    if(!flight.active&&!riding()&&!missions.carrying&&!job){
       label('job-category','Missions  ·  '+book.stars+' / 4 stars');
       label('job-title','Four Star Circuit');
       label('job-task',book.firstLeg(false)||book.firstLeg(true)?'Resume Beck’s relay':
@@ -1181,7 +1184,7 @@ async function start(){
     $('stand-play').hidden=nearest?.id!=='transit'||!!action;
     label('place-name',cab.active?'Wacker Drive':harbor.active?'Launch Harbor':cruise.active?'Water taxi':rail.active?rail.line.name:flight.active?'Chicago airspace':districtName(eye));
     showObjective(goal,!!takeoff?.push);
-    navigate(time,railTime,camera,eye,goal,car.active?'drive':flight.active?'air':rail.active?'rail':'foot',!!action||(atStamp&&nearest?.id===passport.target?.id));
+    navigate(time,railTime,camera,eye,goal,car.active?'drive':flight.active?'air':rail.active?'rail':'foot',!!action||(atStamp&&nearest?.id===passport.target?.id),!!attempt);
     if(!attempt&&time>nextNotice){
       const note=missions.nextMessage();
       if(note){announce(note,3200);nextNotice=time+3.3;}

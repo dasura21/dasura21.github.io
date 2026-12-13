@@ -3,13 +3,20 @@ import {RIVER_LAYER} from './river-layer.ts';
 import { createRiverTaxis } from './river-taxis.ts';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
+// The mirror cannot contribute meaningful coverage when looking across
+// several blocks at road level. Restore it smoothly on approach or ascent.
+export function riverCoverage({y,z}:THREE.Vector3){
+  const distance=Math.max(1,Math.abs(z+30)-20);
+  return Math.max(1-THREE.MathUtils.smoothstep(distance,47,76),THREE.MathUtils.smoothstep((y+.55)/distance,.055,.113));
+}
+
 // Planar reflection follows Three's Reflector/Water examples; flow is evaluated
 // in world space so recycled city sections never restart the surface pattern.
 const shader={
   name:'Chicago flowing river',
   uniforms:{...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
     color:{value:new THREE.Color()},tDiffuse:{value:null},textureMatrix:{value:new THREE.Matrix4()},
-    time:{value:0},storm:{value:0}, wakes:{value:[new THREE.Vector4(),new THREE.Vector4()]},
+    time:{value:0},storm:{value:0},mirror:{value:1}, wakes:{value:[new THREE.Vector4(),new THREE.Vector4()]},
   },
   vertexShader:`
     #include <common>
@@ -28,6 +35,7 @@ const shader={
     #include <common>
     #include <fog_pars_fragment>
     uniform sampler2D tDiffuse;
+    uniform float mirror;
     uniform float time;
     uniform float storm;
     varying vec4 reflectionUV;
@@ -100,9 +108,12 @@ const shader={
       vec3 eye=normalize(cameraPosition-riverWorld);
       float distanceToEye=length(cameraPosition-riverWorld);
       float fresnel=.035+.965*pow(1.0-max(dot(n,eye),0.0),5.0);
-      vec2 uv=reflectionUV.xy/reflectionUV.w;
-      vec2 distortion=slope*min(.109,2.25/max(distanceToEye,1.0));
-      vec3 reflected=texture2D(tDiffuse,clamp(uv+distortion,vec2(.002),vec2(.998))).rgb;
+      vec3 reflected=mix(vec3(.52,.69,.78),vec3(.07,.105,.26),storm);
+      if(mirror>0.0){
+        vec2 uv=reflectionUV.xy/reflectionUV.w;
+        vec2 distortion=slope*min(.109,2.25/max(distanceToEye,1.0));
+        reflected=mix(reflected,texture2D(tDiffuse,clamp(uv+distortion,vec2(.002),vec2(.998))).rgb,mirror);
+      }
       float shore=20.0-abs(riverWorld.z+30.0);
       vec3 shallow=mix(vec3(.038,.205,.202),vec3(.01,.066,.093),storm);
       vec3 deep=mix(vec3(.008,.085,.119),vec3(.003,.021,.055),storm);
@@ -143,6 +154,9 @@ export function createRiver(scene:THREE.Scene){
   const view=new THREE.Frustum(),combined=new THREE.Matrix4(),bounds=new THREE.Box3();
   let time=0,lastCapture=-Infinity,low=false,dirty=true,reduced=false;
   river.onBeforeRender=(renderer,world,camera,geometry,material,group)=>{
+    const coverage=riverCoverage(camera.position);
+    waterMaterial.uniforms.mirror.value=coverage;
+    if(!coverage){dirty=true;return;}
     // Reuse each projection together with its texture even when riding at
     // 76 m/s. A cut, resize, or photo adjustment invalidates it explicitly.
     if(dirty||time-lastCapture+1e-7>=(low?1/15:1/30)){

@@ -270,3 +270,13 @@ test('all four layers of the kinetic garden clear the visitor and fit the protec
   }
   assert.ok(outer[0]<1.2&&outer[4]>2.4);
 });
+
+test('With a citywide mission board, only an explicit Riverwalk selection is tracked on a fresh save',()=>{
+  let data='';
+  const store={getItem:()=>data,setItem:(_:string,value:string)=>{data=value;}};
+  const fresh=new Dispatch(store,false);
+  assert.equal(fresh.job,null);assert.equal(fresh.target,undefined);
+  assert.ok(fresh.select('bridge'));assert.equal(fresh.job?.id,'bridge');
+  const loaded=new Dispatch(store,false);
+  assert.equal(loaded.job?.id,'bridge');assert.ok(loaded.target);
+});

@@ -68,7 +68,7 @@ export class Dispatch {
   private readonly reversed = new Set<JobId>();
   private readonly checkpoints = new Map<JobId,number>();
   private readonly messages:string[]=[];
-  private focus:Job|null=JOBS[0];
+  private focus:Job|null;
   readonly relay=new RelayClock();
   private transfer=0;
   private freight:Job|null=null;
@@ -84,7 +84,8 @@ export class Dispatch {
     return progress?(progress-1)/TERRACES.length:this.done('steps')?1:0;
   }
   get best(){return this.relay.best?.seconds??null;}
-  constructor(storage?:Save){
+  constructor(storage?:Save,autoTrack=true){
+    this.focus=autoTrack?JOBS[0]:null;
     this.storage=storage;
     try{
       const record=JSON.parse(storage?.getItem(STORAGE_KEY) || '{}');
@@ -108,7 +109,7 @@ export class Dispatch {
       this.freight=JOBS.find(j=>j.kind==='air'&&j.id===record?.loaded)??null;
       if(this.freight)this.checkpoints.set(this.freight.id,1);
       if(record?.free)this.focus=null;
-      else this.focus=JOBS.find(j=>j.id===record?.active)??JOBS.find(j=>!this.done(j.id))??null;
+      else this.focus=JOBS.find(j=>j.id===record?.active)??(autoTrack?JOBS.find(j=>!this.done(j.id))??null:null);
       if(this.freight&&this.focus?.kind==='air')this.focus=this.freight;
     }catch{/* In-memory play remains available when storage is denied. */}
   }
