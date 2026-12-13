@@ -1,4 +1,4 @@
-import {STREETS,DISTRICTS,HOSTS,bounded} from './streets.ts';
+import {AVENUES,STREETS,CROSSINGS,DISTRICTS,NORTH,SOUTH,bounded} from './streets.ts';
 import {RAIL_LINES,sampleRail} from './transit.ts';
 import {Vector3} from 'three';
 import {STREET_TREES} from './riverwalk.ts';
@@ -102,57 +102,85 @@ export function drawAtlas(canvas:HTMLCanvasElement,at:Point,railTime:number,goal
   }
 }
 
-/** A schematic view of the outer streets, with a separate river detail sheet
- * so the seven close stops needn't compete with district labels. */
+// Normalized positions keep touch targets, the driving route and the river
+// aligned even when portrait and landscape use different canvas proportions.
+export const cityX=(x:number)=>(x+448)/958;
+export const cityY=(z:number)=>(z+404)/752;
+
 export function drawCity(canvas:HTMLCanvasElement,p:Point,goal?:Point,route?:readonly Point[]){
   const g=canvas.getContext('2d');if(!g)return;
-  const w=canvas.width,h=canvas.height;
-  const u=(x:number)=>(x+448)/958*w,v=(z:number)=>(z+404)/752*h;
+  const w=canvas.width,h=canvas.height,compact=h>800;
+  const u=(x:number)=>cityX(x)*w,v=(z:number)=>cityY(z)*h;
   const rect=(x:number,z:number,dx:number,dz:number,color:string)=>{
     g.fillStyle=color;g.fillRect(u(x),v(z),dx*w/958,dz*h/752);
   };
-  g.fillStyle='#111e29';g.fillRect(0,0,w,h);
-  for(let i=-12;i<14;i++)for(let j=-9;j<=7;j++){
-    const x=i*38,z=j*48;
-    rect(x,z,34,43,(i+j)%3?'#1b303e':'#1e3540');rect(x+3,z+4,18,16,'#273e47');
-  }
-  for(const {x,z} of DISTRICTS)rect(x-56,z-38,112,76,'#27524c');
-  rect(-460,-64,980,65,'#52646d');rect(-460,-50,980,40,'#157694');
-  for(const {east,axis,lo,hi,half} of STREETS){
-    const thick=2*half,from=Number.isFinite(lo)?lo:-465,to=Number.isFinite(hi)?hi:520;
-    if(east)rect(from-half,axis-half,to-from+thick,thick,'#63808a');
-    else rect(axis-half,from,thick,to-from,'#63808a');
-  }
-  for(const x of [-101,31,163])rect(x-4,-54,8,53,'#9fb3b6');
   const dot=(x:number,z:number,r:number,color:string)=>{
     g.fillStyle=color;g.beginPath();g.arc(u(x),v(z),r,0,Math.PI*2);g.fill();
   };
-  if(route){
-    g.strokeStyle='#65eddf';g.lineWidth=8;g.lineJoin='round';g.lineCap='round';
-    g.beginPath();g.moveTo(u(p.x),v(p.z));
-    for(let i=1;i<route.length;i++)g.lineTo(u(route[i].x),v(route[i].z));
-    g.stroke();
+  g.fillStyle='#0e1a26';g.fillRect(0,0,w,h);
+  // Block plan and courtyards follow the same avenue spacing as the city.
+  const rows=[...NORTH,-74,18.5,...SOUTH];
+  for(const [r,z] of rows.slice(0,-1).entries()){
+    if(z===-74)continue;
+    const depth=rows[r+1]-z;
+    for(const [col,x] of AVENUES.slice(0,-1).entries()){
+      const host=DISTRICTS.find(d=>d.x===x+66&&d.z===z+depth/2);
+      rect(x+7,z+7,118,depth-14,host?'#20514e':'#1a2d39');
+      if(host)continue;
+      for(const side of [0,1])for(const end of [0,1]){
+        const a=x+17+side*53,b=z+14+end*(depth-28)*.55;
+        const size=(col+end+side)%2?43:36;
+        rect(a,b,size,(depth-28)*.44,'#273d48');
+        rect(a+3,b+3,size-9,(depth-28)*.34,'#213541');
+      }
+    }
+  }
+  rect(-460,-62,980,65,'#2e5261');rect(-460,-50,980,40,'#126d8c');
+  for(const {east,axis,lo,hi,half} of STREETS){
+    const thick=2*half,from=Number.isFinite(lo)?lo:-465,to=Number.isFinite(hi)?hi:520;
+    if(east)rect(from-half,axis-half,to-from+thick,thick,'#617d88');
+    else rect(axis-half,from,thick,to-from,'#617d88');
+  }
+  for(const x of [-101,31,163])rect(x-2,-54,4,53,'#a6bec6');
+  for(const x of CROSSINGS){
+    rect(x-7,-56,14,51,'#92aab1');
+    rect(x-4,-56,8,51,'#4c6976');
   }
   g.textAlign='center';g.textBaseline='middle';
-  g.fillStyle='#c6e9f1';g.font='bold 23px Inter, sans-serif';
-  g.fillText('N ↑',u(-413),v(-365));
-  g.fillText('C H I C A G O    R I V E R',u(-115),v(-30));
-  for(const [i,{x,z,ink}] of DISTRICTS.entries()){
-    const color='#'+ink.toString(16).padStart(6,'0');
-    const dir=i===0?-1:1;
-    const tx=u(x)+dir*76;
-    g.lineWidth=3;g.strokeStyle=color;
-    g.beginPath();g.moveTo(u(x),v(z));g.lineTo(tx,v(z));g.stroke();
-    dot(x,z,29,'#0b1721');dot(x,z,24,color);
-    g.font='bold 28px Space, sans-serif';g.fillStyle='#0c1a22';g.fillText(String(i+1),u(x),v(z)+1);
-    g.beginPath();g.roundRect(tx-54+(dir*25),v(z)-22,108,44,13);
-    g.fillStyle='#101824';g.fill();g.stroke();
-    g.fillStyle='#fff';g.fillText(HOSTS[i],tx+dir*25,v(z)+1);
+  g.fillStyle='#d6f0f8';g.font='bold '+(compact?34:22)+'px Space, sans-serif';
+  g.fillText('N ↑',u(-407),v(-351));
+  g.fillText(compact?'RIVER':'CHICAGO RIVER',u(-167),v(-30),w*.112);
+  if(!compact){
+    g.fillStyle='#abc2ce';g.font='bold 20px Space, sans-serif';
+    for(const [title,x,z] of [['KINZIE ST',-35,-196],['WACKER DR',228,48],['LAKE ST',-166,129],['MONROE ST',-35,240]] as const){
+      g.fillText(title,u(x),v(z));
+    }
+  }
+  if(route&&route.length>1){
+    g.lineJoin='round';g.lineCap='round';
+    g.beginPath();g.moveTo(u(p.x),v(p.z));
+    for(let i=1;i<route.length;i++)g.lineTo(u(route[i].x),v(route[i].z));
+    const width=compact?18:10;
+    g.strokeStyle='#053e4a';g.lineWidth=width+5;g.stroke();
+    g.strokeStyle='#67f5e5';g.lineWidth=width;g.stroke();
+    for(let i=1;i<route.length;i++){
+      const a=i>1?route[i-1]:p,b=route[i];
+      const dx=u(b.x)-u(a.x),dz=v(b.z)-v(a.z),length=Math.hypot(dx,dz);
+      const n=Math.round(length/(compact?192:148));
+      g.save();g.translate(u(a.x),v(a.z));g.rotate(Math.atan2(dz,dx));
+      g.fillStyle='#003441';
+      for(let j=0;j<n;j++){
+        const x=length*(j+.5)/n;
+        g.beginPath();g.moveTo(x-width*.64,-width*.82);g.lineTo(x+width,0);g.lineTo(x-width*.64,width*.82);g.fill();
+      }
+      g.restore();
+    }
   }
   if(goal){
-    const x=bounded(goal.x,-430,490),z=bounded(goal.z,-382,322);
-    dot(x,z,14,'#101725');dot(x,z,10,'#ffce6d');
+    const x=bounded(goal.x,-424,487),z=bounded(goal.z,-382,322);
+    dot(x,z,compact?23:16,'#101725');dot(x,z,compact?16:11,'#ffce6d');
   }
-  const x=bounded(p.x,-430,490),z=bounded(p.z,-382,322);
-  dot(x,z,20,'#101824');dot(x,z,14,'#f0fbff');dot(x,z,8,'#068dbd');
+  const x=bounded(p.x,-424,487),z=bounded(p.z,-382,322);
+  const r=compact?32:20;
+  dot(x,z,r*1.42,'#82e7ff3a');dot(x,z,r,'#101824');dot(x,z,r*.78,'#f0fbff');dot(x,z,r*.44,'#068dbd');
 }

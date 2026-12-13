@@ -40,7 +40,7 @@ import { RiverTour, TAXI_ROUTES } from './river-taxis.ts';
 import { CabRide } from './cab.ts';
 import { RailRide } from './rail-ride.ts';
 import {CITY_STOPS,DISTRICTS,HOSTS,HOST_POINTS} from './streets.ts';
-import {drawAtlas,drawCity, nearestStop, PLACES, type Place} from './atlas.ts';
+import {cityX,cityY,drawAtlas,drawCity, nearestStop, PLACES, type Place} from './atlas.ts';
 import {HarborCamera} from './districts.ts';
 import {launchPose} from './launch.ts';
 import { createVideoPlayback } from './video-stand';
@@ -685,7 +685,13 @@ async function start(){
     }
     dispatch.showModal();dispatch.scrollTop=0;syncEnabled();
   };
-  $('assignment').addEventListener('click',openBoard);
+  // Keep the timing and delivery panels available while their runs are in
+  // progress. In free flight, Jun can brief the pilot over the radio.
+  const canCallJun=()=>flight.active&&!attempt&&!trial.active&&!surveying&&reward!=='trial'&&!missions.job&&!missions.carrying;
+  function callJun(){
+    audio.cue('robot');board.detail(2);syncEnabled();
+  }
+  $('assignment').addEventListener('click',()=>canCallJun()?callJun():openBoard());
   $('pause-race').addEventListener('click',openBoard);
   const arrive=(place?:Place)=>{
     if(atlas.open)atlas.close();
@@ -828,7 +834,10 @@ async function start(){
     car.stopping=false;
     trip=new StreetTrip(car.drive,id);
     updateControls();audio.cue('route');focusGame();
-    announce('Directions to '+HOSTS[id]+' · '+CITY_STOPS[id].title);
+    // The destination and next maneuver are already beside the road.
+    // Announce them to screen readers without obscuring the world pin.
+    status.classList.remove('show');
+    status.textContent='Directions to '+HOSTS[id]+' · '+CITY_STOPS[id].title;
   }
   function showMap(city:boolean,byRoad=!!trip){
     if(guide.open)guide.close();
@@ -844,7 +853,7 @@ async function start(){
     const closest=walk?PLACES.find(place=>place.exhibit===walk.id):
       goal&&!flight.active&&missions.job?.kind==='foot'&&!missions.racing?nearestStop(goal):undefined;
     const sheet=$<HTMLCanvasElement>('river-map');
-    sheet.height=city?684:496;
+    sheet.height=city?(innerWidth<560?978:684):496;
     sheet.setAttribute('aria-label',city?'Street grid and four challenge districts':'Riverwalk landmarks and the three elevated rail lines');
     atlas.classList.toggle('city-sheet',city);
     pressed('city-view',city);pressed('river-view',!city);
@@ -857,15 +866,27 @@ async function start(){
       walk?'Riverwalk passport · Open the exhibit at '+walk.name+' to earn a stamp.':
       closest?target!.task+' · Nearest stop · '+closest.title:
       flight.active?'Travel on foot. Your drone will wait here.':'Select a stop to travel instantly.');
-    const list=$('stops');list.replaceChildren();
+    const list=$('stops'),pins=$('district-pins');
+    list.replaceChildren();pins.replaceChildren();
     for(const [n,place] of (city?CITY_STOPS:PLACES).entries()){
       const button=document.createElement('button');
       const stop=document.createElement('b'),description=document.createElement('span'),detail=document.createElement('small');
       stop.textContent=String(n+1);description.textContent=place.title;
-      if(city)button.style.setProperty('--district','#'+DISTRICTS[n].ink.toString(16).padStart(6,'0'));
+      const select=()=>driveThere?routeTo(n):arrive(place);
+      if(city){
+        const d=DISTRICTS[n],ink='#'+d.ink.toString(16).padStart(6,'0');
+        button.style.setProperty('--district',ink);
+        const pin=document.createElement('button');
+        pin.style.setProperty('--district',ink);
+        pin.style.left=cityX(d.x)*100+'%';pin.style.top=cityY(d.z)*100+'%';
+        pin.setAttribute('aria-label',(driveThere?'Navigate to ':'Travel to ')+d.name+' on map');
+        if(trip?.id===n)pin.setAttribute('aria-current','location');
+        pin.append(stop.cloneNode(true),HOSTS[n]);pin.addEventListener('click',select);
+        pins.append(pin);
+      }
       if(place===closest)button.className='closest';
       detail.textContent=(driveThere?'Drive to ':place===closest?walk?'Next · ':'Nearest · ':'')+place.detail;description.append(detail);
-      button.append(stop,description);button.addEventListener('click',()=>driveThere?routeTo(n):arrive(place));
+      button.append(stop,description);button.addEventListener('click',select);
       list.append(button);
     }
     label('launch-view-label',harbor.active?'Exit launch camera':'Launch camera');
@@ -920,6 +941,7 @@ async function start(){
     if(flight.active){
       const target=flightGoal();
       if(target)aimAt(target);
+      else if(canCallJun())callJun();
       return;
     }
     if(attempt)return;
@@ -1006,13 +1028,12 @@ async function start(){
   let nextNotice=0;
   const frameTimes:number[]=[];
   const showObjective=(goal:Point|undefined,push:boolean)=>{
-    const host=hostHere();
+    const host=hostHere(),touch=document.body.classList.contains('touch');
     if(attempt){
       const a=attempt,mode=a.leg.kind,echo=mode==='echo';
       const p=car.active?car.position:flight.active?flight.position:controller.position;
       const suffix=a.stage?' · '+a.stage:'';
       label('job-category',HOSTS[a.id]+suffix+' · '+(a.expert?'Pro ':'')+(echo?'Round ':'Gate ')+(a.index+1)+'/'+a.count);
-      const touch=document.body.classList.contains('touch');
       const ready=a.misses?(flight.active?touch?'Fly':'W':touch?'Tap Go':'W'):'Ready';
       label('job-title',seconds(a.remaining)+(a.state==='armed'?' · '+ready:''));
       const alert=a.id===3&&car.active?crossingAlert(p,-car.drive.velocity.z,world.traffic):undefined;
@@ -1035,16 +1056,16 @@ async function start(){
     }
     if(trip){
       const walk=!car.active,park=trip.parkNow(car.drive,atmosphere.blend);
-      const parkKey=document.body.classList.contains('touch')?'Tap Park to get out':'R to park';
+      const parkKey=touch?'Tap Park to get out':'R to park';
       label('job-category','Meet '+HOSTS[trip.id]+(walk?'':' · '+Math.round(trip.remaining)+' m'));
       label('job-title',walk?'On foot':car.stopping?'Stopping…':trip.arrived?'You’re here':park?'Brake for the pin':trip.hint);
-      label('job-task',walk?'Walk to the host':car.stopping?'Stay on course':park?parkKey:CITY_STOPS[trip.id].title);
+      label('job-task',walk?'Walk to the host':car.stopping?touch?'Tap Keep driving to cancel':'R to cancel':park?parkKey:CITY_STOPS[trip.id].title);
       return;
     }
     if(car.active){
       label('job-category','Missions · Roadster');
       label('job-title',car.stopping?'Stopping…':'Free drive');
-      label('job-task',document.body.classList.contains('touch')?'Tap Park to get out':'R to park · E for camera');
+      label('job-task',car.stopping?touch?'Tap Keep driving to cancel':'R to cancel':touch?'Tap Park to get out':'R to park · E for camera');
       return;
     }
     if(trial.target){
@@ -1057,7 +1078,7 @@ async function start(){
       const altitude=flight.position.y>height?'Dive to ':'Climb to ';
       const level=trial.course==='sky'?flight.altitudeCue(height):altitude+height+' m';
       const turn=inside?'':trial.turn;
-      const courseLabel=turn||document.body.classList.contains('touch')?(trial.course==='sky'?'Sky':'Canyon'):name;
+      const courseLabel=turn||touch?(trial.course==='sky'?'Sky':'Canyon'):name;
       label('job-category',courseLabel+' · '+(trial.index+1)+'/'+gates.length+(turn?' · '+turn:''));
       label('job-title',trial.index?trial.elapsed.toFixed(1)+' s'+splitText(trial.split):inside?'Move to start':'Start ring');
       const cue=steep?'Release forward · '+level.toLowerCase():flight.atLevel(height,radius*.64)?'Fly through · '+height+' m':level;
@@ -1068,6 +1089,12 @@ async function start(){
       label('job-category',trial.info.name+' · '+trial.medal);
       label('job-title',trial.elapsed.toFixed(2)+' seconds');
       label('job-task',trial.best?'Best · '+trial.best.seconds.toFixed(2)+' s':'Course complete');
+      return;
+    }
+    if(canCallJun()){
+      label('job-category','Pier 47 · Moving gates');
+      label('job-title',EVENTS[2].title);
+      label('job-task',touch?'Tap to call Jun':'E · Call Jun');
       return;
     }
     if(flight.active&&surveying){
@@ -1089,7 +1116,7 @@ async function start(){
       label('job-category','Missions  ·  '+book.stars+' / 4 stars');
       label('job-title','Four Star Circuit');
       label('job-task',book.firstLeg(false)||book.firstLeg(true)?'Resume Beck’s relay':
-        document.body.classList.contains('touch')?'Tap to meet the crew':'M · Meet the crew');
+        touch?'Tap to meet the crew':'M · Meet the crew');
       return;
     }
     let task=missions.carrying?'Resume delivery':missions.festival?'View skyline show':'Choose a mission';

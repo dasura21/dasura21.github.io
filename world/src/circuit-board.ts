@@ -175,6 +175,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
       const clock=(pro:boolean)=>event.legs.map(x=>pro?x.expert:x.limit).join(' + ')+' s';
       add(verbs[id]+' · '+clock(false),start(false),true);
       add('Pro · '+clock(true),start(true));
+      add('All missions',actions.pause);
     }
     dialog.showModal();dialog.scrollTop=0;
   }

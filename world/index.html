@@ -141,8 +141,8 @@
       <button id="settings-tab" role="tab" aria-selected="false" aria-controls="settings-page" tabindex="-1">Settings</button>
     </div>
     <section id="help-page" role="tabpanel" tabindex="0" aria-labelledby="help-tab">
-      <div class="drive-note"><strong>Four Star Circuit</strong> <span>M opens missions. Meet a host, then press E to talk. Backspace rewinds one gate. M pauses your run.</span><span>Tap Missions, travel to a host and tap Talk. Pause or rewind a gate below the timer.</span></div>
-      <div class="drive-note"><strong>Tesla Roadster</strong> <span>Press R on foot to drive. Use W and S for forward and reverse, A and D to turn, Space to brake and Shift for boost. E switches camera.</span><span>Tap the steering wheel. Steer with your left thumb and hold Go or Rev with your right. Brake before tight turns.</span></div>
+      <div class="drive-note"><strong>Four Star Circuit</strong> <span>M opens missions or pauses a run. Press E to talk to a host or call Jun in free flight. Backspace rewinds one gate.</span><span>Tap Missions, travel to a host and tap Talk. Pause or rewind a gate below the timer.</span></div>
+      <div class="drive-note"><strong>Tesla Roadster</strong> <span>R calls or parks the car. Use W and S for forward and reverse, A and D to turn, Space to brake and Shift for boost. E switches camera. For directions, open G and choose Drive there.</span><span>Tap the steering wheel. Steer with your left thumb and hold Go or Rev with your right. Brake before tight turns.</span></div>
       <div class="guide-controls">
         <div>
           <h3>Explore</h3>
@@ -173,7 +173,7 @@
         <kbd>T</kbd> Train <kbd>B</kbd> Water taxi <kbd>C</kbd> Cybercab <kbd>V</kbd> Launch camera
         <kbd>G</kbd> Map <kbd>P</kbd> Photo <kbd>X</kbd> Sky trial <kbd>Z</kbd> Canyon run
       </div>
-      <p class="guide-touch">Choose a ride from the bottom bar. Once inside, open River map from this guide to travel or watch a launch. Start a time trial in flight.</p>
+      <p class="guide-touch">Tap the map to travel or choose Drive there for turn directions. In free flight, tap Call Jun to try the moving gates.</p>
     </section>
     <section id="settings-page" role="tabpanel" aria-labelledby="settings-tab" hidden>
     <div class="settings"><label>Storm soundtrack <select id="soundtrack"><option value="2093">2093 instrumental mix</option><option value="game">Original game soundtrack</option></select></label><label>Detail <select id="quality"><option value="auto">Automatic</option><option value="high">High</option><option value="low">Low</option></select></label><label>Camera sensitivity <input id="sensitivity" type="range" min="0.4" max="1.8" step="0.1" value="1" aria-label="Camera sensitivity"></label><label class="check"><input id="touch-toggle" type="checkbox"> Show touch controls</label><label class="check"><input id="motion" type="checkbox"> Reduce atmospheric motion</label></div>
@@ -193,8 +193,8 @@
     <button id="postcard" class="text-button">Save this view as a postcard ↓</button>
     </section>
     <div class="guide-footer">
-      <button id="resume" class="primary">Back to the river →</button>
-      <button id="show-map" class="text-button" hidden>River map →</button>
+      <button id="resume" class="primary">Back to the city →</button>
+      <button id="show-map" class="text-button" hidden>Chicago map →</button>
     </div>
   </dialog>
   <dialog id="atlas" aria-labelledby="atlas-title">
@@ -204,7 +204,10 @@
       <button id="city-view" aria-pressed="true">City streets</button>
       <button id="river-view" aria-pressed="false">Riverwalk</button>
     </div>
-    <canvas id="river-map" width="1504" height="496" aria-label="Riverwalk landmarks and the three elevated rail lines"></canvas>
+    <div id="map-frame">
+      <canvas id="river-map" width="1504" height="496" aria-label="Riverwalk landmarks and the three elevated rail lines"></canvas>
+      <div id="district-pins"></div>
+    </div>
     <div id="travel-method" hidden>
       <div class="sheet-switch" role="group" aria-label="How to reach a host">
         <button id="arrive-now" aria-pressed="true">Fast travel</button>
