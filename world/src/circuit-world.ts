@@ -148,7 +148,7 @@ function rally(kit:Kit,a:Attempt,leg:RoadLeg){
   }
 }
 
-function flightGate(kit:Kit,g:AirGate,t:number,expert:boolean,active:boolean){
+function flightGate(kit:Kit,g:AirGate,t:number,expert:boolean,active:boolean,landed=false){
   const a=opening(g,t,expert);
   const {x,y,z}=a;
   const {add,glow,strut}=kit;
@@ -170,7 +170,7 @@ function flightGate(kit:Kit,g:AirGate,t:number,expert:boolean,active:boolean){
       const f=i*TAU/20;
       const px=x+Math.sin(f)*d*.5,pz=z+Math.cos(f)*d*.5;
       add('light',c,px,y-.78,pz,d*.139,.16,.18,0,f);
-      if(i%5===0){
+      if(!landed&&i%5===0){
         add('light',c,px,y+.38,pz,.12,2.44,.12);
         glow(c,px,y+1.61,pz,4,4,.66);
       }
@@ -278,7 +278,9 @@ export function createCircuitScene(parent:Object3D){
     if(!a)for(let i=0;i<HOST_POINTS.length;i++)meet(host,i,p,reduced?1:t,book.won(i));
     host.flush();
     race.clear();
-    if(a?.playing){
+    if(a?.state==='won'&&a.id===3&&a.leg.kind==='fly'){
+      flightGate(race,a.leg.gates.at(-1)!,t,a.expert,true,true);
+    }else if(a?.playing){
       const leg=a.leg;
       if(leg.kind==='echo')stage(race,a,p);
       else if(leg.kind==='drive')rally(race,a,leg);

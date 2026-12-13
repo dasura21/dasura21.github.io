@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<base href="/">
+<title>Blackout relay · Shot review</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{background:#090f17;color:white;margin:0;font:14px system-ui}
+nav{position:fixed;bottom:2vh;inset-inline:3vw;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+button,output{font:inherit;background:#07121ede;border:1px solid #bacedc;border-radius:7px;color:white;padding:6px}
+button[aria-pressed=true]{background:#c9edfc;color:#102335}
+canvas{display:block}
+nav[hidden]{display:none}
+</style>
+<body>
+<nav><output>Loading</output></nav>
+<script type="module">
+// Manual regression fixture for the two relay handoffs. Run with Vite, H hides controls.
+import * as THREE from 'three';
+import {loadWorldAssets} from '/src/assets.ts';
+import {createAtmosphere} from '/src/atmosphere.ts';
+import {createLens} from '/src/lens.ts';
+import {createWorld} from '/src/world.ts';
+import {Roadster} from '/src/roadster.ts';
+import {createSurveyAircraft} from '/src/survey-flight.ts';
+import {createCircuitScene} from '/src/circuit-world.ts';
+import {Attempt,CircuitBook} from '/src/circuit.ts';
+import {createInverter,LATCH,PICKUP_SECONDS,RETURN_SECONDS} from '/src/inverter.ts';
+import {GRID,RELIGHT} from '/src/courses.ts';
+
+const hud=document.querySelector('nav'),label=document.querySelector('output');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+document.body.append(renderer.domElement);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFShadowMap;
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(56,1,.12,600);
+const lens=createLens(renderer,scene,camera),sky=createAtmosphere(scene,renderer);
+const assets=await loadWorldAssets((n,t)=>label.value=n+' / '+t);
+const world=createWorld(scene,assets),car=new Roadster(scene,assets.roadster);
+const {aircraft,spin}=createSurveyAircraft();
+scene.add(aircraft);
+const kit=createInverter(scene),course=createCircuitScene(scene),book=new CircuitBook();
+const end=RELIGHT.gates.at(-1).point,pose={...GRID.gates.at(-1).point,heading:0};
+const delivery=new Attempt(3,false,34),pickup=new Attempt(3);
+delivery.state='won';pickup.state='transfer';
+const shots=[['Pickup',LATCH],['Liftoff',2.35],['Departure',3.36],['Handover',PICKUP_SECONDS],
+  ['Approach',0,true],['Dock',LATCH,true],['Power',2.9,true],['Finish',RETURN_SECONDS,true]];
+let storm=false,current=0;
+car.call(pose,[],{},pose);
+function frame(){
+  const [name,time,drop]=shots[current];
+  const from={x:end.x+1.6,y:end.y+1.15,z:end.z-1.5};
+  if(drop)kit.deliver(time,from,aircraft,camera,false);
+  else kit.pickup(time,pose,aircraft,camera);
+  spin(time,9,3);
+  sky.setStorm(storm);
+  sky.update(8,20+time,camera.position);
+  world.setMood(sky.blend);
+  car.draw(sky.blend,false);
+  course(camera.position,time,book,drop?delivery:pickup);
+  world.update(20+time,0,car.position,20+time,camera.position,aircraft.position,car.position);
+  world.prepareView(camera);lens.render(sky.blend);
+  for(const button of hud.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.textContent===name||button.textContent==='Storm'&&storm));
+  label.value=time.toFixed(2)+' s';
+}
+function resize(){
+  camera.aspect=innerWidth/innerHeight;
+  camera.fov=camera.aspect<.8?63:56;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  lens.setSize(false);
+  frame();
+}
+function add(name,action){
+  const b=document.createElement('button');b.textContent=name;
+  b.addEventListener('click',()=>{action();frame();});hud.append(b);
+}
+shots.forEach(([name],i)=>add(name,()=>current=i));
+add('Storm',()=>storm=!storm);
+addEventListener('keydown',e=>{if(e.code==='KeyH')hud.hidden=!hud.hidden;});
+addEventListener('resize',resize);
+resize();
+</script>
+</body></html>

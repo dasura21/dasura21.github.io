@@ -112,6 +112,11 @@
       </div>
       <div id="thrust"><button id="climb" aria-label="Hold to climb" aria-keyshortcuts="Space PageUp"><svg viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M5 19l7-7 7 7"/></svg></button><button id="descend" aria-label="Hold to descend" aria-keyshortcuts="Q PageDown"><svg viewBox="0 0 24 24"><path d="m5 5 7 7 7-7M5 12l7 7 7-7"/></svg></button></div></div>
   </section>
+  <aside id="handoff" hidden aria-label="Blackout relay transfer">
+    <span class="eyebrow">Blackout relay</span>
+    <strong id="handoff-line" role="status">Inverter pickup</strong>
+    <button id="handoff-skip" class="glass" aria-keyshortcuts="Escape">Skip →</button>
+  </aside>
   <div id="mode-status" class="mode-status" role="status" aria-live="polite"></div>
   <div id="error" hidden role="alert"><h2>The world couldn’t start.</h2><p id="error-detail"></p><button id="retry">Try again</button><a href="../portfolio.html">Visit the portfolio</a></div>
   <dialog id="photo-mode" aria-label="Photo mode">

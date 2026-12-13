@@ -246,7 +246,7 @@ export class Attempt {
     const g=this.leg.gates[this.index],q=g.point;
     const from=this.previous.x-q.x,to=p.x-q.x;
     if(g.type==='dock'){
-      if(Math.hypot(to,p.z-q.z)<(this.expert?2.25:3.5)&&p.y>=q.y-.37&&p.y-q.y<1.63&&speed<1.7){
+      if(Math.hypot(to,p.z-q.z)<(this.expert?2.25:3.5)&&p.y>=q.y-(this.prior?.095:.37)&&p.y-q.y<1.63&&speed<1.7){
         this.hold+=this.clock-before;
         if(this.hold>=1.12)return this.pass(true);
       }else this.hold=0;

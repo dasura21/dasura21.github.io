@@ -1,10 +1,11 @@
+import {createInverter,LATCH,PICKUP_SECONDS,RETURN_SECONDS} from './inverter.ts';
 import {createGantry} from './gantry.ts';
 import {crossingAlert} from './crossing.ts';
 import {createPaceCar} from './pace-car.ts';
 import {targetLap} from './pace.ts';
 import {createCircuitBoard} from './circuit-board.ts';
 import {createCircuitScene} from './circuit-world.ts';
-import {EVENTS,ECHO} from './courses.ts';
+import {EVENTS,ECHO,RELIGHT} from './courses.ts';
 import {Attempt,CircuitBook,seconds,type Signal,type Start} from './circuit.ts';
 import {Roadster} from './roadster.ts';
 import {driveSpawn,type CarPose} from './drive.ts';
@@ -142,6 +143,7 @@ async function start(){
   const discovery=createDiscovery(storage);
   const book=new CircuitBook(storage);
   let attempt:Attempt|undefined,trip:StreetTrip|undefined;
+  let shot:{run:Attempt;best:boolean;fresh:boolean;elapsed:number}|undefined;
   const missions=new Dispatch(storage,false);
   const selectTab=bindGuideTabs();
   const stations=guide.querySelectorAll<HTMLButtonElement>('[data-exhibit]');
@@ -197,6 +199,7 @@ async function start(){
   car.paint(book.paint);
   const drawCircuit=createCircuitScene(scene);
   const gantry=createGantry(scene);
+  const inverter=createInverter(scene);
   const paceCar=createPaceCar(scene,assets.roadster);
   const charge=$('charge').querySelector('i')!;
   const riding=()=>car.active||rail.active||cruise.active||harbor.active||cab.active;
@@ -340,8 +343,8 @@ async function start(){
   const syncEnabled=()=>{
     const enabled=playing&&!paused();
     audio.setPaused(!enabled);
-    controller.setEnabled(enabled&&!flight.active&&!riding()&&!attempt?.listen);
-    flightInput.setEnabled(enabled&&(flight.active||car.active));
+    controller.setEnabled(enabled&&!shot&&!flight.active&&!riding()&&!attempt?.listen);
+    flightInput.setEnabled(enabled&&!shot&&(flight.active||car.active));
     if(!enabled||riding())clearRun();
   };
   let screening=false;
@@ -779,8 +782,38 @@ async function start(){
     }
     clearAttempt();updateControls();
     audio.cue(a.state==='lost'?'land':a.state==='transfer'?'arrival':'complete');
+    if(a.id===3&&a.state!=='lost'){
+      // The time or checkpoint was saved above. Skipping, pausing in
+      // another tab or reloading here can never cost the player the leg.
+      shot={run:a,best,fresh,elapsed:0};
+      if(prefs.reduced){endShot();return;}
+      document.body.classList.add('transferring');
+      $('handoff').hidden=false;
+      label('handoff-line',a.prior?'Connecting the grid':'Inverter pickup');
+      syncEnabled();focusGame();
+      return;
+    }
     board.detail(a.id,a,best,fresh);syncEnabled();
   }
+  function endShot(){
+    if(!shot)return;
+    const {run,best,fresh}=shot;
+    shot=undefined;
+    if(run.prior){
+      const dock=RELIGHT.gates.at(-1)!.point;
+      flight.recall({...dock,y:dock.y+2.28});
+    }else{
+      parkCar();
+      flight.recall(RELIGHT.start);
+    }
+    surveyAircraft.position.copy(flight.position);
+    surveyAircraft.rotation.set(0,Math.PI*.5,0);
+    document.body.classList.remove('transferring');
+    $('handoff').hidden=true;
+    updateControls();
+    board.detail(run.id,run,best,fresh);syncEnabled();
+  }
+  $('handoff-skip').addEventListener('click',endShot);
   function routeTo(id:number){
     if(!car.active){
       const p=controller.position;
@@ -909,6 +942,12 @@ async function start(){
   };
   $('interact').addEventListener('click',interact);
   addEventListener('keydown',event=>{
+    if(shot){
+      if(!event.repeat&&!paused()&&['KeyE','Space','Escape','Enter'].includes(event.code)){
+        event.preventDefault();endShot();
+      }
+      return;
+    }
     const focused=event.target as HTMLElement;
     if(focused.closest('button,input,select,a,dialog')||event.repeat||event.altKey||event.ctrlKey||event.metaKey||paused())return;
     if(!playing){
@@ -1090,6 +1129,24 @@ async function start(){
       district=world.colliders;
       controller.setColliders(withCrew());
     }
+    if(shot){
+      const delivering=!!shot.run.prior,before=shot.elapsed,t=shot.elapsed+=dt;
+      if(delivering)inverter.deliver(t,flight.position,surveyAircraft,camera,shot.run.expert);
+      else inverter.pickup(t,car.drive,surveyAircraft,camera);
+      if(before<LATCH&&t>=LATCH){
+        label('handoff-line',delivering?'Kinzie is back online':'Next stop · Kinzie Street');
+        audio.cue('link');
+      }
+      spin(time,9,3);
+      drawCircuit(camera.position,time,book,shot.run);
+      atmosphere.update(dt,time,camera.position);world.setMood(atmosphere.blend);
+      audio.update(dt);
+      audio.listen({time,railTime,camera,player:controller.position,speed:7,phase:0,grounded:false,mode:'drone',
+        thrust:.74,traffic:world.traffic,cityTraffic:world.cityTraffic,storm:atmosphere.blend,transmitting:t>=LATCH});
+      drawWorld();
+      if(t>=(delivering?RETURN_SECONDS:PICKUP_SECONDS))endShot();
+      return;
+    }
     let goal:Point|undefined;
     if(car.active){
       if(car.advance(dt,flightInput.getDrive(),atmosphere.blend,world.colliders)){
@@ -1192,6 +1249,9 @@ async function start(){
       else if(car.active){trip.update(car.drive);goal=trip.goal;}
       else goal=HOST_POINTS[trip.id];
     }
+    // Resolving a finish can open a sheet or start a transfer. Hold the
+    // physical load on the last scored frame as the camera changes.
+    const scored=attempt;
     if(attempt){
       const speed=car.active?car.drive.speed:flight.active?Math.hypot(flight.speed,flight.verticalSpeed):controller.speed;
       respond(attempt.advance(eye,dt,speed,car.active?car.drive.impact:0,controller.grounded));
@@ -1211,6 +1271,7 @@ async function start(){
     gantry(eye,time,attempt,prefs.reduced);
     const rival=paceCar(car.position,attempt,camera.position);
     car.draw(atmosphere.blend,prefs.reduced);
+    inverter.carry(scored,car.drive,surveyAircraft);
     world.drivingLights.aim(car.active?car.position:undefined,car.drive.heading,car.drive.braking||Math.abs(car.drive.speed)<.1);
     const fov=car.active?(car.hood?68:camera.aspect<.8?63:55)+(prefs.reduced?0:Math.abs(car.drive.speed)*.25):(camera.aspect<.8?61:55)+(prefs.reduced?0:rail.active?8:flight.active?flight.speed*.34:Math.max(0,controller.speed-1.7)*1.7);
     // A constant angular margin keeps the nose in the frame even without

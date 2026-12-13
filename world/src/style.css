@@ -649,6 +649,15 @@ body:not(.playing) #photo,.photographing :is(#key-art,#hud,#welcome,.topbar,.moo
   #dashboard #charge{position:absolute;bottom:2px;width:48%;height:3px}
 }
 
+body.transferring :is(#hud,.mood-switch,.topbar,.mode-status,#diagnostics){display:none}
+#handoff{
+  position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;
+  padding:var(--top) var(--right) max(32px,var(--bottom)) var(--left);
+  color:white;background:linear-gradient(transparent 60%,#041521b8 100%);text-shadow:0 2px 4px #071221;
+}
+#handoff strong{font:650 clamp(20px,3vw,34px)/1.1 Space,sans-serif;letter-spacing:-.035em}
+#handoff-skip{position:absolute;top:var(--top);right:var(--right);border-radius:30px;font-weight:650;min-height:44px;padding:0 19px}
+
 /* Four Star Circuit · pit credentials and timed events */
 #dispatch{width:min(94vw,850px)}
 #dispatch h2{margin-bottom:16px}
