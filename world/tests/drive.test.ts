@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {loadModel} from './load-model.ts';
 import {RoadsterDrive,driveSpawn,PARKED,stepOut} from '../src/drive.ts';
 import {Roadster} from '../src/roadster.ts';
+import {createCityTraffic} from '../src/city-traffic.ts';
 import {stepTraffic} from '../src/traffic.ts';
 import {CITY_STOPS,roadClearance} from '../src/streets.ts';
 import type {CollisionBox} from '../src/contracts.ts';
@@ -176,4 +177,58 @@ test('A turning truck yields before its front corner can shove a stationary Road
   assert.equal(truck.velocity,0);
   for(let i=0;i<100;i++)w.update(10+i/30,1/30,new THREE.Vector3(),0,p);
   assert.ok(truck.velocity>3);
+});
+
+test('A tail bump cannot trap Wacker traffic in a permanent stop',()=>{
+  for(const d of [-1,1] as const)for(const length of [4.7,5.7,17.7]){
+    const car=new THREE.Vector3(-d*(length*.5+2.3),0,22);
+    const actor={x:0,length,lane:22,kind:'cybercab' as const,direction:d,speed:6.7};
+    const traffic=[actor];
+    for(let j=0;j<60;j++)stepTraffic(traffic,1/60,car,0,car);
+    assert.ok(actor.x*d>6,'leader froze because of a follower');
+    const walker={x:actor.x-d*(length*.5+.52),z:22};
+    for(let j=0;j<60;j++)stepTraffic(traffic,1/60,walker);
+    assert.ok(actor.x*d>12,'pedestrian behind the tail stopped the leader');
+  }
+});
+
+test('Free drive meets a slower cab, follows it through a stop and restarts on held Go',()=>{
+  for(const fps of [15,60])for(const rain of [0,1]){
+    const driver=car();driver.reset({x:-50,z:22,heading:Math.PI*.5});
+    const lead={x:0,lane:22,direction:1 as const,length:4.7,kind:'cybercab' as const,
+      speed:6.4,velocity:6.4,requestedStop:false};
+    const flow={traffic:[lead],cityTraffic:[]};
+    const box:CollisionBox={center:[0,.75,22],half:[2.42,.74,1.09],dynamic:true};
+    for(let i=0;i<fps*18;i++){
+      lead.requestedStop=i>=fps*7&&i<fps*12;
+      stepTraffic(flow.traffic,1/fps,driver,driver.x,driver.position);
+      box.center[0]=lead.x;
+      driver.update(1/fps,go,rain,[box],flow);
+      assert.ok(lead.x-driver.x>6.95,'following gap lost');
+      if(i===fps*11)assert.ok(driver.speed<.35);
+    }
+    assert.ok(driver.following&&Math.abs(driver.speed-lead.velocity)<.15);
+    assert.equal(driver.hits,0);
+    driver.update(.08,{...go,boost:true},rain,[box],flow);
+    assert.ok(!driver.following&&driver.speed>lead.velocity);
+  }
+});
+
+test('Driver retains throttle in a challenge, a separate lane or crossing traffic',()=>{
+  const expected=car();expected.reset({x:0,z:22,heading:Math.PI*.5});
+  const turning=createCityTraffic().cars[0];
+  Object.assign(turning,{x:10,z:22,velocity:2,angle:Math.PI*.5});
+  const flow={traffic:[{x:10,lane:15.5,direction:1 as const,kind:'cybercab' as const,speed:1,length:4.7},
+                      {x:18,lane:22,direction:-1 as const,kind:'cybercab' as const,speed:1,length:4.7}],cityTraffic:[turning]};
+  const free=car();free.reset({x:0,z:22,heading:Math.PI*.5});
+  for(let i=0;i<30;i++){
+    expected.update(1/30,go,0,[]);
+    free.update(1/30,go,0,[],flow);
+  }
+  assert.equal(free.speed,expected.speed);
+  assert.ok(free.speed>8);
+  turning.angle=0;
+  free.update(.05,go,0,[],flow);
+  expected.update(.05,go,0,[]);
+  assert.ok(free.following&&free.braking&&free.speed<expected.speed);
 });

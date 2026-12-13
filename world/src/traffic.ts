@@ -87,14 +87,15 @@ export function stepTraffic(vehicles: RoadVehicle[], dt: number, player: { x: nu
       const offset=player.x-vehicle.x;
       const pedestrianAhead=(offset-trafficSpan*Math.round(offset/trafficSpan))*vehicle.direction;
       // Yield before a visitor reaches the lane, including the full truck width.
-      if(Math.abs(player.z-vehicle.lane)<3.1&&pedestrianAhead>-vehicle.length/2-1)
+      // A car moving away must never yield to someone at its rear bumper.
+      if(Math.abs(player.z-vehicle.lane)<3.1&&pedestrianAhead>0)
         follow(pedestrianAhead-vehicle.length/2-1.3,0);
       // The nose of a perpendicular Roadster can reach both lanes. As
       // soon as it clears a vehicle’s mirrors, let that lane flow again.
       if(roadster&&Math.abs(roadster.z-vehicle.lane)<(vehicle.halfWidth??1.45)+CAR_REACH-1e-6){
         const dx=roadster.x-vehicle.x;
         const ahead=(dx-trafficSpan*Math.round(dx/trafficSpan))*vehicle.direction;
-        if(ahead>-vehicle.length/2-2.35)follow(ahead-vehicle.length/2-7.4,0);
+        if(ahead>0)follow(ahead-vehicle.length/2-7.4,0);
       }
       const next=current+THREE.MathUtils.clamp(target-current,-braking*fixedStep,acceleration*fixedStep);
       const distance=Math.min(clearance,Math.max(0,(current+next)*.5*fixedStep));

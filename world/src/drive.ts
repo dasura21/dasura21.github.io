@@ -1,5 +1,5 @@
 import {MathUtils,Vector3} from 'three';
-import type {CollisionBox} from './contracts.ts';
+import type {CollisionBox,WorldView} from './contracts.ts';
 import {STREETS,WACKER,bounded,closestStreet,roadClearance,type XZ} from './streets.ts';
 
 /** Heading is clockwise from geographic north. The Blender asset is 4.54 m
@@ -7,6 +7,7 @@ import {STREETS,WACKER,bounded,closestStreet,roadClearance,type XZ} from './stre
 export const WHEELBASE=2.76, TYRE=.356, DRIVE_TICK=1/120;
 export type CarPose=XZ&{heading:number};
 export type DriveInput={steer:number;power:number;brake:boolean;boost:boolean};
+export type StreetFlow=Pick<WorldView,'traffic'|'cityTraffic'>;
 export const PARKED:DriveInput={steer:0,power:0,brake:false,boost:false};
 const damp=MathUtils.damp,clamp=MathUtils.clamp;
 export const CAR_RADIUS=.979;
@@ -17,6 +18,28 @@ const brakeForce=16.2;
 export function stoppingDistance(speed:number,rain:number){
   return speed*speed/(2*brakeForce*gripFactor(rain));
 }
+// Free drive only. A held accelerator follows the slower car in the lane.
+// Leave lateral control, oncoming cars and cross traffic to the driver.
+function followingLimit(driver:CarPose,rain:number,flow:StreetFlow){
+  let cap=Infinity;
+  const fx=Math.sin(driver.heading),fz=-Math.cos(driver.heading);
+  const slow=5.8*gripFactor(rain);
+  const consider=(x:number,z:number,ux:number,uz:number,len:number,speed:number,width:number)=>{
+    const alignment=ux*fx+uz*fz;
+    if(alignment<.962)return;
+    const dx=x-driver.x,dz=z-driver.z;
+    const along=dx*ux+dz*uz;
+    if(along<=0||along>125||Math.abs(dx*uz-dz*ux)>width+CAR_RADIUS+.15)return;
+    const space=along-len*.5-CAR_REACH-3.3-speed*.62;
+    // Close the final metres gradually after the initial regenerative stop.
+    const safe=Math.sqrt(Math.max(0,speed*speed+2*slow*space));
+    cap=Math.min(cap,Math.max(0,speed+.93*space),safe);
+  };
+  for(const v of flow.traffic)consider(v.x,v.lane,v.direction,0,v.length,v.velocity??v.speed,v.halfWidth??1.33);
+  for(const v of flow.cityTraffic)consider(v.x,v.z,Math.cos(v.angle),Math.sin(v.angle),v.length,v.velocity,v.halfWidth??1.26);
+  return cap;
+}
+
 function intersects(x:number,z:number,boxes:readonly CollisionBox[],radius:number){
   return boxes.some(({center:c,half:h})=>c[1]-h[1]<1.95&&c[1]+h[1]>.06&&Math.abs(x-c[0])<h[0]+radius&&Math.abs(z-c[2])<h[2]+radius);
 }
@@ -88,6 +111,7 @@ export class RoadsterDrive {
   impact=0;
   boost=false;
   braking=false;
+  following=false;
   get x(){return this.position.x;}
   get z(){return this.position.z;}
   reset(p:CarPose){
@@ -95,9 +119,9 @@ export class RoadsterDrive {
     this.velocity.setScalar(0);this.energy=1;
     this.remainder=this.nextHit=this.shiftHold=this.speed=this.steer=this.spin=0;
     this.acceleration=this.lateral=this.slip=this.hits=this.impact=this.travelled=0;
-    this.discharged=this.boost=this.braking=false;
+    this.discharged=this.boost=this.braking=this.following=false;
   }
-  update(dt:number,input:DriveInput,rain:number,boxes:readonly CollisionBox[]){
+  update(dt:number,input:DriveInput,rain:number,boxes:readonly CollisionBox[],flow?:StreetFlow){
     this.boxes=boxes;this.impact=0;
     // Only boxes close enough to reach during this frame enter the
     // high-frequency contact loop. Dynamic trucks reuse the same objects.
@@ -106,13 +130,21 @@ export class RoadsterDrive {
       const {center:c,half:h}=box;
       if(Math.abs(this.x-c[0])<h[0]+10&&Math.abs(this.z-c[2])<h[2]+10&&c[1]-h[1]<1.24&&c[1]+h[1]>.08)this.near.push(box);
     }
+    const limit=flow&&input.power>0&&!input.boost&&!input.brake
+      ?followingLimit(this,rain,flow):Infinity;
     this.remainder+=clamp(dt,0,.1);
+    // Distribute the change across this frame's physics steps. Applying it
+    // all on the first step makes the brake lamps flicker at lower frame rates.
+    const ticks=Math.max(1,Math.floor((this.remainder+1e-9)/DRIVE_TICK));
+    const change=(limit-this.speed)/ticks;
+    let target=this.speed;
     while(this.remainder>=DRIVE_TICK-1e-9){
-      this.step(input,rain);
+      target+=change;
+      this.step(input,rain,target);
       this.remainder-=DRIVE_TICK;
     }
   }
-  private step(input:DriveInput,rain:number){
+  private step(input:DriveInput,rain:number,limit:number){
     const dt=DRIVE_TICK,prev=this.speed,v=Math.abs(prev);
     const pedal=clamp(input.power,-1,1),wheel=clamp(input.steer,-1,1);
     this.nextHit=Math.max(0,this.nextHit-dt);
@@ -145,6 +177,11 @@ export class RoadsterDrive {
       const assist=Math.min(13,Math.max(0,v-13)*1.61)*turnIntent*turnIntent;
       const dv=drive*Math.abs(pedal)*grip-assist-(v>ceiling?coast:0);
       this.speed=Math.sign(pedal)*Math.max(0,v+dv*dt);
+    }
+    this.following=this.speed>limit;
+    if(this.following){
+      this.speed=Math.max(limit,v-brakeForce*grip*dt);
+      this.braking=this.speed<prev-.6*dt||this.speed<.06;
     }
     const distance=(this.speed+prev)*.5*dt;
     const curvature=clamp(Math.tan(this.steer)/WHEELBASE,-lateralLimit/Math.max(1,v*v),lateralLimit/Math.max(1,v*v));

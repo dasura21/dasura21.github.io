@@ -1181,14 +1181,14 @@ async function start(){
     }
     let goal:Point|undefined;
     if(car.active){
-      if(car.advance(dt,flightInput.getDrive(),atmosphere.blend,world.colliders)){
+      if(car.advance(dt,flightInput.getDrive(),atmosphere.blend,world.colliders,attempt?undefined:world)){
         parkCar();updateControls();controller.update(0,time);
         announce('Parked · Drive to get back in',1900);
       }else{
         followCar(dt);
         const motor=car.drive;
         label('drive-speed',String(Math.round(Math.abs(motor.speed)*2.23694)));
-        label('drive-gear',motor.speed<-.02?'R':motor.braking?'B':'D');
+        label('drive-gear',motor.following?'Follow':motor.speed<-.02?'R':motor.braking?'B':'D');
         $('dashboard').classList.toggle('power',motor.boost);
         charge.style.transform='scaleX('+motor.energy.toFixed(3)+')';
         if(motor.impact>3.5)audio.cue('land');

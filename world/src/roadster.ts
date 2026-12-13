@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {driveSpawn, RoadsterDrive, stepOut, type CarPose, type DriveInput} from './drive.ts';
+import {driveSpawn, RoadsterDrive, stepOut, type CarPose, type DriveInput, type StreetFlow} from './drive.ts';
 import {streetFinish} from './finish.ts';
 import {cluster} from './scenery.ts';
 import type {CollisionBox} from './contracts.ts';
@@ -140,9 +140,9 @@ export class Roadster {
   draw(storm:number,reduced:boolean){
     if(this.present)this.art.draw(this.drive,storm,reduced);
   }
-  advance(dt:number,controls:DriveInput,storm:number,boxes:readonly CollisionBox[]){
+  advance(dt:number,controls:DriveInput,storm:number,boxes:readonly CollisionBox[],flow?:StreetFlow){
     if(this.stopping){controls.power=0;controls.steer=0;controls.brake=true;}
-    this.drive.update(dt,controls,storm,boxes);
+    this.drive.update(dt,controls,storm,boxes,flow);
     return this.stopping&&Math.abs(this.drive.speed)<.04;
   }
   view(camera:THREE.PerspectiveCamera,input:PlayerInput,dt:number,boxes:readonly CollisionBox[],reduced:boolean,lineup=false){
