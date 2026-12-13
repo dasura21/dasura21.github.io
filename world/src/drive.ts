@@ -11,6 +11,7 @@ export const PARKED:DriveInput={steer:0,power:0,brake:false,boost:false};
 const damp=MathUtils.damp,clamp=MathUtils.clamp;
 export const CAR_RADIUS=.979;
 const length=1.31,girth=CAR_RADIUS;
+export const CAR_REACH=length+girth;
 const gripFactor=(rain:number)=>1-.18*rain;
 const brakeForce=16.2;
 export function stoppingDistance(speed:number,rain:number){

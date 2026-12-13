@@ -131,3 +131,49 @@ test('Traffic yields to a Roadster parked across both lanes and advances at the 
     assert.ok((295-actor.x)*direction>12);
   }
 });
+
+test('Waiting behind the line lets a crossing Semi or Cybertruck clear Wacker in either direction',async()=>{
+  const {build}=await import('./course-setup.ts');
+  const {crossingAlert}=await import('../src/crossing.ts');
+  const fleet=build().traffic;
+  for(const [seconds,z,kind] of [[44,25.8,'semi'],[26,25.55,'cybertruck'],[28,19.3,'semi']] as const){
+    const vehicles=fleet.map(v=>({...v}));
+    const m=car();m.reset({x:295,z,heading:0});
+    for(let i=0;i<seconds*15;i++)stepTraffic(vehicles,1/15,{x:0,z:0},295);
+    const crossing=vehicles.find(v=>v.kind===kind&&Math.abs(v.lane-z)<4&&Math.abs(v.x-295)<v.length/2)!;
+    assert.ok(crossing);
+    assert.match(crossingAlert(m,0,vehicles)!,/Yield/);
+    const start=crossing.x;
+    for(let i=0;i<15*5;i++)stepTraffic(vehicles,1/15,m,295,m.position);
+    assert.ok(Math.abs(crossing.x-start)>crossing.length*.5+2.35,kind+' still blocking the crossing');
+  }
+});
+
+test('The relay warns a boosted driver while a full emergency stop is still possible in rain',async()=>{
+  const {crossingAlert}=await import('../src/crossing.ts');
+  const lorry={x:283,lane:22,direction:1 as const,kind:'semi' as const,speed:5.2,length:17.7};
+  const m=car();m.reset({x:295,z:118,heading:0});m.speed=43;
+  let alert=false;
+  for(let i=0;i<150&&m.speed>0;i++){
+    if(crossingAlert(m,m.speed,[lorry]))alert=true;
+    m.update(1/30,{...PARKED,brake:alert,boost:!alert,power:alert?0:1},1,[]);
+    lorry.x+=lorry.speed/30;
+  }
+  assert.ok(alert&&m.z>26,'stopped at '+m.z);
+});
+
+test('A turning truck yields before its front corner can shove a stationary Roadster across a legal parking space',async()=>{
+  const {build}=await import('./course-setup.ts');
+  const w=build();
+  const m=car();m.reset({x:-107,z:-344.75,heading:0});
+  const p=m.position.clone();
+  for(let i=0;i<300;i++){
+    w.update(i/30,1/30,m.position,0,m.position,undefined,m.position);
+    m.update(1/30,PARKED,0,w.colliders);
+  }
+  assert.ok(m.position.distanceTo(p)<.01,'rolled '+m.position.distanceTo(p)+' m');
+  const truck=w.cityTraffic[1];
+  assert.equal(truck.velocity,0);
+  for(let i=0;i<100;i++)w.update(10+i/30,1/30,new THREE.Vector3(),0,p);
+  assert.ok(truck.velocity>3);
+});

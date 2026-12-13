@@ -1,3 +1,4 @@
+import {stoppingDistance} from './drive.ts';
 import type {RoadVehicle} from './traffic.ts';
 import type {XZ} from './streets.ts';
 
@@ -5,8 +6,11 @@ import type {XZ} from './streets.ts';
  * through each lane to flag traffic hidden by the corner. A stationary
  * driver is assumed to start pulling away. This is an advisory only. */
 export function crossingAlert(driver:XZ,northSpeed:number,traffic:readonly RoadVehicle[]){
-  if(driver.z>65||driver.z<13||northSpeed< -1)return;
   const v=Math.max(0,northSpeed);
+  // Boost can carry a car over 70 m under full braking in a storm.
+  // Reserve a reaction window before it reaches the near lane.
+  const approach=Math.max(65,26.5+stoppingDistance(v,1)+v*.47);
+  if(driver.z>approach||driver.z<13||northSpeed< -1)return;
   let left=false,right=false;
   for(const car of traffic){
     const dz=driver.z-car.lane;

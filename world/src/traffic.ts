@@ -1,3 +1,4 @@
+import {CAR_REACH} from './drive.ts';
 import {createDistantFleet,HUBS} from './distant-fleet.ts';
 import type {CityTraffic,CityVehicle} from './city-traffic.ts';
 import {streetFinish} from './finish.ts';
@@ -13,6 +14,8 @@ export interface RoadVehicle {
   direction: 1 | -1;
   speed: number;
   length: number;
+  /** Half width of the exported collision box, including mirrors. */
+  halfWidth?: number;
   /** Actual speed; `speed` is the free-flow target. */
   velocity?: number;
   requestedStop?: boolean;
@@ -86,9 +89,9 @@ export function stepTraffic(vehicles: RoadVehicle[], dt: number, player: { x: nu
       // Yield before a visitor reaches the lane, including the full truck width.
       if(Math.abs(player.z-vehicle.lane)<3.1&&pedestrianAhead>-vehicle.length/2-1)
         follow(pedestrianAhead-vehicle.length/2-1.3,0);
-      // A perpendicular car can occupy both lanes at once. Allow the full
-      // 2.34 m swept half-length plus the wider truck mirrors.
-      if(roadster&&Math.abs(roadster.z-vehicle.lane)<3.85){
+      // The nose of a perpendicular Roadster can reach both lanes. As
+      // soon as it clears a vehicle’s mirrors, let that lane flow again.
+      if(roadster&&Math.abs(roadster.z-vehicle.lane)<(vehicle.halfWidth??1.45)+CAR_REACH-1e-6){
         const dx=roadster.x-vehicle.x;
         const ahead=(dx-trafficSpan*Math.round(dx/trafficSpan))*vehicle.direction;
         if(ahead>-vehicle.length/2-2.35)follow(ahead-vehicle.length/2-7.4,0);
@@ -196,6 +199,7 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets, city?:Cit
   }));
   const roadColliders:CollisionBox[]=moving.map(vehicle=>{
     const b=roadBounds.get(vehicle.kind)!;
+    vehicle.halfWidth=b.half.x+.06;
     return {center:[vehicle.x,.025+b.center.y,0],half:[b.half.z+.06,b.half.y+.025,b.half.x+.06],dynamic:true};
   });
   const roadCameraObstacles=roadColliders.map((box,index)=>{

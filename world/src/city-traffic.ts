@@ -6,7 +6,7 @@ const HALF_PI=Math.PI/2;
 type Lane={length:number;sample:(s:number,result:Pose)=>void};
 type Pose=XZ&{angle:number;bend:number};
 export type CityVehicle=Pose&{
-  kind:'cybercab'|'cybertruck';length:number;velocity:number;
+  kind:'cybercab'|'cybertruck';length:number;halfWidth?:number;velocity:number;
   station:number;odometer:number;lane:Lane;cruise:number;leader:number;
   signal:number;braking:boolean;
 };
@@ -59,6 +59,7 @@ export function createCityTraffic(){
     }
   }
   const next=new Float64Array(cars.length);
+  const ahead:Pose={x:0,z:0,angle:0,bend:0};
   let remainder=0;
   function update(dt:number,player:XZ,roadster?:XZ){
     const step=1/60;
@@ -73,8 +74,20 @@ export function createCityTraffic(){
         const s=Math.sin(v.angle),c=Math.cos(v.angle);
         function yieldTo(p:XZ,margin:number){
           const dx=p.x-v.x,dz=p.z-v.z,along=dx*c+dz*s;
-          if(along<0||along>27||Math.abs(dx*s-dz*c)>margin+1.28)return;
-          clearance=Math.min(clearance,along-v.length*.5-margin-1.53);
+          if(along>27||along< -4)return;
+          if(along>=0&&Math.abs(dx*s-dz*c)<=margin+1.28)
+            clearance=Math.min(clearance,along-v.length*.5-margin-1.53);
+          if(v.bend>12||Math.abs(dx)>19||Math.abs(dz)>19||clearance<=0)return;
+          // The outside corner swings wide of the current tangent. Sweep
+          // the same rotated bounds used by the character and car motors.
+          const half=v.length*.5+.14,width=v.halfWidth??1.27;
+          for(let d=.25;d<=Math.min(12,clearance+1.6);d+=.75){
+            v.lane.sample(v.station+d,ahead);
+            const ca=Math.abs(Math.cos(ahead.angle)),sa=Math.abs(Math.sin(ahead.angle));
+            const x=Math.max(0,Math.abs(p.x-ahead.x)-ca*half-sa*width);
+            const z=Math.max(0,Math.abs(p.z-ahead.z)-sa*half-ca*width);
+            if(x*x+z*z<=margin*margin){clearance=Math.min(clearance,d-1.55);break;}
+          }
         }
         yieldTo(player,.66);
         if(roadster)yieldTo(roadster,2.42);
