@@ -17,10 +17,10 @@
   <meta property="og:image:alt" content="An illustration of David on the Chicago Riverwalk beneath a delivery drone and an elevated train at golden hour.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23172527'/%3E%3Cpath d='M20 15h12c24 0 24 34 0 34H20z' fill='none' stroke='%23e6bc78' stroke-width='5'/%3E%3C/svg%3E">
-  <script type="module" crossorigin src="./assets/world-Bf3pgPBN.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/assets-By1cs9zl.js">
+  <script type="module" crossorigin src="./assets/world-CeCK-VXn.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/assets-CaLpQIud.js">
   <link rel="stylesheet" crossorigin href="./assets/assets-Cj-PqkTw.css">
-  <link rel="stylesheet" crossorigin href="./assets/world-6KtRXDwB.css">
+  <link rel="stylesheet" crossorigin href="./assets/world-CqZ-NA0W.css">
 </head>
 <body>
   <canvas id="world" aria-label="Walkable Chicago Riverwalk in 2047. Use the controls below or open the field guide." tabindex="0"></canvas>
@@ -67,6 +67,8 @@
       <span><small id="job-category">Missions</small><strong id="job-title">River dispatch</strong><span id="job-task">Choose a mission</span></span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
     </button>
+    <div id="race-tools" hidden><button id="recover" class="glass" title="Last checkpoint (Backspace)" aria-keyshortcuts="Backspace"><svg viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></svg><span id="recover-text">Rewind</span></button>
+      <button id="pause-race" class="glass" aria-label="Pause challenge" title="Pause challenge (M)"><svg viewBox="0 0 24 24"><path d="M8 6v12M16 6v12" stroke-width="4"/></svg></button></div>
     <div id="rewards" hidden><button id="reward-action"></button><button id="next-job" class="glass"></button></div>
     </div>
     <div id="waypoint" hidden aria-hidden="true"><svg viewBox="0 0 32 36"><path d="M16 1 31 16 16 34 1 16Z"/><path d="M10 17l6-6 6 6"/></svg><span></span><b><kbd>Space</kbd> Jump forward</b></div>
@@ -134,6 +136,7 @@
       <button id="settings-tab" role="tab" aria-selected="false" aria-controls="settings-page" tabindex="-1">Settings</button>
     </div>
     <section id="help-page" role="tabpanel" tabindex="0" aria-labelledby="help-tab">
+      <div class="drive-note"><strong>Four Star Circuit</strong> <span>M opens missions. Meet a host, then press E to talk. Backspace rewinds one gate. M pauses your run.</span><span>Tap Missions, travel to a host and tap Talk. Pause or rewind a gate below the timer.</span></div>
       <div class="drive-note"><strong>Tesla Roadster</strong> <span>Press R on foot to drive. Use W and S for forward and reverse, A and D to turn, Space to brake and Shift for boost. E switches camera.</span><span>Tap the steering wheel. Steer with your left thumb and hold Go or Rev with your right. Brake before tight turns.</span></div>
       <div class="guide-controls">
         <div>
@@ -206,15 +209,45 @@
     </div>
   </dialog>
   <dialog id="dispatch" aria-labelledby="board-title">
-    <button class="close" aria-label="Close missions">×</button><span class="eyebrow">River dispatch</span>
-    <h2 id="board-title">Missions <small id="mission-count"></small></h2>
+    <button class="close" aria-label="Close missions">×</button><span class="eyebrow">Chicago &nbsp; / &nbsp; 2047</span>
+    <h2 id="board-title">Missions</h2>
+    <div class="job-tabs" role="group" aria-label="Mission sets">
+      <button id="city-jobs" aria-pressed="true" aria-controls="festival-board">Four Star Circuit <span id="star-count"></span></button>
+      <button id="local-jobs" aria-pressed="false" aria-controls="river-board">River dispatch <span id="mission-count"></span></button>
+    </div>
+    <div id="festival-board">
+      <div id="race-actions" hidden></div>
+      <p id="circuit-intro"></p>
+      <div id="hosts"></div>
+      <div class="enamels"><div><small>Roadster paint</small><strong id="paint-label"></strong></div>
+        <div id="paints" role="group" aria-label="Roadster colors"></div></div>
+      <button id="night-show" class="text-button" hidden>Watch the skyline show →</button>
+    </div>
+    <div id="river-board" hidden>
     <p id="board-intro">Lend a hand on the Riverwalk or pilot a delivery above the city.</p>
     <div class="board-actions"><button id="watch-show" class="primary" hidden>View skyline show</button>
       <button id="resume-cargo" class="primary" hidden></button>
       <button id="recover-cargo" hidden></button></div>
     <div id="mission-list"></div>
+    </div>
     <div class="board-foot"><button id="free-roam" class="text-button">Explore freely</button>
       <button id="dispatch-book" data-passport class="passport-link">Riverwalk passport</button></div>
+  </dialog>
+  <dialog id="challenge" aria-labelledby="event-name">
+    <button class="close" aria-label="Close challenge">×</button>
+    <div class="host-id">
+      <div id="host-portrait"></div>
+      <div><small id="host-role"></small><strong id="host-name"></strong><span id="host-location"></span></div>
+    </div>
+    <div class="host-conversation">
+      <small id="event-category"></small>
+      <h2 id="event-name"></h2>
+      <p id="host-line"></p>
+      <div id="event-score"></div>
+      <details id="host-tip"><summary id="ask-host"></summary><p id="host-answer"></p></details>
+      <p id="event-controls"></p>
+      <div id="accepts"></div>
+    </div>
   </dialog>
   <dialog id="passport" aria-labelledby="passport-title">
     <button class="close" aria-label="Close passport">×</button>

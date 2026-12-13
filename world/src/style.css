@@ -637,3 +637,111 @@ body:not(.playing) #photo,.photographing :is(#key-art,#hud,#welcome,.topbar,.moo
   #dashboard{display:flex;align-items:center;min-width:0}.car-brand{display:none}
   #dashboard #charge{position:absolute;bottom:2px;width:48%;height:3px}
 }
+
+/* Four Star Circuit · pit credentials and timed events */
+#dispatch{width:min(94vw,850px)}
+#dispatch h2{margin-bottom:16px}
+.job-tabs{display:flex;gap:22px;border-bottom:var(--stroke);margin:0 0 14px}
+.job-tabs button{gap:8px;color:#b4c3ce;min-height:42px;border-bottom:2px solid transparent;font-weight:630}
+.job-tabs button[aria-pressed=true]{border-bottom-color:var(--gold);color:var(--gold)}
+.job-tabs span,.job-tabs #mission-count{font:560 12px Space,sans-serif;color:inherit}
+#circuit-intro{margin:10px 0 15px;line-height:1.4;font-size:13px}
+#hosts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.invitation{
+  display:grid;position:relative;grid-template-columns:85px 1fr;align-items:center;gap:13px;text-align:left;
+  padding:18px 16px 17px 9px;border-radius:13px;
+  border:1px solid color-mix(in srgb,var(--tint) 33%,#0e1d26);
+  background:linear-gradient(117deg,color-mix(in srgb,var(--tint) 17%,#0b1722),#111f2b 66%);
+}
+.invitation:hover,.invitation:focus-visible{border-color:var(--tint)}
+.invitation.completed b{color:var(--gold);font-size:26px;top:9px}
+.invitation b{position:absolute;right:14px;top:13px;font-size:18px;color:var(--tint)}
+.invitation>span{display:flex;flex-direction:column;gap:4px}
+.invitation canvas,#host-portrait canvas{width:100%;height:auto;display:block}
+.invitation small,.enamels small,#challenge small{
+  font:680 10px/1.4 Inter,sans-serif;letter-spacing:.142em;color:var(--tint);text-transform:uppercase;
+}
+.invitation strong{font:650 20px/1.12 Space,sans-serif;letter-spacing:-.04em}
+.invitation span span{font-size:13px;color:#cbd8df;line-height:1.39}
+.invitation em{font:630 12px/1.35 Inter,sans-serif;color:var(--tint);margin-top:5px}
+.enamels{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:18px 0 8px;padding-top:13px;border-top:var(--stroke)}
+.enamels small{display:block;color:#abc2d0;margin-bottom:2px}
+.enamels strong{font:640 15px/1.25 Space,sans-serif}
+#paints{display:flex;gap:4px}
+#paints button{
+  width:42px;height:42px;border-radius:50%;position:relative;isolation:isolate;
+  font-size:17px;font-weight:bold;color:white;text-shadow:0 1px 3px #06111f;
+}
+#paints button::before{content:"";position:absolute;inset:4px;z-index:-1;border-radius:50%;border:2px solid #18212a;background:linear-gradient(152deg,#fff9,transparent 47%,#10223555 49%,transparent 96%),var(--car-ink)}
+#paints button[aria-pressed=true]::before,#paints button:hover::before{outline:1px solid #fff}
+#paints button.locked::before{opacity:.48}
+#paints button.locked::after{content:"";width:11px;height:9px;background:#fff;border-radius:2px;transform:translateY(2px);box-shadow:0 -4px 0 -1px #253744,0 -6px 0 -1px #fff}
+#race-actions,#accepts,#race-tools{display:flex;flex-wrap:wrap;gap:8px}
+#race-actions button,#accepts button{font-size:14px;background:#ffffff0f;min-height:44px;padding:10px 16px;border:var(--stroke);border-radius:9px;font-weight:640}
+#race-actions .resume,#accepts .start{background:var(--tint,var(--gold));color:#0c1822}
+#race-actions button:hover,#accepts button:hover{border-color:var(--tint,var(--gold));filter:brightness(1.14)}
+#challenge{width:min(94vw,520px);padding:0}
+#challenge .close{z-index:2}
+#challenge .host-id{
+  display:flex;align-items:center;gap:18px;position:relative;padding:18px 30px;border-bottom:var(--stroke);
+  background:linear-gradient(113deg,color-mix(in srgb,var(--tint) 20%,#0b1722),transparent 82%);
+}
+#host-portrait{width:104px}
+#challenge .host-id strong{display:block;font:650 32px/1.2 Space,sans-serif;letter-spacing:-.05em}
+#challenge .host-id span{color:#d0dee9;font-size:13px}
+.host-conversation{padding:22px 30px 30px}
+#challenge h2{margin:6px 0 12px;font-size:34px}
+#host-line{font:500 17px/1.47 Space,sans-serif;color:#f6f8ff;margin:10px 0 12px}
+#event-score{display:grid;color:var(--tint);font-size:14px;gap:3px}
+#host-tip{margin:15px 0 2px;border-block:var(--stroke)}
+#host-tip summary{cursor:pointer;font-size:13px;font-weight:620;padding:13px 0}
+#host-tip p{margin:0 0 14px}
+#event-controls{font-size:13px;line-height:1.5;color:#c7d7e1;margin:15px 0}
+#event-controls:empty{margin-top:0}
+#race-tools{margin-top:6px;gap:6px}
+#race-tools button{height:40px;min-width:40px;font-size:12px;border-radius:10px;font-weight:650}
+#race-tools #recover{padding:0 12px;gap:6px}
+#race-tools svg{width:17px}
+.circuit #assignment{min-width:min(211px,100%);border-color:#80dde388}
+.circuit #assignment small{color:var(--ice)}
+.circuit #assignment strong{font-variant-numeric:tabular-nums}
+.circuit .job-icon{color:var(--ice)}
+.circuit .urgent :is(strong,.job-icon){color:#ff9769}
+.circuit .utilities>button:not(#drive-toggle,#survey-toggle),.circuit.echo .utilities,.circuit.echo #radar,.circuit.echo #jump,.circuit.echo .desktop-hint{display:none}
+@media(max-width:740px){
+  #hosts{grid-template-columns:1fr;gap:8px}
+  .invitation{padding:11px 21px 11px 8px;grid-template-columns:69px 1fr;gap:10px}
+  .invitation>span{gap:2px}.invitation strong{font-size:18px}.invitation em{margin-top:3px}
+  .invitation span span,#circuit-intro{font-size:12px}
+  .invitation b{right:10px;top:7px}.invitation.completed b{top:6px;font-size:19px}
+  .job-tabs{gap:14px;margin-bottom:8px}
+  .job-tabs button,.job-tabs span,.job-tabs #mission-count{gap:5px;font-size:12px;white-space:nowrap}
+  #dispatch h2{margin-bottom:6px}
+  .host-conversation{padding:17px 19px 21px}
+  #challenge .host-id{padding:13px 16px;gap:13px}
+  #host-portrait{width:82px}
+  #challenge h2{font-size:28px}
+  #host-line{font-size:16px}
+  #accepts button,#race-actions button{font-size:13px;padding:9px 12px}
+  #paints{gap:2px}
+}
+@media(max-width:370px){
+  #hosts .invitation{grid-template-columns:50px 1fr}
+  .job-tabs{gap:11px}
+  .job-tabs span,.job-tabs #mission-count{font-size:10px}
+  #hosts strong{font-size:16px}
+  #race-tools #recover{padding:0 7px}
+  #race-tools button{font-size:11px}
+}
+@media(max-height:540px){
+  #race-tools{gap:4px;margin-top:4px}
+  #race-tools button{min-width:36px;height:36px}
+  #host-portrait{width:60px}
+  #challenge .host-id{padding:8px 18px;gap:12px}
+  #challenge .host-id strong{font-size:22px}
+  .host-conversation{padding:12px 20px 16px}
+  #challenge h2{font-size:24px;margin:4px 0}
+  #host-line{font-size:14px;margin:4px 0 7px}
+  #host-tip{margin:6px 0}#host-tip summary{padding:8px 0}
+  #event-controls{margin:7px 0;font-size:12px}
+}

@@ -297,7 +297,7 @@ export interface PlayerController {
   readonly grounded:boolean;
   readonly facing:number;
   gesture(target?:{x:number;z:number}):void;
-  update(dt: number, time: number, sample?:TravelSample): void;
+  update(dt: number, time: number, sample?:TravelSample, northUp?:boolean): void;
   setEnabled(enabled: boolean): void;
   setPassenger(aboard:boolean):void;
   reset(place?:{x:number;z:number;yaw:number;pitch?:number}): void;
@@ -418,7 +418,10 @@ export async function createWalker(
       delete bodyMotion.pivot;
       if(!target)avatar.gesture();
     },
-    update(dt, time, sample) {
+    update(dt, time, sample, northUp=false) {
+      // The Echo Pavilion floor is a fixed compass. Swiping the camera
+      // there must never rotate the stick relative to the pad symbols.
+      if(northUp)input.yaw=0;
       dt = Math.min(0.1, Math.max(0, dt));
       const move = input.getMove();
       const velocity = movementVector(move.x, move.forward, input.yaw, move.run ? 4.6 : 1.7);

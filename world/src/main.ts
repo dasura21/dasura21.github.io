@@ -1,3 +1,7 @@
+import {createCircuitBoard} from './circuit-board.ts';
+import {createCircuitScene} from './circuit-world.ts';
+import {EVENTS,ECHO} from './courses.ts';
+import {Attempt,CircuitBook,seconds,type Signal,type Start} from './circuit.ts';
 import {Roadster} from './roadster.ts';
 import type {CarPose} from './drive.ts';
 import {createPacer} from './runner-ghost.ts';
@@ -29,7 +33,7 @@ import { createNavigation, location as districtName } from './navigation.ts';
 import { RiverTour, TAXI_ROUTES } from './river-taxis.ts';
 import { CabRide } from './cab.ts';
 import { RailRide } from './rail-ride.ts';
-import {CITY_STOPS,DISTRICTS} from './streets.ts';
+import {CITY_STOPS,DISTRICTS,HOSTS,HOST_POINTS} from './streets.ts';
 import {drawAtlas,drawCity, nearestStop, PLACES, type Place} from './atlas.ts';
 import {HarborCamera} from './districts.ts';
 import {launchPose} from './launch.ts';
@@ -55,7 +59,7 @@ const dispatch=$<HTMLDialogElement>('dispatch');
 const atlas=$<HTMLDialogElement>('atlas');
 const photoDialog=$<HTMLDialogElement>('photo-mode');
 const passportDialog=$<HTMLDialogElement>('passport');
-const dialogs=[guide,dispatch,exhibitDialog,atlas,photoDialog,passportDialog];
+const dialogs=[guide,dispatch,exhibitDialog,atlas,photoDialog,passportDialog,$<HTMLDialogElement>('challenge')];
 const paused=()=>dialogs.some(d=>d.open)||document.hidden||contextLost;
 const focusGame=()=>{if(playing&&!paused())canvas.focus({preventScroll:true});};
 const status=$('mode-status');
@@ -131,6 +135,8 @@ function bindGuideTabs(){
 async function start(){
   let storage:Storage|undefined;try{storage=localStorage;}catch{}
   const discovery=createDiscovery(storage);
+  const book=new CircuitBook(storage);
+  let attempt:Attempt|undefined;
   const missions=new Dispatch(storage);
   const selectTab=bindGuideTabs();
   const stations=guide.querySelectorAll<HTMLButtonElement>('[data-exhibit]');
@@ -142,9 +148,9 @@ async function start(){
       station.setAttribute('aria-description',visited?'Visited':'Open exhibit');
       station.classList.toggle('visited',visited);
     }
-    label('guide-progress',discovery.completed+' of '+STATION_IDS.length+' exhibits opened · '+missions.completed+' of '+JOBS.length+' missions complete');
+    label('guide-progress',discovery.completed+' of '+STATION_IDS.length+' exhibits opened · '+missions.completed+' of '+JOBS.length+' Riverwalk jobs · '+book.stars+' / 4 stars');
     $('guide-book').hidden=$('postcard').hidden=$('show-map').hidden=!playing;
-    label('resume',playing?'Back to the river →':'Back to the title →');
+    label('resume',playing?'Back to Chicago →':'Back to the title →');
     guide.showModal();
     if(playing)syncEnabled();
   };
@@ -183,6 +189,8 @@ async function start(){
   const harbor=new HarborCamera();
   const cab=new CabRide(world.traffic);
   const car=new Roadster(scene,assets.roadster);
+  car.paint(book.paint);
+  const drawCircuit=createCircuitScene(scene);
   const charge=$('charge').querySelector('i')!;
   const riding=()=>car.active||rail.active||cruise.active||harbor.active||cab.active;
   const updateCrew=createCrew(scene,world,sightline);
@@ -217,7 +225,7 @@ async function start(){
     flightInput.yaw=Math.atan2(flight.position.x-point.x,flight.position.z-point.z);
     const offset=flight.position.y-point.y;
     const range=Math.hypot(flight.position.x-point.x,flight.position.z-point.z);
-    flightInput.pitch=trial.active&&trial.course==='canyon'?
+    flightInput.pitch=attempt||trial.active&&trial.course==='canyon'?
       THREE.MathUtils.clamp(.12+Math.atan2(offset,range),-1.35,1.35):.25;
     focusGame();
   };
@@ -227,11 +235,11 @@ async function start(){
 
   function surveyControls(){
     const button=$('survey-route');
-    const precise=trial.active&&trial.course==='canyon';
+    const precise=!!attempt||trial.active&&trial.course==='canyon';
     $('altitude-hint').hidden=precise;
     $('flight-height').hidden=precise;$('canyon-lift').hidden=!precise;
     button.classList.remove('reverse');
-    button.textContent=trial.active?'Face gate':missions.dock?'Face pad':surveying?'End survey':'Start survey';
+    button.textContent=attempt||trial.active?'Face gate':missions.dock?'Face pad':surveying?'End survey':'Start survey';
     for(const key of ['sky','canyon'] as const){
       const active=trial.active&&trial.course===key;
       const name=key==='sky'?'Time trial':'Canyon run';
@@ -240,12 +248,13 @@ async function start(){
       label(id,active?'End trial':name);
       pressed(id,active);
     }
-    $('courses').hidden=surveying||!!missions.carrying||missions.busy;
+    $('courses').hidden=!!attempt||surveying||!!missions.carrying||missions.busy;
     button.setAttribute('aria-pressed',String(surveying));
     surveyFace.hidden=!surveying||!survey.target;
     beacon.update(survey,camera,flight.active&&surveying);
   }
   $('survey-route').addEventListener('click',()=>{
+    if(attempt?.goal){aimAt(attempt.goal);return;}
     if(trial.guide){aimAt(trial.guide);return;}
     if(missions.dock){aimAt(missions.dock.point);return;}
     surveying=!surveying;
@@ -265,7 +274,7 @@ async function start(){
   scene.add(surveyAircraft);
   const paintRace=createTrialDisplay(scene,trial,surveyAircraft);
   const toggleTrial=(course:Course='sky')=>{
-    if(!flight.active||paused()||surveying||missions.carrying||missions.busy)return;
+    if(attempt||!flight.active||paused()||surveying||missions.carrying||missions.busy)return;
     clearReward();
     if(trial.active)trial.stop();
     else{
@@ -324,7 +333,7 @@ async function start(){
   const syncEnabled=()=>{
     const enabled=playing&&!paused();
     audio.setPaused(!enabled);
-    controller.setEnabled(enabled&&!flight.active&&!riding());
+    controller.setEnabled(enabled&&!flight.active&&!riding()&&!attempt?.listen);
     flightInput.setEnabled(enabled&&(flight.active||car.active));
     if(!enabled||riding())clearRun();
   };
@@ -381,11 +390,12 @@ async function start(){
     focusGame();
   }
   function watchShow(){
-    if(!missions.festival)return;
+    if(!missions.festival&&book.stars<4)return;
     if(dispatch.open)dispatch.close();
     photo.reveal('skyline');
   }
   $('watch-show').addEventListener('click',watchShow);
+  $('night-show').addEventListener('click',watchShow);
   $('next-job').addEventListener('click',()=>{if(nextJob)choose(nextJob);else watchShow();});
   $('reward-action').addEventListener('click',()=>{
     if(reward==='bridge'||reward==='steps')photo.reveal(reward==='bridge'?'bridge':'garden');
@@ -465,6 +475,7 @@ async function start(){
   };
   const toggleFlight=()=>{
     if(!playing||paused())return;
+    if(attempt){openBoard();return;}
     if(setFlight(!flight.active)&&flight.active){
       announce(document.body.classList.contains('touch')?'Hold ↑ or ↓ to fly higher or lower':'Hold Space to climb · Q to descend · R for presets',3500);
     }
@@ -472,6 +483,7 @@ async function start(){
   function toggleRide(ride:RailRide|RiverTour|HarborCamera|CabRide){
     if(!playing||paused())return;
     status.classList.remove('show');
+    if(attempt){openBoard();return;}
     if(ride===cab&&cab.active){
       cab.request();
     }else{
@@ -500,6 +512,7 @@ async function start(){
   }
   function toggleCar(){
     if(!playing||paused())return;
+    if(attempt){openBoard();return;}
     if(car.active){
       if(Math.abs(car.drive.speed)<.04){parkCar();announce('Parked · Drive to get back in',2100);}
       else car.stopping=!car.stopping;
@@ -526,9 +539,9 @@ async function start(){
     else rail.next();
     updateControls();
   }
-  const flightGoal=()=>trial.guide??missions.dock?.point??(surveying?survey.target?.point:undefined);
+  const flightGoal=()=>attempt?.goal??trial.guide??missions.dock?.point??(surveying?survey.target?.point:undefined);
   const changeHeight=()=>{
-    if(flight.active&&!missions.busy&&!(trial.active&&trial.course==='canyon'))flight.changeLevel(flightGoal()?.y);
+    if(flight.active&&!attempt&&!missions.busy&&!(trial.active&&trial.course==='canyon'))flight.changeLevel(flightGoal()?.y);
     focusGame();
   };
   $('survey-toggle').addEventListener('click',toggleFlight);
@@ -559,7 +572,7 @@ async function start(){
       if(dispatch.open)label('board-intro',message);else announce(message);
       return;
     }
-    passport.stop();clearReward();trial.stop();surveyControls();audio.cue('route');dispatch.close();
+    clearAttempt();passport.stop();clearReward();trial.stop();surveyControls();audio.cue('route');dispatch.close();
     if(id){
       const airborne=missions.job!.kind==='air';
       if(airborne)surveying=false;
@@ -600,7 +613,7 @@ async function start(){
     },
     night:()=>prefs.storm,
     warning:()=>passport.target?'':missions.busy?'Finish docking to start the walk.':
-      missions.racing||trial.active?'Starting a walk ends the current race.':
+      attempt||missions.racing||trial.active?'Starting a walk ends the current race.':
       missions.job?'Your current mission will pause.':'',
     toggle(){
       if(passport.target){passport.stop();announce('Walk paused · Stamps saved');return;}
@@ -611,6 +624,7 @@ async function start(){
     },
   });
   const openBoard=()=>{
+    board.populate(attempt,!!missions.carrying||!!missions.job&&!!missions.step);
     const list=$('mission-list');list.replaceChildren();
     label('mission-count',missions.completed+' / '+JOBS.length);
     $('watch-show').hidden=!missions.festival;
@@ -648,8 +662,10 @@ async function start(){
     dispatch.showModal();dispatch.scrollTop=0;syncEnabled();
   };
   $('assignment').addEventListener('click',openBoard);
+  $('pause-race').addEventListener('click',openBoard);
   const arrive=(place?:Place)=>{
     if(atlas.open)atlas.close();
+    clearAttempt();
     status.classList.remove('show');
     leaveRides();flight.disconnect(camera);
     if(!place&&!missions.busy&&!missions.carrying){
@@ -666,12 +682,91 @@ async function start(){
     else if(place)announce(place.title+' · '+place.detail,1950);
     audio.cue('route');
   };
+  // A circuit attempt owns exactly one controller. Stop the previous
+  // mode before staging a leg, including a retry from a results sheet.
+  const board=createCircuitBoard(book,{
+    travel:id=>arrive(CITY_STOPS[id]),paint:i=>{car.paint(i);audio.cue('link');},
+    start:beginChallenge,abandon:()=>{clearAttempt();updateControls();announce('Challenge ended · Explore freely');},
+    pause:openBoard,recover,
+    blocked:id=>missions.busy?'Finish docking before starting another challenge.':
+      missions.carrying&&id>=2?'Deliver your parcel first. The course needs an empty drone.':'',
+    resumeCargo:()=>{if(missions.carrying)choose(missions.carrying);else setFlight(true);}
+  });
+  function hostHere(){
+    if(attempt||flight.active||riding())return -1;
+    const p=controller.position;
+    return HOST_POINTS.findIndex(({x,z})=>Math.hypot(p.x-x,p.z-z)<4.3&&p.y<2.3);
+  }
+  function clearAttempt(){
+    if(!attempt)return;
+    attempt=undefined;
+    document.body.classList.remove('circuit','echo');
+    $('assignment').classList.remove('urgent');
+    $('race-tools').hidden=true;
+    surveyControls();syncEnabled();
+  }
+  function stage(point:Start){
+    if(!attempt)return;
+    clearRun();flightInput.clear();
+    const mode=attempt.leg.kind;
+    if(mode==='drive'){
+      const pose={...point,heading:point.heading!};
+      if(!drive(pose))clearAttempt();
+    }else if(mode==='fly'){
+      flight.recall(point);
+      if(!setFlight(true)){clearAttempt();return;}
+      flight.manual=true;flightInput.yaw=Math.PI/2;flightInput.pitch=.115;
+    }else{
+      if(riding()||flight.active)setFlight(false);
+      controller.reset({...point,yaw:0,pitch:.19});nearest=undefined;
+      updateControls();
+    }
+  }
+  function beginChallenge(id:number,expert:boolean,prior:number){
+    if(missions.busy||missions.carrying&&id>=2||!missions.select(null))return;
+    clearAttempt();clearReward();passport.stop();trial.stop();surveying=false;
+    attempt=new Attempt(id,expert,prior);
+    const echo=attempt.leg.kind==='echo';
+    document.body.classList.add('circuit');
+    document.body.classList.toggle('echo',echo);
+    $('race-tools').hidden=false;
+    label('recover-text',echo?'Replay · +2 s':'Rewind · +3 s');
+    titleButton('drive-toggle','Drive');
+    status.classList.remove('show');
+    stage(attempt.leg.start);
+    audio.cue('route');
+  }
+  function recover(){
+    respond(attempt?.rewind());
+    focusGame();
+  }
+  function respond(event?:Signal){
+    const a=attempt;
+    if(!event||!a)return;
+    if(event.kind==='pass'){audio.cue(event.perfect?'link':'checkpoint');return;}
+    if(event.kind==='play'){syncEnabled();return;}
+    if(event.kind==='note'){audio.terrace(event.pad+1,!a.listen);return;}
+    if(event.kind==='round'){stage(ECHO.start);audio.cue('checkpoint');return;}
+    if(event.kind==='penalty'){
+      if(event.reset)stage(event.reset);
+      audio.cue('land');return;
+    }
+    const fresh=a.state==='won'&&!book.won(a.id);
+    const best=book.store(a);
+    if(a.state==='lost'){
+      if(a.leg.kind==='drive')stage(a.checkpoint());
+      if(a.leg.kind==='fly')flight.hold();
+    }
+    clearAttempt();updateControls();
+    audio.cue(a.state==='lost'?'land':a.state==='transfer'?'arrival':'complete');
+    board.detail(a.id,a,best,fresh);syncEnabled();
+  }
   function showMap(city:boolean){
     if(guide.open)guide.close();
     const at=car.active?car.position:flight.active?flight.position:riding()?camera.position:controller.position;
     const target=missions.target;
     const walk=flight.active?undefined:passport.target;
-    const goal=flight.active?flightGoal():target?.point??walk?.point;
+    const goal=attempt?.goal??(flight.active?flightGoal():target?.point??walk?.point);
     const closest=walk?PLACES.find(place=>place.exhibit===walk.id):
       goal&&!flight.active&&missions.job?.kind==='foot'&&!missions.racing?nearestStop(goal):undefined;
     const sheet=$<HTMLCanvasElement>('river-map');
@@ -680,7 +775,7 @@ async function start(){
     atlas.classList.toggle('city-sheet',city);
     pressed('city-view',city);pressed('river-view',!city);
     if(city)drawCity(sheet,at,goal);else drawAtlas(sheet,at,railTime,goal,closest);
-    label('map-info',trial.active?'Travelling or opening the launch camera ends this flight trial.':
+    label('map-info',attempt?'Travelling ends this challenge. Close the map to keep playing.':trial.active?'Travelling or opening the launch camera ends this flight trial.':
       missions.racing?'Travelling to a stop ends this race.':
       city?'Meet a host at their district or switch to the Riverwalk for local stops.':
       walk?'Riverwalk passport · Open the exhibit at '+walk.name+' to earn a stamp.':
@@ -748,6 +843,12 @@ async function start(){
       if(target)aimAt(target);
       return;
     }
+    if(attempt)return;
+    const host=hostHere();
+    if(host!==-1){
+      controller.gesture(HOST_POINTS[host]);audio.cue('robot');
+      board.detail(host);syncEnabled();return;
+    }
     const visit=crewVisit();
     if(visit){
       if(visit.resume){choose(visit.job.id);return;}
@@ -773,9 +874,10 @@ async function start(){
       return;
     }
     const keys:Record<string,()=>void>={
-      Escape:openGuide,KeyG:openMap,KeyV:toggleHarbor,KeyM:openBoard,KeyP:photo.open,KeyF:toggleFlight,KeyT:toggleRail,KeyB:toggleBoat,KeyC:toggleCab,KeyX:()=>toggleTrial(),KeyZ:()=>toggleTrial('canyon'),KeyE:interact,
+      Escape:attempt?openBoard:openGuide,KeyG:openMap,KeyV:toggleHarbor,KeyM:openBoard,KeyP:photo.open,KeyF:toggleFlight,KeyT:toggleRail,KeyB:toggleBoat,KeyC:toggleCab,KeyX:()=>toggleTrial(),KeyZ:()=>toggleTrial('canyon'),KeyE:interact,
       KeyR:()=>{if(car.active||(!riding()&&!flight.active))toggleCar();else if(riding())changeRoute();else changeHeight();}
     };
+    if(attempt&&event.code==='Backspace'){event.preventDefault();recover();return;}
     if(keys[event.code]){event.preventDefault();keys[event.code]();}
   });
   $('enter').addEventListener('click',()=>{
@@ -819,6 +921,24 @@ async function start(){
   let nextNotice=0;
   const frameTimes:number[]=[];
   const showObjective=(goal:Point|undefined,push:boolean)=>{
+    const host=hostHere();
+    if(attempt){
+      const a=attempt,mode=a.leg.kind,echo=mode==='echo';
+      const p=car.active?car.position:flight.active?flight.position:controller.position;
+      const suffix=a.stage?' · '+a.stage:'';
+      label('job-category',HOSTS[a.id]+suffix+' · '+(a.expert?'Pro ':'')+(echo?'Round ':'Gate ')+(a.index+1)+'/'+a.count);
+      label('job-title',seconds(a.remaining)+(a.state==='armed'?' · Ready':''));
+      label('job-task',a.hint(p));
+      $('assignment').classList.toggle('urgent',a.remaining<=10);
+      $('recover').toggleAttribute('disabled',a.listen||a.state==='armed');
+      return;
+    }
+    if(host!==-1){
+      label('job-category',DISTRICTS[host].name);
+      label('job-title',EVENTS[host].title);
+      label('job-task','Talk to '+HOSTS[host]);
+      return;
+    }
     if(car.active){
       label('job-category','Missions · Roadster');
       label('job-title',car.stopping?'Stopping…':'Free drive');
@@ -863,6 +983,13 @@ async function start(){
     }
     const job=missions.job;
     const position=flight.active?flight.position:controller.position;
+    if(!flight.active&&!riding()&&!missions.carrying&&(!job||job.id==='bridge'&&!missions.completed&&!missions.step)){
+      label('job-category','Missions  ·  '+book.stars+' / 4 stars');
+      label('job-title','Four Star Circuit');
+      label('job-task',book.firstLeg(false)||book.firstLeg(true)?'Resume Beck’s relay':
+        document.body.classList.contains('touch')?'Tap to meet the crew':'M · Meet the crew');
+      return;
+    }
     let task=missions.carrying?'Resume delivery':missions.festival?'View skyline show':'Choose a mission';
     if(job){
       if(push)task='Push the stick farther';
@@ -941,7 +1068,7 @@ async function start(){
       $('lift-up').classList.toggle('held',controls.climb===1);
       flight.update(camera,dt,controls,flightInput.yaw,flightInput.pitch,{
         target:missions.assist(flight.position,flight.level),locked:missions.busy,
-        storm:atmosphere.blend,mass:missions.mass,crosswind:missions.job?.id==='garden',reduced:prefs.reduced
+        storm:atmosphere.blend,mass:missions.mass,crosswind:!!attempt?.wind||missions.job?.id==='garden',reduced:prefs.reduced
       });
       surveyAircraft.position.copy(flight.position);
       surveyAircraft.rotation.set(flight.attitude.x,flight.attitude.y,flight.attitude.z,'YXZ');
@@ -954,7 +1081,7 @@ async function start(){
         }
         goal=missions.target?.point;
       }
-      $('courses').hidden=surveying||!!missions.carrying||missions.busy;
+      $('courses').hidden=!!attempt||surveying||!!missions.carrying||missions.busy;
       if(trial.active){
         const result=trial.sample(flight.position,flight.heading,dt);
         goal=trial.guide;
@@ -997,11 +1124,27 @@ async function start(){
       label('climb-rate',flight.atBoundary?'Map edge':Math.abs(flight.verticalSpeed)>.35?(flight.verticalSpeed>0?'↑ ':'↓ ')+Math.abs(flight.verticalSpeed).toFixed(1)+' m/s':flight.obstructed?'Hold':flight.manual?'Hover':'Level');
       $('flight-height').toggleAttribute('disabled',missions.busy||tracking);
     }else{
-      controller.update(dt,time,missions.job?.kind==='foot'?scoreTravel:undefined);
+      controller.update(dt,time,missions.job?.kind==='foot'?scoreTravel:undefined,attempt?.leg.kind==='echo');
       if(missions.job?.kind==='foot')goal=missions.target?.point;
       else if(passport.target)goal=passport.target.point;
     }
     const eye=car.active?car.position:flight.active?flight.position:riding()?camera.position:controller.position;
+    if(attempt){
+      const speed=car.active?car.drive.speed:flight.active?Math.hypot(flight.speed,flight.verticalSpeed):controller.speed;
+      respond(attempt.advance(eye,dt,speed,car.active?car.drive.impact:0,controller.grounded));
+      goal=attempt?.goal;
+      if(attempt?.leg.kind==='echo'){
+        // Keep all four pads in frame even on a narrow portrait display.
+        const center=ECHO.start;
+        camera.position.set(center.x,Math.max(11.25,10.84/camera.aspect),center.z+4.15);
+        camera.lookAt(center.x,0,center.z);
+        camera.updateMatrixWorld();
+      }else if(flight.active&&goal){
+        const dy=goal.y-flight.position.y;
+        label('canyon-lift',Math.abs(dy)<1.45?'On level':(dy>0?'↑ ':'↓ ')+Math.round(Math.abs(dy))+' m');
+      }
+    }
+    drawCircuit(eye,time,book,attempt,prefs.reduced);
     car.draw(atmosphere.blend,prefs.reduced);
     const fov=car.active?(car.hood?68:camera.aspect<.8?63:55)+(prefs.reduced?0:Math.abs(car.drive.speed)*.25):(camera.aspect<.8?61:55)+(prefs.reduced?0:rail.active?8:flight.active?flight.speed*.34:Math.max(0,controller.speed-1.7)*1.7);
     // A constant angular margin keeps the nose in the frame even without
@@ -1021,24 +1164,25 @@ async function start(){
       ?takeoffGuide(missions.step,eye,controller.speed,-controller.intent.x):undefined;
     $('hud').classList.toggle('takeoff',!!takeoff?.ready);
     showOrders(time,dt,atmosphere.blend,eye,surveyAircraft.position,flight.active,prefs.reduced,undefined,takeoff);
-    skyShow(missions.festival,prefs.reduced?0:time);
+    skyShow(missions.festival||book.stars===4,prefs.reduced?0:time);
     sightline.follow(riding()||flight.active?undefined:controller.renderPosition);
     updateCrew(time,dt,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
     drawWorld();
     nearest=flight.active||riding()?undefined:standAt(world.exhibits,controller.position);
     const atStamp=!!nearest&&!!passport.target&&!passport.has(nearest.id);
     const visit=!flight.active&&!riding()?crewVisit():undefined;
-    const action=visit?.action??(goal&&!flight.active&&missions.canAct(controller.position)?missions.target?.action:undefined);
+    const host=hostHere();
+    const action=host!==-1?'Talk to '+HOSTS[host]:visit?.action??(goal&&!flight.active&&missions.canAct(controller.position)?missions.target?.action:undefined);
     $('interaction').hidden=!nearest&&!action;
     if(action||nearest){
-      label('interaction-name',visit?.job.title??(action?missions.job!.title:nearest!.title));
+      label('interaction-name',host!==-1?EVENTS[host].title:visit?.job.title??(action?missions.job!.title:nearest!.title));
       titleButton('interact',action||(atStamp?'Collect stamp':'Explore'));
     }
     $('stand-play').hidden=nearest?.id!=='transit'||!!action;
     label('place-name',cab.active?'Wacker Drive':harbor.active?'Launch Harbor':cruise.active?'Water taxi':rail.active?rail.line.name:flight.active?'Chicago airspace':districtName(eye));
     showObjective(goal,!!takeoff?.push);
     navigate(time,railTime,camera,eye,goal,car.active?'drive':flight.active?'air':rail.active?'rail':'foot',!!action||(atStamp&&nearest?.id===passport.target?.id));
-    if(time>nextNotice){
+    if(!attempt&&time>nextNotice){
       const note=missions.nextMessage();
       if(note){announce(note,3200);nextNotice=time+3.3;}
     }

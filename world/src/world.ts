@@ -27,6 +27,7 @@ import {createResearchLab,RESEARCH_EXHIBIT} from './research.ts';
 
 import { createRiverwalk, STREET_TREES } from './riverwalk.ts';
 import { createDestinations } from './districts.ts';
+import {HOST_POINTS} from './streets.ts';
 import { BRIDGE_NODES, CREW, TERRACES } from './missions.ts';
 
 type V3 = [number, number, number];
@@ -462,6 +463,7 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     collider([x,.57,-62.1],[6.35,1.14,1.8]);
     for(let i=0;i<7;i++)plantSpecs.push({x:x+(i-3)*.9,z:-62.18,scale:i%2?.82:1,kind:'Shrub',y:.577});
   }
+  for(const {x,z} of HOST_POINTS)collider([x,.94,z],[.57,1.88,.5],false);
   for(const bot of CREW)collider([bot.point.x,.85,bot.point.z],[.55,1.7,.49],false);
   for(const post of BRIDGE_NODES)collider([post.x,.65,post.z],[.43,1.3,.43],false);
 
