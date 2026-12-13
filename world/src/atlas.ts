@@ -104,7 +104,7 @@ export function drawAtlas(canvas:HTMLCanvasElement,at:Point,railTime:number,goal
 
 /** A schematic view of the outer streets, with a separate river detail sheet
  * so the seven close stops needn't compete with district labels. */
-export function drawCity(canvas:HTMLCanvasElement,p:Point,goal?:Point){
+export function drawCity(canvas:HTMLCanvasElement,p:Point,goal?:Point,route?:readonly Point[]){
   const g=canvas.getContext('2d');if(!g)return;
   const w=canvas.width,h=canvas.height;
   const u=(x:number)=>(x+448)/958*w,v=(z:number)=>(z+404)/752*h;
@@ -127,6 +127,12 @@ export function drawCity(canvas:HTMLCanvasElement,p:Point,goal?:Point){
   const dot=(x:number,z:number,r:number,color:string)=>{
     g.fillStyle=color;g.beginPath();g.arc(u(x),v(z),r,0,Math.PI*2);g.fill();
   };
+  if(route){
+    g.strokeStyle='#65eddf';g.lineWidth=8;g.lineJoin='round';g.lineCap='round';
+    g.beginPath();g.moveTo(u(p.x),v(p.z));
+    for(let i=1;i<route.length;i++)g.lineTo(u(route[i].x),v(route[i].z));
+    g.stroke();
+  }
   g.textAlign='center';g.textBaseline='middle';
   g.fillStyle='#c6e9f1';g.font='bold 23px Inter, sans-serif';
   g.fillText('N ↑',u(-413),v(-365));

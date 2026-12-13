@@ -155,7 +155,8 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
     add(palette.warm,[pole,4.12,z],[.469,.165,.462]);
     collider([pole,2,z],[.21,4,.21]);
   }
-  for(let x=-60;x<=60;x+=24){
+  // Leave the full bridge throat clear, including its turning arc.
+  for(const x of [-60,-36,-12,12,42,60]){
     add(palette.steel,[x,.005,9.6],[.26,.03,.26]);
     add(palette.steel,[x,2.61,9.6],[.11,5.18,.11],'cylinder');
     add(palette.dark,[x+.7,5.1,9.6],[1.6,.1,.55]);

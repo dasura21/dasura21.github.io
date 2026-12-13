@@ -309,8 +309,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   const updateMarina=createMarina(root,airspace.fixed);
   // Modern vertical glass skyline, layered behind the landmarks.
   const towerSpecs: [number, number, number, number, number][] = [
-    [49, -133, 23, 25, 92], [79, -114, 19, 19, 62],
-    [104, -143, 24, 22, 120], [-109, -139, 19, 25, 86], [-133, -187, 21, 30, 110],
+    [51.8, -133, 23, 25, 92], [79, -114, 19, 19, 62],
+    [104, -140.5, 24, 22, 120], [-109, -139, 19, 25, 86], [-133, -187, 21, 30, 110],
     [131, -193, 23, 23, 80], [-5, -192, 24, 24, 125], [52, -200, 22, 28, 155],
     [-76, -184, 30, 20, 145], [83, -208, 25, 25, 110], [187, -190, 27, 30, 104],
   ];
@@ -335,10 +335,30 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
   // Occupied skyport floors frame a genuine open train passage on both routes.
   for(const portal of RAIL_PORTALS){
     buildingSpecs.push({x:portal.x,z:portal.z,w:portal.width,d:portal.depth,h:portal.height,kind:portal.line==='Pink Line'?'PortalPink':'PortalRed'});
-    for(const dx of [-7.5,7.5])for(const dz of [-5.3,5.3]){
-      airspace.fixed.box(portal.x+dx,4,portal.z+dz,.8,8,.8);
-      if(!architecture)box(lightStone,[portal.x+dx,4,portal.z+dz],[.8,8,.8]);
-      collider([portal.x+dx,4,portal.z+dz],[.8,8,.8]);
+    for(const dx of [-7.5,7.5]){
+      const x=portal.x+dx;
+      if(portal.line==='Pink Line'){
+        // These frames carry the Pink Line across Wacker. The lower
+        // piers, collision shapes and drone bounds sit on both pavements.
+        for(const z of [8.82,29.3]){
+          const side=z<18.5?1:-1;
+          solid(steel,[x,3.52,z],[.92,7.04,.92]);
+          airspace.fixed.box(x,3.52,z,.92,7.04,.92);
+          box(stoneShade,[x,.426,z],[1.08,.853,1.08]);
+          box(white,[x,1.12,z],[.955,.115,.955]);
+          box(warm,[x,1.31,z],[.963,.064,.963]);
+          beam(steel,[x,4.76,z],[x,6.91,z+3.16*side],.41);
+          airspace.fixed.box(x,5.96,z+1.61*side,.47,2.61,3.48);
+        }
+        solid(dark,[x,7.47,19.06],[1.04,1.06,21.51]);
+        airspace.fixed.box(x,7.47,19.06,1.04,1.06,21.51);
+        for(const h of [7.02,7.92])box(steel,[x,h,19.06],[1.36,.16,21.77]);
+        for(let j=0;j<5;j++)box(warm,[x,6.92,11.86+j*3.64],[.26,.052,2.19]);
+      }else for(const dz of [-5.3,5.3]){
+        airspace.fixed.box(x,4,portal.z+dz,.8,8,.8);
+        if(!architecture)box(lightStone,[x,4,portal.z+dz],[.8,8,.8]);
+        collider([x,4,portal.z+dz],[.8,8,.8]);
+      }
     }
     const sections:[V3,V3][]=[
       [[portal.x,(8+portal.openingBottom)/2,portal.z],[18,portal.openingBottom-8,12]],

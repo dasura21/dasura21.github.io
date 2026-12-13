@@ -15,12 +15,12 @@ function intersects(x:number,z:number,boxes:readonly CollisionBox[],radius:numbe
   return boxes.some(({center:c,half:h})=>c[1]-h[1]<1.95&&c[1]+h[1]>.06&&Math.abs(x-c[0])<h[0]+radius&&Math.abs(z-c[2])<h[2]+radius);
 }
 
-export function driveSpawn(p:XZ,boxes:readonly CollisionBox[]):CarPose|undefined{
+export function driveSpawn(p:XZ,boxes:readonly CollisionBox[],preferred=1):CarPose|undefined{
   const road=closestStreet(p),east=road.east,axis=road.axis;
   const a=bounded(east?p.x:p.z,road.lo+3,road.hi-3);
   // A person on the promenade gets the eastbound lane, with the skyline
   // ahead. Try alternate headways, then the opposite lane.
-  for(const sign of [1,-1]){
+  for(const sign of [preferred,-preferred]){
     for(let k=0;k<=48;k++){
       const s=a+Math.ceil(k/2)*(k%2?1.5:-1.5);
       if(s<road.lo+2||s>road.hi-2)continue;

@@ -200,6 +200,13 @@
       <button id="river-view" aria-pressed="false">Riverwalk</button>
     </div>
     <canvas id="river-map" width="1504" height="496" aria-label="Riverwalk landmarks and the three elevated rail lines"></canvas>
+    <div id="travel-method" hidden>
+      <div class="sheet-switch" role="group" aria-label="How to reach a host">
+        <button id="arrive-now" aria-pressed="true">Fast travel</button>
+        <button id="by-road" aria-pressed="false">Drive there</button>
+      </div>
+      <button id="end-route" class="text-button" hidden>End route</button>
+    </div>
     <p id="map-info">Choose a stop to travel there.</p>
     <div id="stops"></div>
     <div class="map-actions">

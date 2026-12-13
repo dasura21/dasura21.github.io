@@ -40,7 +40,7 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
   const value=pin.querySelector('span')!;
   const arrow=pin.querySelector('svg')!;
   let last=-1;
-  return function draw(time:number,railTime:number,camera:PerspectiveCamera,p:Point,goal:Point|undefined,mode:'foot'|'air'|'rail'|'drive',canAct=false,circuit=false,rival?:Point){
+  return function draw(time:number,railTime:number,camera:PerspectiveCamera,p:Point,goal:Point|undefined,mode:'foot'|'air'|'rail'|'drive',canAct=false,circuit=false,rival?:Point,streets?:readonly Point[]){
     const next=mode==='foot'&&goal?footRoute(p,goal):goal;
     // The last walkable cell is often beside a solid relay or crew member.
     // A final approach inside that seed radius is already on the right path.
@@ -113,6 +113,12 @@ export function createNavigation(canvas:HTMLCanvasElement,pin:HTMLElement,exhibi
       circle(g,railPoint.x,railPoint.z,3,g.strokeStyle);
     }
     if(mode==='drive'){
+      if(streets){
+        g.lineWidth=5/zoom;g.lineJoin='round';g.strokeStyle='#6df1dc';
+        g.beginPath();g.moveTo(p.x,p.z);
+        for(let i=1;i<streets.length;i++)g.lineTo(streets[i].x,streets[i].z);
+        g.stroke();
+      }
       // Paint moving headlights over the actual lanes. A long bar for a
       // semi shows why the gap behind it takes longer to open.
       const car=(x:number,z:number,dx:number,dz:number,length:number)=>{

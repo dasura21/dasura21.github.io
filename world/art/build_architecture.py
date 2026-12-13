@@ -250,9 +250,11 @@ def building(kind,far=False):
  return kit.export()
 def portal(name,height,bottom,top,far=False):
  kit=Kit(name+('Far' if far else 'Near'),(18,12,height))
- # Ground floor remains open; load-bearing corner cores stay outside traffic lanes.
- for x in [-7.5,7.5]:
-  for y in [-5.3,5.3]:kit.box((x,y,4),(.8,.8,8),0)
+ # The Pink Line sits on a steel bridge spanning both traffic lanes.
+ # Its supports reach beyond this normalized footprint and live in world.ts.
+ if name=='PortalRed':
+  for x in [-7.5,7.5]:
+   for y in [-5.3,5.3]:kit.box((x,y,4),(.8,.8,8),0)
  for low,high in [(8,bottom),(top,height)]:
   mid=(low+high)/2;kit.box((0,0,mid),(17.4,11.4,high-low),0)
   for y in [-5.75,5.75]:

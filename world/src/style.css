@@ -589,7 +589,12 @@ body:not(.playing) #photo,.photographing :is(#key-art,#hud,#welcome,.topbar,.moo
 .sheet-switch{display:flex;gap:3px;padding:3px;background:#020b124d;border:var(--stroke);border-radius:12px;margin:0 0 14px}
 .sheet-switch button{flex:1;color:#c4d0d7;border-radius:9px;min-height:38px;font-size:14px}
 .sheet-switch button[aria-pressed=true]{color:var(--ink);background:var(--gold);font-weight:700}
-#atlas.city-sheet #river-map{width:100%;max-height:40dvh}
+#atlas.city-sheet #river-map{width:100%;max-height:clamp(162px,34dvh,342px)}
+#travel-method{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;margin-top:12px}
+#travel-method .sheet-switch{width:min(100%,275px);margin-bottom:0}
+#travel-method .sheet-switch button{font-size:13px;min-height:32px}
+#travel-method [aria-pressed=true]{background:var(--ice)}
+#end-route{color:var(--gold);min-height:35px}
 #atlas.city-sheet #stops{grid-template-columns:repeat(2,minmax(0,1fr))}
 #atlas.city-sheet #stops b{background:var(--district,var(--gold))}
 @media (max-width:550px){.sheet-switch button{font-size:12px}#atlas.city-sheet #stops button{min-height:61px;padding:9px}}
