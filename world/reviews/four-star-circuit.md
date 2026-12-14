@@ -29,6 +29,7 @@ Independent reviewers tested the city, driving, mission rules, street arrivals a
 
 | Reproduction | Change | Regression coverage |
 | --- | --- | --- |
+| Rotate the phone on the starting grid, then try the relay on a 320 px screen. | Centre the solo shot, fit the gantry below the clock, keep the map clear of both thumbs and hold a steady camera with reduced motion. | [Starting grid](../tests/pace.test.ts) |
 | Hold the centre of Lake Street, clip a flag or cross a moving gate backwards. | Check the width of the car, direction of travel and the entire flight through the tunnel. | [Circuit rules](../tests/circuit.test.ts) |
 | Aim back into a sleeve, turn during a wind gust or hover a little above the receiving pad. | Aim at the exit, give altitude guidance and require a stable hover within the receiving zone. | [Flight and relay](../tests/circuit-play.test.ts) |
 | Depart on a brief green light after using Face gate in the storm. | Account for the slanted approach, acceleration, both wheel faces and the delay between seeing green and moving. | [Pier 47](../tests/pier-stunt.test.ts) |

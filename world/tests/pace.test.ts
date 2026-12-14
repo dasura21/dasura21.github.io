@@ -135,10 +135,53 @@ test('Chase framing contains both launch lanes at wide and narrow aspect ratios'
     const input={yaw:0,pitch:0,looking:false} as import('../src/input.ts').PlayerInput;
     const camera=new THREE.PerspectiveCamera(aspect<.8?63:55,aspect,.12,530);
     car.call(FULTON.start,[],input,FULTON.start);
-    car.view(camera,input,0,[],false,true);
+    car.view(camera,input,0,[],false,'duel');
     for(const p of [rival,car.position])for(const z of [p.z-1.08,p.z+1.08]){
       const rear=new THREE.Vector3(p.x-2.33,.12,z).project(camera);
       assert.ok(Math.abs(rear.x)<.96&&Math.abs(rear.y)<.85,aspect+' '+rear.toArray());
+    }
+  }
+});
+
+test('The start banner clears the phone timer and the map when rotating from landscape to portrait',async()=>{
+  const {Roadster}=await import('../src/roadster.ts');
+  const {GRID,FULTON}=await import('../src/courses.ts');
+  const {build}=await import('./course-setup.ts');
+  const {courseMarkerTop}=await import('../src/navigation.ts');
+  const world=build(),car=new Roadster(new THREE.Scene(),await loadModel('roadster'));
+  for(const leg of [GRID,FULTON])for(const reduced of [false,true]){
+    const start=leg.start,solo=leg===GRID;
+    const input={yaw:0,pitch:0,looking:false} as import('../src/input.ts').PlayerInput;
+    world.update(0,0,new THREE.Vector3().copy(start));
+    car.call(start,world.colliders,input,start);
+    // Do not give the boom a frame to settle between screen rotations.
+    for(const [w,h] of [[667,375],[320,568],[844,390],[390,844],[375,667],[430,932],[768,1024]]){
+      const cam=new THREE.PerspectiveCamera(w/h<.8?63:55,w/h,.12,530);
+      const shot=solo?'solo':'duel';
+      car.view(cam,input,0,world.colliders,reduced,shot,h);
+      const project=(x:number,y:number,z:number)=>{
+        const ndc=new THREE.Vector3(start.x+x,y,start.z+z).project(cam);
+        return {x:(ndc.x+1)*w/2,y:(1-ndc.y)*h/2};
+      };
+      const label=[shot,reduced,w,h].join(' ');
+      // The letters span the middle 695 pixels of the 1024 px gantry.
+      const centre=solo?0:-2;
+      for(const edge of [-4.47,4.47]){
+        const top=project(15.614,7.22,centre+edge);
+        assert.ok(top.x>0&&top.x<w,label+' lettering cropped');
+        if(w<h)assert.ok(top.y>198,label+' timer covered title');
+        else assert.ok(top.x>210&&top.x<w-209,label+' title behind a panel');
+      }
+      const rear=project(-2.32,.115,1);
+      if(w<h)assert.ok(rear.y<h-105,label+' map covered car');
+      else assert.ok(courseMarkerTop(w,h,w/2,false)<h*.35,label+' gate pin on hood');
+      if(reduced){
+        const pos=cam.position.clone(),q=cam.quaternion.clone();
+        car.drive.travelled=24;
+        car.view(cam,input,.1,world.colliders,true,shot,h);
+        assert.ok(cam.position.distanceTo(pos)<1e-6&&cam.quaternion.angleTo(q)<1e-6);
+        car.drive.travelled=0;
+      }
     }
   }
 });

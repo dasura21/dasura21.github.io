@@ -28,7 +28,12 @@ export function location(p:Point){
 export function courseMarkerTop(width:number,height:number,x:number,air:boolean){
   const left=x<Math.min(356,width*.5+16);
   const right=x>width-Math.min(255,width*.43+22);
-  if(height<520)return height*(left||right?.6:.27);
+  if(height<520){
+    // In landscape the centre of the road is between the panels, even
+    // at 667 × 375. Moving a centred flag down puts it over the player.
+    const inGap=x>Math.min(279,width*.46)&&x<width-Math.min(247,width*.46);
+    return height*(inGap?.27:.6);
+  }
   if(left||right)return Math.min(height*.41,air&&right?304:257);
   return Math.min(height*.31,141);
 }

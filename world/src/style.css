@@ -779,6 +779,8 @@ body.transferring :is(#hud,.mood-switch,.topbar,.mode-status,#diagnostics){displ
   .job-tabs span,.job-tabs #mission-count{font-size:10px}
   #hosts strong{font-size:16px}
   #race-tools #recover{padding:0 7px}
+  #race-tools #recover svg{display:none}
+  .driving.circuit #assignment small{letter-spacing:.04em}
   #race-tools button{font-size:11px}
 }
 @media(max-height:540px){
@@ -799,6 +801,17 @@ body.transferring :is(#hud,.mood-switch,.topbar,.mode-status,#diagnostics){displ
   .touch.driving.circuit #radar{left:calc(50% - 36px);width:72px;bottom:calc(var(--bottom) + 8px)}
 }
 
+/* During a race the utility row is empty. Lower the pedals and leave
+   a gap for the map between the two thumbs on compact portrait phones. */
+@media(max-width:660px) and (max-height:720px) and (orientation:portrait){
+  .touch.driving.circuit #hud{--stick-bottom:calc(var(--bottom) + 8px)}
+}
+@media(max-width:370px) and (orientation:portrait){
+  .touch.driving.circuit #hud{--stick-size:92px;--stick-bottom:calc(var(--bottom) + 8px)}
+  .touch.driving.circuit #radar{left:calc(50% - 39px);width:62px}
+  .touch.driving.circuit #pedals{grid-template-columns:44px 57px;grid-template-rows:repeat(2,48px);gap:6px}
+  .touch.driving.circuit #run{bottom:calc(var(--stick-bottom) + 111px)}
+}
 .circuit #waypoint svg{width:24px;height:24px}
 .circuit #waypoint.sight svg{border:2px solid var(--gold);width:17px;height:17px;border-radius:50%;background:#27253128}
 .circuit #waypoint.sight path{display:none}

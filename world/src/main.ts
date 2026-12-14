@@ -518,8 +518,9 @@ async function start(){
     updateControls();
   }
   function followCar(dt:number){
-    const lineup=attempt?.id===0&&!attempt.index&&!attempt.misses;
-    car.view(camera,flightInput,dt,world.colliders,prefs.reduced,lineup);
+    const lineup=attempt?.leg.kind==='drive'&&(!attempt.index||prefs.reduced)?
+      (attempt.id===0&&!attempt.misses?'duel':'solo'):undefined;
+    car.view(camera,flightInput,dt,world.colliders,prefs.reduced,lineup,innerHeight);
   }
   function drive(pose?:CarPose){
     leaveRides();flight.disconnect(camera);
