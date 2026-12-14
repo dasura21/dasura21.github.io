@@ -154,27 +154,31 @@ test('The Park cue includes a full stop from boost even in rain',async()=>{
   }
 });
 
-test('Either travel lane leads from the car door to each host with the parked Roadster solid',async()=>{
+test('Either travel lane leads from the car door to each host with the parked Roadster and pedestrians solid',async()=>{
   const {createMotor}=await import('../src/player.ts');
   const {createGroundGuide}=await import('../src/wayfinding.ts');
   const {Roadster}=await import('../src/roadster.ts');
   const {loadModel}=await import('./load-model.ts');
   const {Scene}=await import('three');
-  const world=build();
-  const car=new Roadster(new Scene(),await loadModel('roadster'));
+  const {createCrew}=await import('../src/crew.ts');
+  const {Dispatch}=await import('../src/missions.ts');
+  const scene=new Scene(),world=build(scene);
+  const crew=createCrew(scene,world),dispatch=new Dispatch();
+  const car=new Roadster(scene,await loadModel('roadster'));
   for(const id of DROP_OFFS.keys()){
     const h=HOST_POINTS[id],pin=DROP_OFFS[id];
     world.update(0,0,new Vector3().copy(pin));
-    const boxes=world.colliders.concat(car.parked);
+    const boxes=world.colliders.concat(crew.colliders,car.parked);
     const guide=createGroundGuide(boxes),motor=await createMotor(boxes,true);
     try{
       for(const lane of [-1,1])for(const offset of [0,-13,13]){
         const pose={x:pin.x+offset,z:pin.z+lane*2.93,heading:Math.PI*.5*lane};
-        car.call(pose,world.colliders,{} as never,pose);
-        const exit=car.leave(world.colliders,true,h);
+        car.call(pose,boxes,{} as never,pose);
+        const exit=car.leave(boxes,true,h);
         assert.ok(exit);
         motor.reset(exit);
         for(let i=0;i<420&&motor.position.distanceTo(h)>3;i++){
+          crew(i/60,1/60,motor.position,motor.position,dispatch,0,false,true);
           const p=motor.position,target=guide(p,h);
           const d=Math.hypot(target.x-p.x,target.z-p.z);
           motor.update(1/60,(target.x-p.x)*4.6/d,(target.z-p.z)*4.6/d);

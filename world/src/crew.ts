@@ -1,3 +1,5 @@
+import type {Attempt} from './circuit.ts';
+import {DISTRICTS} from './streets.ts';
 import type {Sightline} from './sightline.ts';
 import * as THREE from 'three';
 import type {CollisionBox} from './contracts.ts';
@@ -5,12 +7,31 @@ import { CREW, type Dispatch, type Point, JOBS } from './missions.ts';
 import { cluster, TAU } from './scenery.ts';
 
 const dark=0x18232e, joint=0x374758, shell=0xe3e5de, silver=0xacbfca, teal=0x5cfbfa;
-const routes=[
+const riverRoutes=[
   [-6,5.12,32,5.12], [29.2,-12,29.2,-47], [-75,-53,12,-53],
   [57,-55,139,-55], [-118,3.2,-67,3.2],[-43,4.98,-12,4.98],
   [72,-6.8,145,-6.8], [32.7,-48,32.7,-13],
   [-128,4.13,-109,4.13],[-151,-3.87,-134,-3.87],[-145,2.5,-135,2.5]
 ];
+
+// The walking paths stay behind the trees and the racing barriers. Keep
+// both ends of each route out of the road even when a walker steps aside.
+const routes=[
+  ...riverRoutes,
+  // Lake, Monroe and Wells
+  [-348,95.5,-311,95.5], [-300,68.5,-258,68.5], [-341,174.5,-290,174.5],
+  [-312,201.5,-269,201.5], [-208,95.5,-131,95.5], [-215,174.5,-147,174.5],
+  [-90.5,103,-90.5,165],
+  // Echo Pavilion and Pier 47
+  [-79,-269.5,-50,-269.5], [-15,-269.5,9,-269.5], [-42,-309,-42,-304],
+  [-28,-304,-28,-309], [310,-269.5,349,-269.5], [378,-269.5,404,-269.5],
+  [314,-340.5,376,-340.5], [345,-242.5,395,-242.5], [203,-269.5,275,-269.5],
+  // Burnham, Columbus and Kinzie
+  [49,280.5,107,280.5], [76,307.5,146,307.5], [179,280.5,271,280.5],
+  [284.5,212,284.5,273], [305.5,108,305.5,166], [305.5,39,305.5,66],
+  [214,-147.5,268,-147.5], [-127,-147.5,-206,-147.5],
+];
+const liveries=[0x65a3ab,0xfdb952,0x659de1];
 
 /** Curved velocity at route ends leaves time to swivel, with a distance
  * driven stride. The toe stays planted through the support half-cycle. */
@@ -43,6 +64,7 @@ export function createCrew(scene:THREE.Scene,environment?:{colliders:readonly Co
   const angles=CREW.map(()=>-Math.PI*.45);
   const waves=CREW.map(()=>0);
   const clocks=routes.map(()=>0);
+  const interest=new Float32Array(routes.length);
   const passing=routes.map(()=>({side:0,target:0,heading:0,steps:0}));
   // A passing space lasts until the visitor has cleared the original line.
   // Sweep the whole move so a robot can't step through furniture or a railing.
@@ -133,7 +155,7 @@ export function createCrew(scene:THREE.Scene,environment?:{colliders:readonly Co
       }
     }
   }
-  const update=(time:number,dt:number,eye:Point,visitor:Point,dispatch:Dispatch,storm:number,reduced:boolean,low:boolean)=>{
+  const update=(time:number,dt:number,eye:Point,visitor:Point,dispatch:Dispatch,storm:number,reduced:boolean,low:boolean,event?:Attempt)=>{
     robot.clear();eyePoint=eye;
     for(const [i,bot] of CREW.entries()){
       const {x,z}=bot.point;
@@ -171,16 +193,25 @@ export function createCrew(scene:THREE.Scene,environment?:{colliders:readonly Co
       center[0]=x;center[2]=z;
       const d=Math.hypot(eye.x-x,eye.z-z,eye.y);
       const near=Math.hypot(x-visitor.x,z-visitor.z);
-      const pace=pass.side||pass.target||sidestep?0:THREE.MathUtils.smoothstep(near,.75,1.95);
+      // Spectators follow the driver or pilot, even when the avatar is
+      // parked elsewhere. Keep moving the collision proxy while off camera.
+      const watch=i>=riverRoutes.length&&event?.playing&&d<32;
+      const attention=watch?1-THREE.MathUtils.smoothstep(d,16,32):0;
+      interest[i]=THREE.MathUtils.damp(interest[i],attention,6,dt);
+      const pace=pass.side||pass.target||sidestep?0:THREE.MathUtils.smoothstep(near,.75,1.95)*(1-interest[i]);
       clocks[i]+=dt*pace;
-      const direction=sidestep?Math.atan2(horizontal?0:sidestep,horizontal?sidestep:0)-p.yaw:0;
-      const turn=Math.atan2(Math.sin(direction),Math.cos(direction));
-      pass.heading=THREE.MathUtils.damp(pass.heading,turn,10,dt);
+      const face=sidestep?Math.atan2(horizontal?0:sidestep,horizontal?sidestep:0):
+        watch?Math.atan2(eye.x-x,eye.z-z):p.yaw;
+      const deltaYaw=face-p.yaw-pass.heading;
+      const turn=Math.atan2(Math.sin(deltaYaw),Math.cos(deltaYaw));
+      pass.heading+=THREE.MathUtils.damp(0,turn,watch?5:10,dt);
       const yaw=p.yaw+pass.heading,phase=p.phase+pass.steps;
       const walk=sidestep?1:p.walk*pace;
       if(d>(low?43:84))continue;
-      const look=near<5?Math.sin(Math.atan2(visitor.x-x,visitor.z-z)-yaw)*.6:0;
-      animate(i+3,x,z,yaw,look,walk,phase,0,time,[0x65a3ab,0xfdb952,0x659de1][i%3],d<(low?10:21),storm);
+      const look=watch?Math.sin(face-yaw)*.49:near<5?Math.sin(Math.atan2(visitor.x-x,visitor.z-z)-yaw)*.6:0;
+      const wave=reduced?0:interest[i]*(event?.leg.kind==='echo'?.44+.48*event.flash:.79+.16*Math.sin(4*time+i));
+      const color=i<riverRoutes.length?liveries[i%3]:DISTRICTS[i%4].ink;
+      animate(i+3,x,z,yaw,look,walk,phase,wave,time,color,d<(low?10:21),storm);
     }
     // Shopkeepers turn toward the visitor from behind their counters.
     if(Math.abs(eye.x+130)<70)for(const [i,x] of [-110,-124,-136,-150].entries()){

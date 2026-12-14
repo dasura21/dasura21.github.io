@@ -397,3 +397,36 @@ test('a sight line through both taxi cabins clears the seat tops and all four wi
   boats.dispose();
   assert.ok(disposed);assert.equal(scene.children.length,0);
 });
+
+test('All four outer districts have active sidewalks clear of lanes, entrances and hosts',async()=>{
+  const {DISTRICTS,roadClearance,CITY_STOPS,HOST_POINTS}=await import('../src/streets.ts');
+  const {build}=await import('./course-setup.ts');
+  const {Attempt}=await import('../src/circuit.ts');
+  const scene=new Scene(),world=build(scene),update=createCrew(scene,world),dispatch=new Dispatch();
+  const meshes=scene.getObjectByName('River crew · articulated service robots')!;
+  const lights=scene.getObjectByName('River crew · articulated service robots · light') as InstancedMesh;
+  const c=update.colliders,origin=new Vector3();
+  for(const [i,d] of DISTRICTS.entries()){
+    const p=new Vector3(d.x,0,d.z);
+    const residents=c.filter(({center:[x,,z]})=>Math.hypot(x-d.x,z-d.z)<72);
+    assert.ok(residents.length>=2,'no walkers at '+d.name);
+    world.update(0,0,p);
+    const leg=new Attempt(i);
+    const fixed=world.colliders.filter(b=>!b.dynamic&&b.center[1]-b.half[1]<1.76&&b.center[1]+b.half[1]>.01);
+    for(let j=0;j<180;j++){
+      update(j/10,.1,p,p,dispatch,0,j%2===0,j%3===0,leg);
+      assert.ok(lights.count>0||j%3===0);
+      assert.ok(meshes.visible);
+      for(const b of residents){
+        const [x,,z]=b.center;
+        assert.ok(roadClearance(x,z)<-2);
+        for(const q of [CITY_STOPS[i],HOST_POINTS[i]])assert.ok(Math.hypot(x-q.x,z-q.z)>2);
+        for(const {center:[a,,h],half:[w,,v]} of fixed)
+          assert.ok(Math.abs(x-a)>w+.34||Math.abs(z-h)>v+.34,'pedestrian clipped at '+[x,z]);
+      }
+    }
+    const [x,,z]=residents[0].center;
+    for(let j=0;j<40;j++)update(18+j/10,.1,origin,origin,dispatch,1,false,false);
+    assert.ok(Math.hypot(x-residents[0].center[0],z-residents[0].center[2])>.01,'did not resume the walk');
+  }
+});

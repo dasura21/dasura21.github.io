@@ -319,7 +319,7 @@ async function start(){
       const eye=car.active?car.position:flight.active?flight.position:riding()?camera.position:controller.position;
       world.update(time,0,car.active?car.position:cab.active?cab.passenger:controller.position,railTime,eye,surveyAircraft.position,car.present?car.drive:undefined);
       atmosphere.update(0,time,eye,audio.lightning);
-      updateCrew(time,0,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
+      updateCrew(time,0,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail,attempt);
       drawWorld();
     }
   };
@@ -1324,7 +1324,7 @@ async function start(){
     showOrders(time,dt,atmosphere.blend,eye,surveyAircraft.position,flight.active,prefs.reduced,undefined,takeoff);
     skyShow(missions.festival||book.stars===4,prefs.reduced?0:time);
     sightline.follow(riding()||flight.active?undefined:controller.renderPosition);
-    updateCrew(time,dt,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
+    updateCrew(time,dt,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail,attempt);
     drawWorld();
     nearest=flight.active||riding()?undefined:standAt(world.exhibits,controller.position);
     const atStamp=!!nearest&&!!passport.target&&!passport.has(nearest.id);
