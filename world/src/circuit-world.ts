@@ -45,6 +45,9 @@ function meet(kit:Kit,i:number,p:Point,t:number,won:boolean){
   stamp('rod',black,0,1.46,.008,.144,.192,.14);
   stamp('round',i===3?amber:white,0,1.678+bob,0,.427,.377,.353);
   stamp('round',black,0,1.687+bob,.097,.432,.233,.24);
+  if(i===0)stamp('round',shell,0,1.832+bob,.019,.42,.096,.36);
+  if(i===1)stamp('ring',black,0,1.721,0,.48,.47,2.44);
+  if(i===3)stamp('round',amber,0,1.823+bob,.035,.473,.054,.47);
   const wink=(t+i*.37)%4.7<.124;
   for(const s of [-1,1]){
     stamp('light',ink,s*.083,1.69+bob,.22,.045,wink?.011:.073,.016);
@@ -63,7 +66,6 @@ function meet(kit:Kit,i:number,p:Point,t:number,won:boolean){
     strut(white,elbow,hand,.119,'rod',local);
     stamp('round',steel,...hand,.123,.16,.117,wave?-gesture*2:0);
     if(i===1){
-      stamp('ring',black,0,1.721,0,.48,.47,2.44);
       stamp('round',ink,s*.236,1.695,0,.088,.208,.185);
     }else if(i===2){
       stamp('ring',ink,s*.083,1.689+bob,.227,.142,.142,.197);
@@ -71,10 +73,8 @@ function meet(kit:Kit,i:number,p:Point,t:number,won:boolean){
       stamp('light',ice,s*.173,1.06,-.26,.095,.028,.034);
     }else if(i===3){
       stamp('light',amber,s*.112,1.16+bob,.151,.034,.159,.015);
-      stamp('round',amber,0,1.823+bob,.035,.473,.054,.47);
       stamp('round',steel,s*.16,.985,.07,.135,.193,.175);
     }else{
-      stamp('round',shell,0,1.832+bob,.019,.42,.096,.36);
       stamp('light',red,s*.143,1.86+bob,.188,.067,.036,.023);
       stamp('round',white,s*.172,1.29,.122,.031,.234,.06);
     }

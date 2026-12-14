@@ -763,7 +763,6 @@ async function start(){
     document.body.classList.toggle('echo',echo);
     $('race-tools').hidden=false;
     label('recover-text',echo?'Replay · +2 s':'Rewind · +3 s');
-    titleButton('drive-toggle','Drive');
     status.classList.remove('show');
     stage(attempt.leg.start);
     audio.cue('route');
@@ -803,7 +802,7 @@ async function start(){
       syncEnabled();focusGame();
       return;
     }
-    board.detail(a.id,a,best,fresh);syncEnabled();
+    board.detail(a.route,a,best,fresh);syncEnabled();
   }
   function endShot(){
     if(!shot)return;
@@ -821,7 +820,7 @@ async function start(){
     document.body.classList.remove('transferring');
     $('handoff').hidden=true;
     updateControls();
-    board.detail(run.id,run,best,fresh);syncEnabled();
+    board.detail(run.route,run,best,fresh);syncEnabled();
   }
   $('handoff-skip').addEventListener('click',endShot);
   function routeTo(id:number){

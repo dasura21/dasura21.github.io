@@ -753,7 +753,7 @@ body.transferring :is(#hud,.mood-switch,.topbar,.mode-status,#diagnostics){displ
 .circuit #assignment strong{font-variant-numeric:tabular-nums}
 .circuit .job-icon{color:var(--ice)}
 .circuit .urgent :is(strong,.job-icon){color:#ff9769}
-.circuit .utilities,.circuit.echo #radar,.circuit.echo #jump,.circuit.echo .desktop-hint{display:none}
+.circuit.echo #radar,.circuit.echo #jump,.circuit.echo .desktop-hint{display:none}
 @media(max-width:740px){
   #hosts{grid-template-columns:1fr;gap:7px}
   .enamels{margin:12px 0 0;padding-top:10px}

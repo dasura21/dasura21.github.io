@@ -1,6 +1,6 @@
 import {PerspectiveCamera, Scene, Vector3} from 'three';
 import {Attempt} from '../src/circuit.ts';
-import {turnCorner,opening,heading} from '../src/courses.ts';
+import {turnCorner,opening} from '../src/courses.ts';
 import {RoadsterDrive} from '../src/drive.ts';
 import {SurveyFlight} from '../src/survey-flight.ts';
 import {createWorld} from '../src/world.ts';
@@ -17,7 +17,7 @@ export function build(scene=new Scene()){
   finally{if(previous)Object.defineProperty(globalThis,'document',previous);else Reflect.deleteProperty(globalThis,'document');}
 }
 const sign=(s:number,threshold:number)=>Math.abs(s)>threshold?Math.sign(s):0;
-export function driveCourse(w:ReturnType<typeof build>,a:Attempt,fps:number,storm:number,fast=false,trace=false){
+export function driveCourse(w:ReturnType<typeof build>,a:Attempt,fps:number,storm:number,fast=false){
   if(a.leg.kind!=='drive')throw Error();
   const road=a.leg;
   const m=new RoadsterDrive();
@@ -42,19 +42,16 @@ export function driveCourse(w:ReturnType<typeof build>,a:Attempt,fps:number,stor
       const diff=Math.atan2(Math.sin(theta),Math.cos(theta));
       // A digital wheel with a 10 Hz driver. Stop correcting during the final metre.
       const turn=(dist<3.1||Math.abs(gate.point[side]-m.position[side])<.46&&range<8)?0:sign(diff,.072);
-      ctrl={steer:turn,power:Number(desired>m.speed),brake:m.speed>desired+1.05||!desired,boost:fast&&desired>23};
+      ctrl={steer:turn,power:Number(desired>m.speed),brake:m.speed>desired+1.05||!desired,boost:false};
     }
-    if(tick%(Math.max(1,Math.round(fps/5)))===0)w.update(a.clock,0,m.position,a.clock,m.position,undefined,m.position);
+    if(tick%(Math.max(1,Math.round(fps/5)))===0)w.update(a.clock,0,m.position,a.clock,m.position,undefined,m);
     m.update(dt,ctrl,storm,w.colliders);
     const s=a.advance(m.position,dt,m.speed,m.impact);
-    if(trace&&(s||tick%Math.round(fps*.5)===0)){
-      console.log(a.clock.toFixed(1),a.index,m.position.toArray().map(x=>+x.toFixed(1)),Math.round(m.speed*2.24),Math.round(m.heading*180/Math.PI),ctrl.steer,s?.kind==='penalty'?s.message:s?.kind??'');
-    }
     if(s?.kind==='penalty')return [s.message,a.index,m.position.toArray()];
   }
   return [a.state,a.time,a.perfect];
 }
-export function flyCourse(w:ReturnType<typeof build>,a:Attempt,fps:number,storm:number,trace=false){
+export function flyCourse(w:ReturnType<typeof build>,a:Attempt,fps:number,storm:number){
   if(a.leg.kind!=='fly')throw Error();
   const f=new SurveyFlight(w.airspace),c=new PerspectiveCamera(61,390/844,.12,600);
   f.recall(a.leg.start);f.connect(c);f.manual=true;
@@ -77,9 +74,6 @@ export function flyCourse(w:ReturnType<typeof build>,a:Attempt,fps:number,storm:
     f.update(c,dt,ctrl,Math.PI/2,.12,{crosswind:!!a.wind,storm});
     vz=(p.z-z)/dt;
     const s=a.advance(p,dt,Math.hypot(f.speed,f.verticalSpeed));
-    if(trace&&(s||tick%Math.round(fps*.5)===0)){
-      console.log(a.clock.toFixed(1),a.index,p.toArray().map(x=>+x.toFixed(1)),ctrl.x,ctrl.forward,ctrl.climb,s?.kind==='penalty'?s.message:s?.kind??'');
-    }
     if(s?.kind==='penalty')return [s.message,a.index,f.position.toArray()];
   }
   return [a.state,a.time,a.perfect];

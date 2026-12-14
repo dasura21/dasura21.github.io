@@ -95,17 +95,24 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
     });
     paints();
   }
-  function detail(id:number,run?:Attempt,recorded=false,fresh=false,bonus=!!run?.bonus){
+  function detail(route:Route,run?:Attempt,recorded=false,fresh=false){
+    const bonus=route==='wheel',id=bonus?2:route;
     const host=HOSTS[id],event=EVENTS[id],leg=run?.leg??event.legs[0],blocked=actions.blocked(id);
     const win=run?.state==='won',handoff=run?.state==='transfer';
     const ahead=win&&id===0&&beatsRafa(run!.total,run!.expert);
-    const caption=bonus?(win?fresh?'Bonus · Paint earned':recorded?'Personal best':'Stunt complete':run?'Time’s up':'Bonus · Pier 47'):win?fresh?'✶  Star earned · '+book.stars+' / 4':recorded?'Personal best':'Course complete':
-      handoff?book.persisted?'Checkpoint saved':'Checkpoint · This session only':run?'Time’s up':event.tag+'  /  '+(id+1)+' of 4';
+    function category(){
+      if(!run)return bonus?'Bonus · Pier 47':event.tag+'  /  '+(id+1)+' of 4';
+      if(handoff)return book.persisted?'Checkpoint saved':'Checkpoint · This session only';
+      if(!win)return 'Time’s up';
+      if(fresh)return bonus?'Bonus · Paint earned':'✶  Star earned · '+book.stars+' / 4';
+      if(recorded)return 'Personal best';
+      return bonus?'Stunt complete':'Course complete';
+    }
     tone(dialog,id);
     $('host-portrait').replaceChildren(portrait(id));
     show('host-role',event.role);show('host-name',host);
     show('host-location',DISTRICTS[id].name);
-    show('event-category',caption);
+    show('event-category',category());
     show('event-name',bonus?'Split the spokes':handoff?'Take the drone':event.title);
     const stuntLine=win?'You threaded the wheel. Here’s the brightest paint on the pier. Try it in the rain.':
       run?'Hover after blue. On green, hold forward all the way through both hoops. Full speed, no boost.':
@@ -157,7 +164,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
       buttons.append(button(title,()=>{dialog.close();fn();},main?'start':''));
     };
     const start=(expert:boolean,prior=0)=>()=>actions.start(id,expert,prior);
-    const wheel=()=>detail(2,undefined,false,false,true);
+    const wheel=()=>detail('wheel');
     if(blocked){
       add('Return to delivery',actions.resumeCargo,true);
     }else if(bonus){

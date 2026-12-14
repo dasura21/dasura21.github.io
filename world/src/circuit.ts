@@ -140,7 +140,6 @@ export class Attempt {
   // climb, and let the pilot time the gap from a stable hover.
   windExposure(storm:number){return this.bonus&&this.index?0:storm;}
   get wind(){return this.leg.kind==='fly'&&this.leg.gates[this.index]?.wind;}
-  get activeGate(){return this.leg.kind==='echo'?undefined:this.leg.gates[this.index];}
   get goal():Point|undefined{
     if(!this.playing)return;
     const leg=this.leg;
@@ -154,10 +153,6 @@ export class Attempt {
       }
       return gate.point;
     }
-  }
-  get nextPoint():Point|undefined{
-    if(this.leg.kind==='echo')return;
-    return this.leg.gates[this.index+1]?.point;
   }
   private phrase(){
     this.melody.length=0;
