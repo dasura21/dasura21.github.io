@@ -1,7 +1,7 @@
 import {STUNT,GAP,RIM_DEPTH,launchWindow,wheelPass} from './pier-stunt.ts';
 import {beatsRafa,splitAt} from './pace.ts';
 import {MathUtils,Vector3} from 'three';
-import {airContact,STOP_SPEED,STOP_TIME,ECHO,SLEEVE_HALF,EVENTS,heading,laneWidth,opening,PADS,turnCorner,type Leg} from './courses.ts';
+import {airContact,STOP_SPEED,STOP_TIME,ECHO,SLEEVE_HALF,EVENTS,heading,laneWidth,opening,PADS,STAGE_RADIUS,PAD_RADIUS,turnCorner,type Leg} from './courses.ts';
 import type {Point} from './missions.ts';
 
 type Save=Pick<Storage,'getItem'|'setItem'>;
@@ -134,6 +134,7 @@ export class Attempt {
   get remaining(){return Math.max(0,this.limit-this.time);}
   get count(){return this.leg.kind==='echo'?3:this.leg.gates.length;}
   get listen(){return this.leg.kind==='echo'&&this.playHead<0;}
+  get phraseStep(){return this.listen?this.notesSeen+1:this.playHead;}
   get stage(){return this.id===3?(this.prior?'2 / 2':'1 / 2'):'';}
   get playing(){return this.state==='armed'||this.state==='active';}
   // The wheel's final approach is sheltered. Keep normal wind on the
@@ -340,11 +341,11 @@ export class Attempt {
       if(note>=0&&this.notesSeen!==note){this.notesSeen=note;return this.flashNote(this.melody[note]);}
       return;
     }
-    if(Math.hypot(p.x-ECHO.start.x,p.z-ECHO.start.z)>5.05){
+    if(Math.hypot(p.x-ECHO.start.x,p.z-ECHO.start.z)>STAGE_RADIUS){
       this.listenAgain();
       return this.fault('Off stage',2,ECHO.start);
     }
-    const under=grounded?PADS.findIndex(({dx,dz})=>Math.hypot(p.x-ECHO.start.x-dx,p.z-ECHO.start.z-dz)<=1.37):-1;
+    const under=grounded?PADS.findIndex(({dx,dz})=>Math.hypot(p.x-ECHO.start.x-dx,p.z-ECHO.start.z-dz)<=PAD_RADIUS):-1;
     if(under===this.standing)return;
     this.standing=under;
     if(under<0)return;

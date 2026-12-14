@@ -26,6 +26,7 @@ export const FULTON:RoadLeg={
   ]
 };
 export const ECHO:MusicLeg={kind:'echo',start:{x:-35,y:0,z:-305},limit:72,expert:52};
+export const STAGE_RADIUS=5.05,PAD_RADIUS=1.37;
 export const PADS=[
   {dx:-3,dz:0,ink:0x40d9ff,title:'Left',icon:'←'},
   {dx:0,dz:-3,ink:0xf9bb4f,title:'Up',icon:'↑'},

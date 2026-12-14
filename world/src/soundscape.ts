@@ -111,12 +111,13 @@ export class Soundscape {
     approach(bus.pan.pan,clamp(pan,-1,1),now,.049);
     approach(bus.pitch,pitch,now,.052);
   }
-  private note(freq:number,end:number,duration:number,volume:number,pan=0,delay=0,type:OscillatorType|'noise'='sine',attack=.009){
+  private note(freq:number,end:number,duration:number,volume:number,pan=0,delay=0,type:OscillatorType|'noise'='sine',attack=.009,hold=0){
     const ctx=this.ctx,start=ctx.currentTime+delay;
     const gain=ctx.createGain(),stereo=ctx.createStereoPanner();
     stereo.pan.value=clamp(pan,-1,1);
     gain.gain.setValueAtTime(.00001,start);
     gain.gain.linearRampToValueAtTime(volume,start+attack);
+    if(hold>0)gain.gain.setValueAtTime(volume,start+attack+hold);
     gain.gain.exponentialRampToValueAtTime(.00001,start+duration);
     gain.connect(stereo);stereo.connect(this.out);
     let voice:OscillatorNode|AudioBufferSourceNode,filter:BiquadFilterNode|undefined;
@@ -132,6 +133,19 @@ export class Soundscape {
     }
     voice.stop(start+duration+.015);
     voice.onended=()=>{voice.disconnect();filter?.disconnect();gain.disconnect();stereo.disconnect();};
+  }
+  /** Echo Pavilion has four pipe ranks. The two side pads pan toward
+   * their arrow. A correct reply adds a low stop under Lyra's pitch. */
+  organ(pad:number,reply:boolean){
+    const f=[293.66,369.99,440,587.33][pad];
+    if(!f)return;
+    const pan=pad===0?-.54:pad===2?.54:0;
+    this.note(f*4,f*2,.095,.025,pan,0,'noise');
+    this.note(f*.994,f,.86,.068,pan,.008,'sine',.043,.165);
+    this.note(2*f,2*f,.73,.022,pan,.015,'sine',.034,.122);
+    this.note(3*f,3*f,.54,.009,pan,.021,'sine',.052,.092);
+    this.note(f,f*1.001,1.08,.019,-pan*.51,.106,'sine',.105);
+    if(reply)this.note(.5*f,.5*f,1.04,.041,pan*.48,0,'sine',.072,.127);
   }
   terrace(step:number,center:boolean){
     const f=[293.66,369.99,440,587.33][step-1];

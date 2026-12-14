@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Soundscape} from '../src/soundscape.ts';
 import {Ambience,renderThunder,thunderInterval} from '../src/audio.ts';
 
 class Param{
@@ -13,7 +14,7 @@ class ContextDouble{
   state='suspended';sampleRate=1000;currentTime=0;destination={};sources:Array<any>=[];gains:Array<any>=[];mediaCount=0;
   createGain(){const node={gain:new Param(),connect(){},disconnect(){}};this.gains.push(node);return node;}
   createDynamicsCompressor(){return {threshold:new Param(),knee:new Param(),ratio:new Param(),attack:new Param(),release:new Param(),connect(){}};}
-  createBiquadFilter(){return {type:'',frequency:new Param(),connect(){},disconnect(){}};}
+  createBiquadFilter(){return {type:'',Q:new Param(),frequency:new Param(),connect(){},disconnect(){}};}
   createBuffer(channels:number,length:number){const data=Array.from({length:channels},()=>new Float32Array(length));return {getChannelData:(index:number)=>data[index]};}
   createBufferSource(){const node={buffer:null,loop:false,playbackRate:new Param(),startCount:0,stopCount:0,onended:null,connect(){},disconnect(){},start(){this.startCount++;},stop(){this.stopCount++;}};this.sources.push(node);return node;}
   createMediaElementSource(){this.mediaCount++;return {connect(){}};}
@@ -56,4 +57,34 @@ test('a late suspended-context completion cannot strand newly enabled sound',asy
   const context=new SlowContext(),audio=new Ambience(()=>context as unknown as AudioContext,()=>.5);
   await audio.toggle();audio.suspend();audio.resume();context.finishSuspend!();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(context.state,'running');
+});
+
+test('Lyra plays four distinct pitches and the visitor answers with the same spatial cue plus a bass pipe',()=>{
+  class StageAudio extends ContextDouble{
+    tones:Param[]=[];
+    pans:Param[]=[];
+    createStereoPanner(){
+      const pan=new Param();this.pans.push(pan);
+      return {pan,connect(){},disconnect(){}};
+    }
+    createOscillator(){
+      const frequency=new Param();this.tones.push(frequency);
+      return {frequency,connect(){},disconnect(){},start(){},stop(){}};
+    }
+  }
+  const c=new StageAudio();
+  const score=new Soundscape(c as unknown as AudioContext,c.createGain() as unknown as GainNode,{} as AudioBuffer);
+  for(const [i,pan] of [-.54,0,.54,0].entries()){
+    const f=[293.66,369.99,440,587.33][i];
+    c.tones.length=c.pans.length=0;
+    score.organ(i,false);
+    assert.equal(c.pans[1].value,pan);
+    assert.equal(c.tones[0].values[0],f);
+    const count=c.tones.length;
+    score.organ(i,true);
+    assert.equal(c.tones.length,2*count+1);
+    assert.equal(c.tones[count].values[0],f);
+    assert.equal(c.tones.at(-1)!.values[0],f*.5);
+    assert.equal(c.sources.at(-1).stopCount,1);
+  }
 });

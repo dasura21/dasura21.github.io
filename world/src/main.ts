@@ -776,8 +776,8 @@ async function start(){
     if(!event||!a)return;
     if(event.kind==='pass'){audio.cue(event.perfect?'link':'checkpoint');return;}
     if(event.kind==='play'){syncEnabled();return;}
-    if(event.kind==='note'){audio.terrace(event.pad+1,!a.listen);return;}
-    if('pad' in event&&event.pad!==undefined)audio.terrace(event.pad+1,true);
+    if(event.kind==='note'){audio.organ(event.pad,!a.listen);return;}
+    if('pad' in event&&event.pad!==undefined)audio.organ(event.pad,true);
     if(event.kind==='round'){stage(ECHO.start);audio.cue('checkpoint');return;}
     if(event.kind==='penalty'){
       if(event.reset)stage(event.reset);
@@ -1291,8 +1291,8 @@ async function start(){
       if(attempt?.leg.kind==='echo'){
         // Keep all four pads in frame even on a narrow portrait display.
         const center=ECHO.start;
-        camera.position.set(center.x,Math.max(11.25,10.84/camera.aspect),center.z+4.15);
-        camera.lookAt(center.x,0,center.z);
+        camera.position.set(center.x,Math.max(12.64,9.76/camera.aspect),center.z+Math.max(5.5,4.9/camera.aspect));
+        camera.lookAt(center.x,0,center.z-.66);
         camera.updateMatrixWorld();
       }else if(flight.active&&goal&&attempt){
         label('canyon-lift',attempt.liftCue(flight.position,goal));

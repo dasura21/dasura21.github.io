@@ -1,4 +1,5 @@
 import {Matrix4, type Object3D} from 'three';
+import {createPavilionStage} from './pavilion-stage.ts';
 import type {Point} from './missions.ts';
 import {cluster,TAU,type Shape} from './scenery.ts';
 import {DISTRICTS,HOST_POINTS} from './streets.ts';
@@ -14,24 +15,28 @@ const half=Math.PI/2;
 
 /** The four hosts share assemblies and draw calls but wear the tools of
  * their trades. At street level the robot turns to follow the player. */
-function meet(kit:Kit,i:number,p:Point,t:number,won:boolean){
-  const {x,z}=HOST_POINTS[i],dist=Math.hypot(x-p.x,z-p.z);
+function meet(kit:Kit,i:number,p:Point,t:number,won:boolean,concert?:Attempt){
+  const {x,z}=concert?{x:ECHO.start.x,z:ECHO.start.z-6.24}:HOST_POINTS[i];
+  const dist=Math.hypot(x-p.x,z-p.z);
   if(dist>98)return;
-  const ink=DISTRICTS[i].ink;
+  const key=concert&&concert.flash?PADS[concert.activePad]:undefined;
+  const ink=key?.ink??DISTRICTS[i].ink;
   const {add,shadow,strut,glow}=kit;
-  const facing=dist<6?Math.atan2(p.x-x,p.z-z):z<0?0:Math.PI;
+  const facing=concert?0:dist<6?Math.atan2(p.x-x,p.z-z):z<0?0:Math.PI;
   const local=new Matrix4().makeRotationY(facing).setPosition(x,0,z);
   const shell=i===3?0x375060:i===0?0x933524:i===1?0x6b5792:0x288089;
   const stamp=(kind:Shape,tint:number,x:number,y:number,z:number,w:number,h:number,d:number,rz=0)=>
     add(kind,tint,x,y,z,w,h,d,0,0,rz,local);
   const color=won?amber:ink,top=2.47+Math.sin(t*2)*.044;
   const gesture=dist<7&&!won?Math.sin(t*4)*.145:Math.sin(t*2)*.022;
-  for(let k=0;k<6;k++){
-    const a=k*TAU/6;
-    stamp('light',color,.112*Math.cos(a),top+.112*Math.sin(a),0,.214,.055,.06,a);
+  if(!concert){
+    for(let k=0;k<6;k++){
+      const a=k*TAU/6;
+      stamp('light',color,.112*Math.cos(a),top+.112*Math.sin(a),0,.214,.055,.06,a);
+    }
+    stamp('ring',white,0,top,0,.64,.64,.58);
+    glow(color,x,top,z,1.48,1.54,.58);
   }
-  stamp('ring',white,0,top,0,.64,.64,.58);
-  glow(color,x,top,z,1.48,1.54,.58);
   shadow(x,z,1.4,1.13,.92,-.009);
   const bob=.009*Math.sin(t*2.2+i);
   stamp('rod',black,0,.96,0,.29,.37,.26);
@@ -58,9 +63,15 @@ function meet(kit:Kit,i:number,p:Point,t:number,won:boolean){
     strut(shell,[s*.15,.541,.044],[s*.107,.918,0],.162,'rod',local);
     stamp('ball',black,s*.15,.506,.044,.148,.161,.149);
     stamp('ball',steel,s*.231,1.36+bob,0,.162,.172,.185);
-    const wave=s===1&&dist<9;
+    const wave=!concert&&s===1&&dist<9;
     const elbow:V=[s*(wave?.47:.309),wave?1.236:1.04,0];
     const hand:V=[s*(wave?.528+gesture:.302),wave?1.555-Math.abs(gesture)*.31:.843,.19];
+    if(concert){
+      const beat=key&&concert.listen&&s===(key.dx<0?-1:1)?1:0;
+      elbow[0]=s*(.34+.08*beat);elbow[1]=1.17+beat*.23;elbow[2]=.18;
+      hand[0]=s*(.36+beat*.16);hand[1]=1.19+beat*.42;hand[2]=.46-beat*.052;
+      strut(ink,hand,[hand[0]+s*.23,hand[1]+.27,hand[2]+.13],.036,'light',local);
+    }
     strut(shell,[s*.227,1.36+bob,0],elbow,.14,'rod',local);
     stamp('ball',black,...elbow,.118,.12,.12);
     strut(white,elbow,hand,.119,'rod',local);
@@ -238,35 +249,16 @@ function flightGate(kit:Kit,g:AirGate,t:number,expert:boolean,active:boolean,lan
   }
 }
 
-function stage(kit:Kit,a:Attempt,p:Point){
-  const {add,strut,glow}=kit;
-  const start=ECHO.start;
-  for(let j=0;j<40;j++){
-    const f=TAU*j/40;
-    add('light',0xb389e0,start.x+5.05*Math.sin(f),.033,start.z+5.05*Math.cos(f),.5,.044,.041,0,f);
-  }
-  for(let j=0;j<16;j++){
-    const f=TAU*j/16;
-    add('light',white,p.x+.57*Math.sin(f),.28,p.z+.57*Math.cos(f),.215,.04,.084,0,f);
-  }
-  for(const [i,p] of PADS.entries()){
-    const lit=a.activePad===i&&a.flash>0;
-    const x=start.x+p.dx,z=start.z+p.dz,h=lit?.106:.025;
-    add('rod',black,x,.004,z,2.98,.049,2.98);
-    add('rod',lit?p.ink:steel,x,h,z,2.7,.05,2.7);
-    if(lit){
-      add('light',p.ink,x,.076,z,2.1,.04,1.95);
-      glow(p.ink,x,.38,z,9,9,1.32);
-    }
-    for(let j=0;j<20;j++){
-      const f=TAU*j/20,r=lit?1.44+.42*(1-a.flash/.52):1.38;
-      add('light',lit?white:p.ink,x+r*Math.sin(f),h+.055,z+r*Math.cos(f),r*.308,.12,.118,0,f);
-    }
-    const dx=p.dx/3,dz=p.dz/3,col=lit?black:p.ink;
-    const end:V=[x+dx*.719,h+.09,z+dz*.719];
-    const kind=lit?'block':'light';
-    strut(col,[x-dx*.705,h+.09,z-dz*.705],end,.169,kind);
-    for(const s of [-1,1])strut(col,[x+dz*s*.597,h+.09,z+dx*s*.597],end,.164,kind);
+// Lyra faces the instrument from a small illuminated music desk. Mark
+// progress, keeping the actual sequence hidden during the player's turn.
+function stage(kit:Kit,a:Attempt){
+  const {add}=kit;
+  const {x,z}=ECHO.start,n=a.melody.length;
+  add('block',steel,x,.35,z-5.72,3.08,.69,.56);
+  add('light',a.listen?0xb389e0:green,x,.38,z-5.425,2.94,.059,.045);
+  for(let j=0;j<n;j++){
+    const ink=j<a.phraseStep?a.listen?white:green:0x4b5870;
+    add('light',ink,x+(j-.5*(n-1))*.459,.704,z-5.72,.333,.045,.335);
   }
 }
 
@@ -302,9 +294,12 @@ export function createCircuitScene(parent:Object3D){
   const host=cluster(parent,'Four Star Circuit · marshals',{block:25,rod:32,light:48,shadow:4,glow:8,round:76,ring:12,ball:18},true);
   const race=cluster(parent,'Four Star Circuit · course',{block:178,rod:30,light:349,ring:16,glow:54},true);
   for(const m of race.batches.values()){m.castShadow=false;m.receiveShadow=false;}
+  const record=createPavilionStage(parent);
   return (p:Point,t:number,book:CircuitBook,a?:Attempt,reduced=false)=>{
+    record(p,t,a,reduced);
     host.clear();
     if(!a)for(let i=0;i<HOST_POINTS.length;i++)meet(host,i,p,reduced?1:t,book.won(i));
+    if(a?.playing&&a.leg.kind==='echo')meet(host,1,p,reduced?1:t,false,a);
     host.flush();
     race.clear();
     if(a?.state==='won'&&a.id===3&&a.leg.kind==='fly'){
@@ -312,7 +307,7 @@ export function createCircuitScene(parent:Object3D){
     }else if(a?.playing){
       const leg=a.leg;
       if(a.bonus)pierLights(race,a);
-      else if(leg.kind==='echo')stage(race,a,p);
+      else if(leg.kind==='echo')stage(race,a);
       else if(leg.kind==='drive')rally(race,a,leg);
       else for(let i=a.index;i<Math.min(a.index+3,leg.gates.length);i++)
         flightGate(race,leg.gates[i],a.clock,a.expert,i===a.index);

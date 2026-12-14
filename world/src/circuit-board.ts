@@ -114,7 +114,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
     show('host-location',DISTRICTS[id].name);
     show('event-category',category());
     show('event-name',bonus?'Split the spokes':handoff?'Take the drone':event.title);
-    const stuntLine=win?'You threaded the wheel. Here’s the brightest paint on the pier. Try it in the rain.':
+    const stuntLine=win?'Right between the spokes! That’s the brightest paint on the pier. Take it for a spin.':
       run?'Hover after blue. On green, hold forward all the way through both hoops. Full speed, no boost.':
       'Climb through blue and hover. On green, hold forward at full speed without boosting. Thread both sides of the wheel for Carousel pink.';
     show('host-line','“'+(bonus?stuntLine:ahead?'You beat my lap. There’s a can of Lagoon pearl in the shop with your name on it.':
@@ -156,7 +156,7 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
     show('event-controls',blocked||(win?'':mode==='drive'?
       touch?'Hold Go and steer with the stick. Brake before the turn.':'W accelerates, A and D steer. Space brakes. Shift boosts.':
       mode==='fly'?touch?'Steer with the stick, hold ↑ or ↓ to change altitude. Tap Face gate to line up.':
-        'WASD flies. Space climbs, Q descends. E faces the gate. Shift boosts.':
+        'WASD flies. Space climbs, Q descends. E faces the gate.'+(bonus?'':' Shift boosts.'):
       touch?'Walk onto the pads with the stick. Cut diagonally between pads.':'Walk with WASD or arrows. Cut diagonally between pads or pass through the center.'));
     const buttons=$('accepts');
     buttons.replaceChildren();

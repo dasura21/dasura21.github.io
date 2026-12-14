@@ -254,3 +254,36 @@ test('The dock aim centers the safe height range, and a low or high hover always
     assert.match(a.liftCue(low),/↑/);assert.match(a.liftCue(high),/↓/);
   }
 });
+
+test('The Echo bandstand responds to the current note and returns to idle after leaving the challenge',()=>{
+  const scene=new Scene(),draw=createCircuitScene(scene),book=new CircuitBook(),a=new Attempt(1,false,0,()=>.01);
+  const p=ECHO.start;
+  draw(p,0,book,a);
+  const stage=scene.getObjectByName('Echo Pavilion · record');
+  assert.ok(stage?.visible);
+  const u=stage.material.uniforms;
+  const hosts=scene.getObjectByName('Four Star Circuit · marshals · light');
+  assert.ok(hosts.count>0,'Lyra left the stage');
+  assert.equal(u.beat.value,0);
+  const note=a.advance(p,.94);
+  draw(p,.94,book,a);
+  assert.equal(note?.kind,'note');
+  assert.ok(u.beat.value>.5);
+  assert.equal(a.phraseStep,1);
+  assert.equal(u.pad.value,note?.pad);
+  for(let j=0;j<360&&a.listen;j++)a.advance(p,1/60);
+  draw(p,4,book,a);
+  assert.equal(a.phraseStep,0);
+  assert.equal(u.beat.value,0);
+  a.advance(step(a.melody[0]),.02);
+  draw(p,5,book,a);
+  assert.equal(a.phraseStep,1);
+  assert.ok(u.beat.value>.5);
+  a.rewind();draw(p,5,book,a);
+  assert.equal(a.phraseStep,0);
+  assert.equal(u.beat.value,0);
+  draw(p,6,book);
+  assert.equal(u.pad.value,-1);
+  draw(FULTON.start,7,book);
+  assert.ok(!stage.visible);
+});
