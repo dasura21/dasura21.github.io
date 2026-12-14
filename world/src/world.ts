@@ -582,6 +582,8 @@ export function createWorld(scene: THREE.Scene, assets?: WorldAssets, video?:HTM
     prepareView(camera){
       const frustum=details.prepare(camera,economical||riverCoverage(camera.position)===0);
       if(frustum)traffic?.pack(frustum);
+      endless.prepareView(frustum,camera.position);
+      transit?.prepareView(frustum,camera.position);
     },
     refreshReflection:river.invalidate,
     setLowQuality(value) { economical=value;traffic?.setLowQuality(value);river.setLowQuality(value); architecture?.setLowQuality(value); nature?.setLowQuality(value); },

@@ -1,3 +1,4 @@
+import {indexDetails} from './detail-view.ts';
 import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 import type { CollisionBox } from './contracts.ts';
@@ -179,6 +180,7 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
   let colliders:CollisionBox[]=[];
   let centre=Number.NaN;
   const temp=new THREE.Object3D();
+  const banks:ReturnType<typeof indexDetails>[]=[];
   function update(player:THREE.Vector3):boolean{
     const next=Math.floor((player.x+CITY_TILE_WIDTH/2)/CITY_TILE_WIDTH);
     if(next===centre)return false;
@@ -209,11 +211,20 @@ export function createEndlessDistrict(scene: THREE.Scene, palette: Palette, deta
       }
       if(tile!==0)for(const box of localColliders)if(!skipped(box.center))colliders.push({center:[box.center[0]+offset,box.center[1],parcelZ(tile,box.center[0],box.center[2])],half:box.half});
     }
-    for(const {mesh} of batches){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingBox();mesh.computeBoundingSphere();}
+    banks.length=0;
+    for(const {mesh} of batches){
+      mesh.count=mesh.instanceMatrix.count;mesh.visible=true;
+      mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingBox();mesh.computeBoundingSphere();
+      banks.push(indexDetails(mesh,true));
+    }
     root.updateMatrixWorld(true);return true;
   }
   update(new THREE.Vector3());
   return {root,cameraObstacles,get plants(){return plants;},get buildings(){return buildings;},get colliders(){return colliders;},get centreTile(){return centre;},update,
+    prepareView(view:THREE.Frustum|null,eye:THREE.Vector3){
+      for(const draw of banks)draw(view,eye);
+      root.visible=batches.some(batch=>batch.mesh.visible);
+    },
     dispose(){wayfinding.dispose();scene.remove(root);Object.values(geometries).forEach(geometry=>geometry.dispose());proxyMaterial.dispose();batches.forEach(({mesh})=>mesh.dispose());},
   };
 }

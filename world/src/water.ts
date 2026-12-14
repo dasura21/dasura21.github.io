@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {RIVER_LAYER} from './river-layer.ts';
+import {RIVER_LAYER,WATERLINE} from './river-layer.ts';
 import { createRiverTaxis } from './river-taxis.ts';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
@@ -7,7 +7,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 // several blocks at road level. Restore it smoothly on approach or ascent.
 export function riverCoverage({y,z}:THREE.Vector3){
   const distance=Math.max(1,Math.abs(z+30)-20);
-  return Math.max(1-THREE.MathUtils.smoothstep(distance,47,76),THREE.MathUtils.smoothstep((y+.55)/distance,.055,.113));
+  return Math.max(1-THREE.MathUtils.smoothstep(distance,47,76),THREE.MathUtils.smoothstep((y-WATERLINE)/distance,.055,.113));
 }
 
 // Planar reflection follows Three's Reflector/Water examples; flow is evaluated
@@ -148,7 +148,7 @@ export function createRiver(scene:THREE.Scene){
   const waterMaterial=river.material as THREE.ShaderMaterial;
   waterMaterial.uniforms.wakes.value=taxis.wakes;
   river.name='Flowing Chicago River — shared planar reflection';
-  river.rotation.x=-Math.PI/2;river.position.set(0,-.55,-30);waterMaterial.fog=true;
+  river.rotation.x=-Math.PI/2;river.position.set(0,WATERLINE,-30);waterMaterial.fog=true;
   scene.add(river);
   const capture=river.onBeforeRender.bind(river);
   const view=new THREE.Frustum(),combined=new THREE.Matrix4(),bounds=new THREE.Box3();
@@ -164,8 +164,8 @@ export function createRiver(scene:THREE.Scene){
       // a 40 m river. Avoid rendering an invisible city behind the visitor.
       combined.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       view.setFromProjectionMatrix(combined);
-      bounds.min.set(river.position.x-792,-.57,-50);
-      bounds.max.set(river.position.x+792,-.53,-10);
+      bounds.min.set(river.position.x-792,WATERLINE-.02,-50);
+      bounds.max.set(river.position.x+792,WATERLINE+.02,-10);
       if(!view.intersectsBox(bounds)){dirty=true;return;}
       const mirror=river.getReflectionCamera(camera);
       mirror.layers.mask=low?1<<RIVER_LAYER:camera.layers.mask;

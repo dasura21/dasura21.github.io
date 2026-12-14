@@ -1,3 +1,4 @@
+import {includeMirror,regionVisible} from './detail-view.ts';
 import {reflectInRiver} from './river-layer.ts';
 import * as THREE from 'three';
 import type { WorldAssets } from './assets.ts';
@@ -117,6 +118,10 @@ export function createTransit(scene:THREE.Scene,assets:WorldAssets){
     piers.instanceMatrix.needsUpdate=true;piers.computeBoundingSphere();root.add(piers);
     return {route,line};
   });
+  // The rails bound every train, coupling and trail. Leave half a
+  // carriage at the bends, independent of the train's current phase.
+  const envelope=includeMirror(new THREE.Box3().setFromObject(root).expandByScalar(CAR_SPACING*.5));
+  let inRange=true;
   // Two reusable car shapes, instanced across all lines and both train ends.
   // Car shapes, LED strips and storm halos remain shared instance batches.
   assets.train.updateMatrixWorld(true);
@@ -181,8 +186,12 @@ export function createTransit(scene:THREE.Scene,assets:WorldAssets){
       for(const light of runningLights)light.emissiveIntensity=3+blend*4;
       for(const light of guideLights)light.emissiveIntensity=.43+blend*3.91;
     },
+    prepareView(view:THREE.Frustum|null,eye:THREE.Vector3){
+      root.visible=inRange&&regionVisible(view,envelope,eye);
+    },
     update(time:number,_dt:number,view:THREE.Vector3){
-      root.visible=Math.abs(view.x)<720;
+      inRange=Math.abs(view.x)<720;
+      root.visible=inRange;
       if(!root.visible)return;
     for(let lineIndex=0;lineIndex<tracks.length;lineIndex++){
       const {route,line}=tracks[lineIndex];
