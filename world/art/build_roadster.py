@@ -177,17 +177,33 @@ for front in [False,True]:
             pipe(body,[point(x*s,.444-.005*(x/.041)**2,.012)for x in [0,.023,.041]],.004,al)
         panel(body,[point(-.013,.436),point(0,.385),point(.013,.436)],al)
     else:
-        cover([(.57,.523,.009),(.693,.449,.006),(.77,.29,.013),(.87,.186,.016),(.91,.137,.043),(.83,.105,-.043)],black)
+        # Roll the bumper under the plate and leave a painted cheek on
+        # either side. Each undertray section fits inside the sill ends.
+        cover([(.293,.516,.005),(.335,.501,.012),(.41,.388,.015),
+               (.56,.304,.014),(.692,.269,.016),(.729,.178,.009)],black)
+        cover([(.732,.201,.011),(.761,.17,.021),(.785,.153,.015),
+               (.773,.139,-.007),(.712,.138,-.218)],black)
+        cover([(.742,.18,.022),(.761,.17,.025),(.766,.164,.022)],gun)
         cover([(.862,.811,.008),(.812,.763,.009),(.629,.693,.009),(.43,.675,.009)],glass)
         cover([(.792,.88,.005),(.846,.844,.014),(.834,.831,.017)],black)
         for s in [-1,1]:
             path=[point(s*x,z,.013)for x,z in [(.29,.785),(.50,.789),(.683,.801),(.806,.801),(.844,.785),(.81,.738),(.679,.73)]]
             pipe(body,path,.014,brake,6)
             pipe(body,[point(.39*s,.753,.013),point(.771*s,.768,.013)],.0059,brake)
-            pipe(body,[point(.71*s,.39,.011),point(.816*s,.38,.011)],.009,brake)
-            for j in range(4):
-                x=s*(.265+j*.148)
-                panel(body,[(x,2,.115),point(x,.11,.076),point(x,.31,.016),point(x,.29,-.08)],gun)
+            # A narrow corner recess, inset red marker and swept bumper seam.
+            for material,radius,offset in [(black,.017,.008),(brake,.007,.021)]:
+                pipe(body,[point(x*s,z,offset) for x,z in [
+                    (.602,.36),(.69,.367),(.77,.377),(.788,.389)]],radius,material,6)
+            pipe(body,[point(x*s,z,.013) for x,z in [(.255,.523),(.314,.519),
+                (.346,.498),(.399,.418),(.447,.374),(.581,.307),(.697,.28)]],.0058,gun)
+            # Rounded, finite-thickness vanes show up edge-on in chase view.
+            for j,x in enumerate([.235,.432,.615]):
+                a=.288-.018*j
+                vs=[point(s*(x+dx),z,k) for dx in (-.009,.009)
+                    for z,k in [(.138,-.20),(.115,-.018),(.132,.037),(.178,.041),(a,.014),(a,-.01)]]
+                fs=[tuple(reversed(range(6))),tuple(range(6,12))]
+                fs.extend((k,(k+1)%6,(k+1)%6+6,k+6) for k in range(6))
+                body.add(vs,fs,gun,reverse=s<0)
         pipe(body,[point(x,.786-.006*(x/.053)**2,.025)for x in [-.06,-.04,0,.04,.06]],.0045,chrome)
         panel(body,[point(-.017,.775,.027),point(0,.704,.027),point(.017,.775,.027)],chrome)
         # Stylised Illinois registration, vector lettering.
