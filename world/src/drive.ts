@@ -13,6 +13,8 @@ const damp=MathUtils.damp,clamp=MathUtils.clamp;
 export const CAR_RADIUS=.979;
 const length=1.31,girth=CAR_RADIUS;
 export const CAR_REACH=length+girth;
+// Match the three rounded contact patches in RoadsterDrive.contact().
+export function crossLaneReach(heading=0){return girth+length*Math.abs(Math.cos(heading));}
 const gripFactor=(rain:number)=>1-.18*rain;
 const brakeForce=16.2;
 export function stoppingDistance(speed:number,rain:number){
@@ -24,19 +26,25 @@ function followingLimit(driver:CarPose,rain:number,flow:StreetFlow){
   let cap=Infinity;
   const fx=Math.sin(driver.heading),fz=-Math.cos(driver.heading);
   const slow=5.8*gripFactor(rain);
-  const consider=(x:number,z:number,ux:number,uz:number,len:number,speed:number,width:number)=>{
+  const consider=(x:number,z:number,ux:number,uz:number,len:number,speed:number,width:number,bending=false)=>{
     const alignment=ux*fx+uz*fz;
-    if(alignment<.962)return;
-    const dx=x-driver.x,dz=z-driver.z;
-    const along=dx*ux+dz*uz;
-    if(along<=0||along>125||Math.abs(dx*uz-dz*ux)>width+CAR_RADIUS+.15)return;
-    const space=along-len*.5-CAR_REACH-3.3-speed*.62;
+    if(alignment<(bending?.14:.962))return;
+    // Project a turning leader into OUR lane. Its tail can still occupy
+    // the lane long after its nose has entered the next street.
+    const dx=x-driver.x,dz=z-driver.z,along=dx*fx+dz*fz;
+    if(along<=0||along>125)return;
+    const cross=Math.abs(ux*fz-uz*fx);
+    const side=width*alignment+len*.5*cross;
+    if(Math.abs(dx*fz-dz*fx)>side+CAR_RADIUS+.22)return;
+    const back=len*.5*alignment+width*cross;
+    speed*=alignment;
+    const space=along-back-CAR_REACH-3.3-speed*.62;
     // Close the final metres gradually after the initial regenerative stop.
     const safe=Math.sqrt(Math.max(0,speed*speed+2*slow*space));
     cap=Math.min(cap,Math.max(0,speed+.93*space),safe);
   };
   for(const v of flow.traffic)consider(v.x,v.lane,v.direction,0,v.length,v.velocity??v.speed,v.halfWidth??1.33);
-  for(const v of flow.cityTraffic)consider(v.x,v.z,Math.cos(v.angle),Math.sin(v.angle),v.length,v.velocity,v.halfWidth??1.26);
+  for(const v of flow.cityTraffic)consider(v.x,v.z,Math.cos(v.angle),Math.sin(v.angle),v.length,v.velocity,v.halfWidth??1.26,v.bend===0);
   return cap;
 }
 

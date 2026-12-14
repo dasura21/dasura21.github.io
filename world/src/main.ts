@@ -317,7 +317,7 @@ async function start(){
     if(ready&&playing&&paused()&&!document.hidden&&!contextLost&&!exhibitDialog.open){
       if(photoDialog.open){photo.refresh();return;}
       const eye=car.active?car.position:flight.active?flight.position:riding()?camera.position:controller.position;
-      world.update(time,0,car.active?car.position:cab.active?cab.passenger:controller.position,railTime,eye,surveyAircraft.position,car.present?car.position:undefined);
+      world.update(time,0,car.active?car.position:cab.active?cab.passenger:controller.position,railTime,eye,surveyAircraft.position,car.present?car.drive:undefined);
       atmosphere.update(0,time,eye,audio.lightning);
       updateCrew(time,0,eye,controller.position,missions,atmosphere.blend,prefs.reduced,lowDetail);
       drawWorld();
@@ -1157,7 +1157,7 @@ async function start(){
     time+=dt;railTime+=dt*rail.timeScale(railTime,prefs.reduced);
     const streetFocus=car.active?car.position:cab.active?cab.passenger:controller.position;
     const focus=car.active?car.position:riding()?camera.position:flight.active?flight.position:controller.position;
-    world.update(time,dt,streetFocus,railTime,focus,surveyAircraft.position,car.present?car.position:undefined);
+    world.update(time,dt,streetFocus,railTime,focus,surveyAircraft.position,car.present?car.drive:undefined);
     if(!flight.active&&world.colliders!==district){
       district=world.colliders;
       controller.setColliders(withCrew());
@@ -1287,7 +1287,7 @@ async function start(){
     const scored=attempt;
     if(attempt){
       const speed=car.active?car.drive.speed:flight.active?Math.hypot(flight.speed,flight.verticalSpeed):controller.speed;
-      respond(attempt.advance(eye,dt,speed,car.active?car.drive.impact:0,controller.grounded,prefs.reduced?undefined:time));
+      respond(attempt.advance(eye,dt,speed,car.active?car.drive.impact:0,controller.grounded,prefs.reduced?undefined:time,flightInput.yaw));
       goal=attempt?.goal;
       if(attempt?.leg.kind==='echo'){
         // Keep all four pads in frame even on a narrow portrait display.

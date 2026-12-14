@@ -75,7 +75,8 @@ export class CircuitBook {
     if(state!=='won')return false;
     if(attempt.bonus){
       const record=!this.wheelBest||total<this.wheelBest;
-      if(record){this.wheelBest=total;this.save();}
+      if(record)this.wheelBest=total;
+      this.save();
       return record;
     }
     if(id===3)this.transfer[e]=0;
@@ -110,6 +111,7 @@ export class Attempt {
   private message='';
   private messageTime=0;
 
+  private settling=false;
   launchDelay=Infinity;
   readonly route:Route;
   constructor(route:Route,expert=false,prior=0,random=Math.random){
@@ -180,6 +182,7 @@ export class Attempt {
     if(!this.remaining){this.state='lost';return {kind:'lost'};}
     if(reset){
       this.previous.copy(reset);
+      if(this.bonus){this.settling=false;this.launchDelay=Infinity;}
       // Restaging releases pointer capture. Do not spend any more time
       // while a touch player puts both thumbs back on the controls.
       if(this.leg.kind!=='echo')this.state='armed';
@@ -219,9 +222,15 @@ export class Attempt {
   }
   /** Pass inputs only while the game is running. All moving obstacles,
    * clocks and demonstration notes freeze together when a sheet opens. */
-  advance(p:Point,dt:number,speed=0,contact=0,grounded=true,wheelTime?:number):Signal|undefined{
+  advance(p:Point,dt:number,speed=0,contact=0,grounded=true,wheelTime?:number,flightYaw=0):Signal|undefined{
     if(!this.playing)return;
-    if(this.bonus&&this.index)this.launchDelay=launchWindow(p,dt?(this.previous.z-p.z)/dt:0,wheelTime);
+    if(this.bonus&&this.index){
+      const forward=dt?(this.previous.z-p.z)/dt:0;
+      // Braking after the blue ring changes ETA by almost half a second.
+      // Let the pilot settle before predicting a launch from a hover.
+      if(forward<.35||p.z<GAP.z+17)this.settling=false;
+      if(!this.settling)this.launchDelay=launchWindow(p,forward,wheelTime,flightYaw,this.launchDelay===0);
+    }
     if(this.state==='armed'){
       if(this.bonus)this.messageTime=Math.max(0,this.messageTime-dt);
       if(this.previous.distanceToSquared(p)<.000004&&Math.abs(speed)<.02)return;
@@ -273,7 +282,7 @@ export class Attempt {
         const x=MathUtils.lerp(this.previous.x,p.x,u),y=MathUtils.lerp(this.previous.y,p.y,u);
         const miss=Math.hypot(x-ring.x,y-ring.y);
         if(miss>opening(STUNT.gates[0],0,false).radius)return this.fault('Missed the ring',3,this.checkpoint());
-        this.launchDelay=launchWindow(p,(this.previous.z-p.z)/dt,time);
+        this.settling=true;
         return this.pass(miss<1.4);
       }
       if(p.z>STUNT.start.z+12||Math.abs(p.x-ring.x)>20)return this.fault('Off course',3,this.checkpoint());
@@ -367,7 +376,8 @@ export class Attempt {
     }
     if(this.bonus){
       if(!this.index)return 'Climb through blue';
-      if(this.launchDelay===Infinity)return 'Center on the ring';
+      if(this.settling)return 'Hover · Release forward';
+      if(this.launchDelay===Infinity)return 'Line up · Face gate';
       if(this.launchDelay>0)return 'Wait · '+seconds(this.launchDelay);
       return 'Go through now';
     }

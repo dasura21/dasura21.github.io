@@ -1,4 +1,6 @@
-import {CAR_REACH} from './drive.ts';
+import {crossLaneReach} from './drive.ts';
+import type {XZ} from './streets.ts';
+import type {TrafficCar} from './contracts.ts';
 import {createDistantFleet,HUBS} from './distant-fleet.ts';
 import type {CityTraffic,CityVehicle} from './city-traffic.ts';
 import {streetFinish} from './finish.ts';
@@ -60,10 +62,12 @@ export function centerTraffic(vehicles:readonly RoadVehicle[],focusX:number){
   }
 }
 
-const trafficClocks = new WeakMap<RoadVehicle[], number>();
+const trafficClocks = new WeakMap<readonly RoadVehicle[], number>();
 /** Fixed-step longitudinal following: full vehicle bounds, time gaps and smooth queues. */
-export function stepTraffic(vehicles: RoadVehicle[], dt: number, player: { x: number; z: number },focusX=player.x,roadster?:THREE.Vector3) {
+export function stepTraffic(vehicles: readonly RoadVehicle[], dt: number, player: XZ,focusX=player.x,roadster?:TrafficCar) {
   const fixedStep=1/120;
+  const reach=roadster?crossLaneReach(roadster.heading):0;
+  const driving=roadster&&player.x===roadster.x&&player.z===roadster.z;
   let remaining=(trafficClocks.get(vehicles)??0)+Math.min(.1,Math.max(0,dt));
   while(remaining+1e-9>=fixedStep){
     const moves=vehicles.map((vehicle,index)=>{
@@ -88,11 +92,11 @@ export function stepTraffic(vehicles: RoadVehicle[], dt: number, player: { x: nu
       const pedestrianAhead=(offset-trafficSpan*Math.round(offset/trafficSpan))*vehicle.direction;
       // Yield before a visitor reaches the lane, including the full truck width.
       // A car moving away must never yield to someone at its rear bumper.
-      if(Math.abs(player.z-vehicle.lane)<3.1&&pedestrianAhead>0)
+      if(!driving&&Math.abs(player.z-vehicle.lane)<3.1&&pedestrianAhead>0)
         follow(pedestrianAhead-vehicle.length/2-1.3,0);
       // The nose of a perpendicular Roadster can reach both lanes. As
       // soon as it clears a vehicle’s mirrors, let that lane flow again.
-      if(roadster&&Math.abs(roadster.z-vehicle.lane)<(vehicle.halfWidth??1.45)+CAR_REACH-1e-6){
+      if(roadster&&Math.abs(roadster.z-vehicle.lane)<(vehicle.halfWidth??1.45)+reach-1e-6){
         const dx=roadster.x-vehicle.x;
         const ahead=(dx-trafficSpan*Math.round(dx/trafficSpan))*vehicle.direction;
         if(ahead>0)follow(ahead-vehicle.length/2-7.4,0);
@@ -385,7 +389,7 @@ export function createTraffic(scene: THREE.Scene, assets: WorldAssets, city?:Cit
       detail=value?64:FLEET_DETAIL_RADIUS;
       for(const batch of batches)batch.mesh.castShadow=!value||batch.body;
     },
-    update(time:number,dt:number,player:THREE.Vector3,focusX=player.x,viewY=0,viewZ=18.5,defer=false,roadster?:THREE.Vector3){
+    update(time:number,dt:number,player:THREE.Vector3,focusX=player.x,viewY=0,viewZ=18.5,defer=false,roadster?:TrafficCar){
       stepTraffic(vehicles,dt,player,focusX,roadster);
       city?.update(dt,player,roadster);
       const delta=THREE.MathUtils.clamp(dt,0,.05);

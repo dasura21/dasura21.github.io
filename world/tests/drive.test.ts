@@ -232,3 +232,40 @@ test('Driver retains throttle in a challenge, a separate lane or crossing traffi
   expected.update(.05,go,0,[]);
   assert.ok(free.following&&free.braking&&free.speed<expected.speed);
 });
+
+test('A glancing bumper at Wacker lets the cross traffic finish, then the driver passes',async()=>{
+  const {build}=await import('./course-setup.ts');
+  for(const heading of [-.05,.025]){
+    const w=build(),m=car();
+    for(let i=0;i<44*15;i++)stepTraffic(w.traffic,1/15,{x:0,z:0},295);
+    m.reset({x:295,z:26,heading});m.speed=4;
+    const truck=w.traffic.find(v=>v.kind==='semi'&&Math.abs(v.x-295)<4)!;
+    for(let j=0;j<240&&m.z>5;j++){
+      w.update(44+j/30,1/30,m.position,0,m.position,undefined,m);
+      m.update(1/30,go,Number(heading>0),w.colliders,w);
+    }
+    assert.ok(truck.x>306&&m.z<6,`truck ${truck.x} driver ${m.z}`);
+  }
+});
+
+test('The fleet can pass alongside a parallel car without treating its driver as a pedestrian',()=>{
+  const vehicle={x:0,lane:22,direction:1 as const,kind:'cybercab' as const,length:4.7,speed:6.4,halfWidth:1.18};
+  const m={x:15,z:24.8,heading:Math.PI*.5};
+  const vehicles=[vehicle];
+  for(let i=0;i<90;i++)stepTraffic(vehicles,1/15,m,0,m);
+  assert.ok(vehicle.x>30);
+});
+
+test('Free drive leaves room for the rear of a Cybertruck until it completes its turn',async()=>{
+  const {build}=await import('./course-setup.ts');
+  for(const rain of [0,1]){
+    const w=build(),m=car();
+    m.reset({x:-185,z:-351.09,heading:Math.PI*.5});
+    for(let j=0;j<340;j++){
+      w.update(j/30,1/30,m.position,0,m.position,undefined,m);
+      m.update(1/30,go,rain,w.colliders,w);
+      assert.equal(m.hits,0,`follower hit turning truck at ${m.x}`);
+    }
+    assert.ok(m.x>-95&&m.speed>10,'failed to resume after the truck cleared the lane');
+  }
+});

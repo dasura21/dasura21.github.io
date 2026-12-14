@@ -108,8 +108,8 @@ export function createCircuitBoard(book:CircuitBook,actions:Actions){
     show('event-category',caption);
     show('event-name',bonus?'Split the spokes':handoff?'Take the drone':event.title);
     const stuntLine=win?'You threaded the wheel. Here’s the brightest paint on the pier. Try it in the rain.':
-      run?'Hover after the first ring. Wait for the play arrows, then fly straight through.':
-      'Ever flown through an observation wheel? Climb through blue, then wait for the arrows. Clear both sides between the spokes for Carousel pink.';
+      run?'Hover after blue. On green, hold forward all the way through both hoops. Full speed, no boost.':
+      'Climb through blue and hover. On green, hold forward at full speed without boosting. Thread both sides of the wheel for Carousel pink.';
     show('host-line','“'+(bonus?stuntLine:ahead?'You beat my lap. There’s a can of Lagoon pearl in the shop with your name on it.':
       win?event.thanks:handoff?
       'Good driving. The grid is still dark west of here. Fly the inverter through the hoops, then hover over the H. I’ll save your road time.':

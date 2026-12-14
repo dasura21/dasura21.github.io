@@ -20,25 +20,31 @@ function spokeOffset(x:number,y:number,time:number){
 
 /** The signal predicts the gap when the pilot arrives, allowing for
  * acceleration out of a hover. Reduced motion leaves a fixed open slot. */
-export function launchWindow(p:Point,forward:number,time?:number){
+export function launchWindow(p:Point,forward:number,time?:number,yaw=0,lit=false){
   if(p.z<GAP.z+RIM_DEPTH)return 0;
   const z=p.z-GAP.z;
-  const lead=z/14+Math.max(0,1-forward/14)/3.9;
-  const x=p.x-GAP.x,y=p.y-GAP.y;
-  if(Math.hypot(x,y)>THROAT-.13)return Infinity;
-  const phase=spokeOffset(p.x,p.y,time===undefined?0:time+lead);
-  const radius=Math.hypot(p.x-WHEEL.x,p.y-WHEEL.y);
+  // Face gate aims at the rear hoop. Predict where the nose will be
+  // halfway through the wheel, including an oblique approach in rain.
+  const speed=14*Math.cos(yaw);
+  if(speed<1)return Infinity;
+  const lead=z/speed+Math.max(0,1-forward/speed)/3.9;
+  const slope=Math.tan(yaw),x=p.x-z*slope;
+  if(Math.hypot(Math.abs(x-GAP.x)+RIM_DEPTH*Math.abs(slope),p.y-GAP.y)>THROAT-.13)return Infinity;
+  const phase=spokeOffset(x,p.y,time===undefined?0:time+lead);
+  const radius=Math.hypot(x-WHEEL.x,p.y-WHEEL.y);
   if(time===undefined)return Math.abs(Math.sin(phase))*radius>2.04?0:Infinity;
   // A green light needs space for both ends of the fuselage, the rear
   // spoke plane and the pilot's reaction. Close the signal before the
   // middle of the gap reaches the projected crossing.
-  const until=(phase+SECTOR*.5)/WHEEL.rate;
+  const until=(phase+SECTOR*.5)/WHEEL.rate,period=SECTOR/WHEEL.rate;
   const open=Math.min(.56,(SECTOR*.5-Math.asin(1.94/radius))/WHEEL.rate-.285);
-  if(until<.078||until>SECTOR/WHEEL.rate-.31){
-    // A pilot already committed at speed can still clear the rear plane.
-    if(forward>6.5&&z<17)return 0;
-    if(until<.078)return until+SECTOR/WHEEL.rate-open;
+  // Don't flash green during the last fraction of an opening. Once the
+  // light is on, allow for a reaction and the first frames of acceleration.
+  if(lit){
+    const late=forward>.5?.42:.275;
+    if(until>=period-late||until<=open+.07)return 0;
   }
+  if(until<Math.min(.43,open-.125))return until+period-open;
   return Math.max(0,until-open);
 }
 
