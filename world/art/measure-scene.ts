@@ -1,5 +1,5 @@
-// Inspect the geometric cost of the starting camera independently of GPU
-// speed. Count submitted geometry, including instances, before rasterization.
+// Estimate the base scene's geometry in a portrait frustum independently of
+// GPU speed. --circuit visits typical routes without the player or event props.
 import * as THREE from 'three';
 import {createWorld} from '../src/world.ts';
 import {createCrew} from '../src/crew.ts';
@@ -12,21 +12,38 @@ const names=['nature','drone','train','cybercab','cybertruck','semi','starship',
 const assets=Object.fromEntries(await Promise.all(names.map(async n=>[n,await loadModel(n)]))) as unknown as WorldAssets;
 const scene=new THREE.Scene();
 const world=createWorld(scene,assets);
-const crew=createCrew(scene),missions=new Dispatch(),dispatch=createDispatchScene(scene,missions);
+const crew=createCrew(scene,world),missions=new Dispatch(),dispatch=createDispatchScene(scene,missions);
 const {aircraft}=createSurveyAircraft();scene.add(aircraft);
 const camera=new THREE.PerspectiveCamera(61,390/844,.12,600);
 const origin=new THREE.Vector3(10.8,0,-7.74);
 const sun=new THREE.OrthographicCamera(-24,24,24,-24,1,180);
-for(const eye of [origin,new THREE.Vector3(-38,0,15.5),new THREE.Vector3(25,58,-31)]){
-  camera.position.set(eye.x-4.94,eye.y+2.33,eye.z+1.1);
-  camera.lookAt(eye.x,eye.y+1.45,eye.z);
+const circuit=process.argv.includes('--circuit');
+// X, Y, Z and heading from north in radians. Fixed poses make before/after
+// comparisons independent of chase damping, traffic and a pilot's line.
+const views:[number,number,number,number?][]=circuit?[
+  [10,0,-7,1.57],[12,0,22,1.57],[-321,0,84,1.57],[401,18,-256,-1.57],
+  [364,33,-267,0],[45,0,294,1.57],[-35,22,-305,0],[295,0,10,0]
+]:[[origin.x,origin.y,origin.z],[-38,0,15.5],[25,58,-31]];
+for(const [x,y,z,yaw] of views){
+  const eye=new THREE.Vector3(x,y,z);
+  if(yaw===undefined){
+    camera.position.set(x-4.94,y+2.33,z+1.1);
+    camera.lookAt(x,y+1.45,z);
+  }else{
+    camera.position.set(x-7*Math.sin(yaw),y+2.33,z+7*Math.cos(yaw));
+    camera.lookAt(x,y+1.25,z);
+  }
+  camera.updateMatrixWorld();
   sun.position.set(eye.x+94,eye.y+43,eye.z-44);sun.lookAt(eye);
   world.setLowQuality(true);
   world.update(0,0,origin,0,eye);crew(0,0,eye,origin,missions,0,false,true);
-  dispatch(0,0,0,eye,aircraft.position,eye.y>0,false);
+  if(circuit){
+    aircraft.position.copy(eye);
+    aircraft.visible=y>0;
+  }else dispatch(0,0,0,eye,aircraft.position,y>0,false);
   world.prepareView(camera);
   scene.updateMatrixWorld(true);
-  sun.updateMatrixWorld();camera.updateMatrixWorld();
+  sun.updateMatrixWorld();
   const volume=(c:THREE.Camera)=>new THREE.Frustum().setFromProjectionMatrix(
     new THREE.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
   const primary=volume(camera),shadow=volume(sun);

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Vector3,Scene} from 'three';
+import {Vector3,Scene,InstancedMesh,Mesh,ShaderMaterial} from 'three';
 import {Attempt,CircuitBook} from '../src/circuit.ts';
 import {ECHO,EVENTS,FULTON,GRID,PIER,RELIGHT,PADS,opening,laneWidth,turnCorner,airContact} from '../src/courses.ts';
 import {createCircuitScene} from '../src/circuit-world.ts';
@@ -260,10 +260,10 @@ test('The Echo bandstand responds to the current note and returns to idle after 
   const p=ECHO.start;
   draw(p,0,book,a);
   const stage=scene.getObjectByName('Echo Pavilion · record');
-  assert.ok(stage?.visible);
+  assert.ok(stage instanceof Mesh&&stage.visible&&stage.material instanceof ShaderMaterial);
   const u=stage.material.uniforms;
   const hosts=scene.getObjectByName('Four Star Circuit · marshals · light');
-  assert.ok(hosts.count>0,'Lyra left the stage');
+  assert.ok(hosts instanceof InstancedMesh&&hosts.count>0,'Lyra left the stage');
   assert.equal(u.beat.value,0);
   const note=a.advance(p,.94);
   draw(p,.94,book,a);

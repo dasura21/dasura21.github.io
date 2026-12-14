@@ -1,19 +1,35 @@
-# Dasura 2047 · River Dispatch
+# Dasura 2047 · Four Star Circuit
 
-[Play on davidsura.com](https://davidsura.com/2047/) · [Playtest report and fixes](reviews/river-dispatch.md) · [Portfolio](https://davidsura.com/portfolio.html)
+[Play on davidsura.com](https://davidsura.com/2047/) · [Circuit playtests](reviews/four-star-circuit.md) · [River Dispatch playtests](reviews/river-dispatch.md) · [Portfolio](https://davidsura.com/portfolio.html)
 
-Take the Riverwalk through a speculative Chicago in 2047. Meet Ada by Wabash Bridge, land in the gold circles at River Steps or race Pip toward West Market. Deliver three loads by drone to complete the six routes. The final reward is a replayable performance above the river.
+Explore a future Chicago in golden light or a storm. Race a Tesla Roadster down Lake Street, conduct a pipe organ with your feet, fly through the observation wheel at Pier 47 or bring the north line back online by car and drone.
 
 ## First play
 
-Open **Missions** to pick a job. The board can return you to an unfinished route. **Map** has seven travel stops, the nearest stop for a tracked foot objective and a launch camera. The four exhibit visits are separate from the six jobs. Chicago has the drone, Jackson has DasuraGo and its video, LaSalle introduces David, and State–Lake has the research lab.
+Open **Missions → Four Star Circuit** and pick a host. Walk up and press **E** or tap **Talk**. For a road trip, open **Map → Drive there**, choose a pin and follow the turns. Park near the pin and finish the trip on foot. You can ask each host for a tip and try **Street** or **Pro** from the start.
+
+| Meet | What to do | What to try next |
+| --- | --- | --- |
+| Rafa at Fulton Motor Works | Chase his orange ghost through 12 gates. Brake before the two right turns and stop inside the last box. | Beat his time for Lagoon pearl. |
+| Lyra at Echo Pavilion | Watch the arrows or listen to the pipes, then step out three phrases on the record. | Cut diagonally between pads to save time. |
+| Jun at Pier 47 | Change altitude, wait for moving openings, then hover over the last pad. | Pick **Bonus · Fly the wheel**. Line up at 45 m and fly through on green without boosting for Carousel pink. |
+| Beck at Burnham Field | Drive an inverter across the river, stop for the drone pickup and fly it past the turbines. | Retry just the flight from the saved handoff. |
+
+A win in either class earns a star and paint. Four stars unlock Polar white and the skyline show. Choose the paint on the mission board. Best times, the selected finish and Beck's transfer are saved in this browser when storage is available.
+
+**Missions → River dispatch** still has six jobs, including Ada's meeting at Wabash Bridge, the River Steps and three freight deliveries. The four exhibit visits are separate. Chicago has the drone, Jackson has DasuraGo and its video, LaSalle introduces David and State–Lake has the research lab.
 
 | Action | Desktop | Phone |
 | --- | --- | --- |
 | Move and look | WASD or arrow keys, drag the scene | Left stick, drag the scene |
 | Run, jump, talk | Hold Shift, press Space, press E | Toggle Run, tap the jump arrow or the action prompt |
 | Board, map, field guide | M, G, Escape | Mission card, minimap, menu |
+| Call or park the Roadster | R on foot or in free drive | Drive or Park |
+| Accelerate, reverse, steer | W, S, A and D | Hold Go or Rev, steer with the stick |
+| Brake, boost, switch driving view | Space, Shift, E | Brake, Boost, Hood or Chase |
+| Pause, rewind to a gate | M, Backspace | Pause, Rewind |
 | Start or end flight | F | Drone icon |
+| Call Jun in free flight | E | Call Jun |
 | Climb, descend, hover | Hold Space or Page Up to rise. Hold Q or Page Down to descend. Release to hover. | Hold ↑ or ↓. Release to hover. |
 | Fly faster, face an objective | Hold Shift, press E | Toggle Boost, tap Face |
 | Set flight height | R selects the target altitude. In free flight it cycles 36, 58 and 82 m. | Tap Set |
@@ -24,6 +40,8 @@ Open **Missions** to pick a job. The board can return you to an unfinished route
 | Frame a photo | P, drag or arrows, wheel, H to hide tools | Camera icon, drag, zoom slider, tap to hide tools |
 
 **Riverwalk passport.** Open **Map → Passport** or **Missions → Riverwalk passport**. Follow the marker and press E or tap the prompt at each stand. You can visit in any order and pause between stops. All four stamps unlock a Chicago print in either mood. Opening the same exhibit from the field guide counts as a visit. Stamps require going there in the world.
+
+**Free drive.** Hold Go or W to follow slower cars in your lane. Boost overrides following. Steer and check crossings yourself. In timed events you handle the braking.
 
 **First flight.** Try the survey over Wabash Bridge. Brake before the beacon, then hover for 0.65 seconds. During a survey, delivery or Sky trial, R sets the height shown on the marker. Q and Space take over immediately unless the winch is latched. After manual input in free flight, R selects the nearest level first. In Canyon run you control altitude throughout. When a marker points straight up or down, release forward input and adjust height before you turn.
 
@@ -51,11 +69,15 @@ node --experimental-strip-types art/analyze-locomotion.ts
 node --experimental-strip-types art/analyze-turns.ts
 node --experimental-strip-types art/analyze-shoes.ts
 node --experimental-strip-types art/measure-scene.ts --brief
+node --experimental-strip-types art/measure-scene.ts --circuit --brief
 ```
 
 From the repository root, `npm test` checks the public pages. `node scripts/package-pages.mjs` assembles `pages-dist/` and checks relative links. The [Pages workflow](../.github/workflows/world.yml) rebuilds from source on Node 24 and publishes a verified push to `main`. The root opens 2047. Existing portfolio section links still resolve in `portfolio.html`.
 
 ## How the city works
+
+- [Streets](src/streets.ts) supplies the same centre lines to the [map and trip planner](src/directions.ts), [local traffic](src/city-traffic.ts) and [Roadster](src/drive.ts). The authored grid covers 852 × 706 m. Four vehicle bridges connect the banks. Wacker Drive and the river keep going east and west with repeated districts.
+- [Circuit](src/circuit.ts) scores [courses](src/courses.ts). The [world](src/circuit-world.ts) and collision checks sample the same moving openings. [Rafa's rival car](src/pace-car.ts) shares the player's model and [Beck's inverter](src/inverter.ts) moves between vehicles. The [wheel](src/pier-stunt.ts) has its own record.
 
 - [Player](src/player.ts), [gait](src/gait.ts), [avatar](src/avatar.ts) and [footing](src/footing.ts) separate fixed-step collision, continuous walking, joint pose and foot contact. The camera follows ground travel directly and eases vertical changes.
 - [Dispatch](src/missions.ts) owns job state, partial routes, scoring and cargo. [Relay](src/relay.ts) and [flight trials](src/sky-trial.ts) keep independent best runs. A run longer than 180 seconds on foot or 240 seconds in flight retains its time without a replay path.
@@ -68,6 +90,7 @@ From the repository root, `npm test` checks the public pages. `node scripts/pack
 The editable build scripts live in `art/`. Exported models in `public/models/` are sufficient for web builds. To edit or regenerate models with Blender, use the individual commands below. The drone script reads `../FullDroneAssemblySura.glb`. Local working scenes under `art/source/` are ignored.
 
 ```sh
+blender --background --python-exit-code 1 --python art/build_roadster.py
 blender --background --python-exit-code 1 --python art/build_fleet.py
 blender --background --python-exit-code 1 --python art/build_transit.py
 blender --background --python-exit-code 1 --python art/build_drone.py
